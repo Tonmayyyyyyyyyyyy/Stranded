@@ -1,3 +1,5 @@
+import { automaticFitsAllowed } from '../../game/challenges';
+import { Chart } from '../common/Chart';
 // Chapter 4 fits the blue planet's orbit to sightings from the moving camp world.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -21,6 +23,7 @@ interface OrbitSnapshot {
 
 export function OrbitPanel() {
   const s = useGame();
+  const manual = !automaticFitsAllowed(s);
   const [fit, setFit] = useState<OrbitSnapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [comparing, setComparing] = useState(false);
@@ -42,7 +45,7 @@ export function OrbitPanel() {
   const latest = !!fit && fit.obs === obs && fit.year === year && fit.opposition === opposition && fit.guess === guess;
 
   const run = () => {
-    if (!enough || busy || year === undefined || opposition === undefined) return;
+    if (manual || !enough || busy || year === undefined || opposition === undefined) return;
     setBusy(true);
     // Give the busy state a frame to render before fitting.
     pending.current = setTimeout(() => {
@@ -60,6 +63,7 @@ export function OrbitPanel() {
 
   return <section className="panel panel-pad stack" aria-label="Orbit fit">
     <b>Orbit fit</b>
+    {manual && <><p>Fit by hand · use the dated sighting chart and enter your orbit parameters on the sheet. Automatic models and residuals are disabled.</p><Chart series={[{pts:obs.map(o=>({x:o.t/DAY,y:o.lon/DEG})),color:'#8fc8ec',kind:'dots'}]} xLabel="day" yLabel="longitude (°)" /></>}
     <div className="muted">Use your tracker sightings to map the planet’s path around the star.</div>
     {!haveInputs && <div className="amber">Add your year P₁ and an opposition date t₀ to the sheet first.</div>}
     <div className="row between">
@@ -67,10 +71,10 @@ export function OrbitPanel() {
     </div>
     {!enough && haveInputs &&
       <div className="hint">The fit needs at least 12 nights spread over most of an orbit. Keep the tracker running.</div>}
-    <button className={`btn${fit ? '' : ' primary'}`} disabled={!enough || busy} onClick={run}>
+    <button className={`btn${fit ? '' : ' primary'}`} disabled={manual || !enough || busy} onClick={run}>
       {busy ? 'Fitting…' : fit ? 'Refit the orbit' : 'Fit the orbit'}
     </button>
-    {fit && ellipse && <>
+    {!manual && fit && ellipse && <>
       {!latest && <p className="faint">This fit uses an earlier snapshot. Refit to include your latest sightings or sheet values.</p>}
       <div className={`orbit-workspace${comparison ? ' comparing' : ''}`}>
         <div className="stack orbit-model">

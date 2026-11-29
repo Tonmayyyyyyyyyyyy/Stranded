@@ -18,7 +18,7 @@ export const CHALLENGES: Record<ChallengeId, { name: string; icon: string; text:
   noFormula: { name: 'No formula sheet', icon: '📕', text: 'You work from memory.' },
   survival: { name: 'Survival', icon: '🔥', text: 'Survival mode is on.' },
   handFit: { name: 'Fit by hand', icon: '✍️', text: 'No automatic fits: you read the drift and the moon’s swing off the charts yourself and type the values on the sheet.' },
-  noSanity: { name: 'No safety net', icon: '🕳', text: 'ECHO never warns about suspicious readings.' },
+  noSanity: { name: 'No safety net', icon: '🕳', text: 'No automatic measurement warnings from the crew or ECHO. Physical danger warnings remain.' },
   shortAir: { name: 'Short supplies', icon: '🫁', text: 'A quarter less spare air.' },
 };
 
@@ -35,7 +35,14 @@ export const challengeRedundant = (d: Difficulty, id: ChallengeId) =>
   (id === 'survival' && !!MODES[d].survivalForced) || (id === 'noFormula' && !!MODES[d].formulasLocked) || (id === 'noSanity' && !MODES[d].sanity);
 
 export const challengeBonus = (s: Pick<GameState, 'settings'>) =>
-  1 + 0.05 * (s.settings.challenges ?? []).filter((c) => !challengeRedundant(s.settings.difficulty, c)).length;
+  1 + 0.05 * effectiveChallenges(s.settings).length;
+
+export function effectiveChallenges(settings: GameState['settings']) {
+  return [...new Set(settings.challenges ?? [])].filter(c => CHALLENGE_IDS.includes(c) && !challengeRedundant(settings.difficulty, c));
+}
+
+/** Data-fitting restrictions do not disable vehicle control or arithmetic. */
+export const automaticFitsAllowed = (s: Pick<GameState, 'settings'>) => !hasChallenge(s, 'handFit');
 
 /** Telescope seeing multiplier for this night (bad-seeing season, or a real bad night in the hard modes). */
 export function seeingFactor(s: Pick<GameState, 'settings' | 'seed'>, t: number) {

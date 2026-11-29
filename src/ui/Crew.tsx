@@ -1,3 +1,7 @@
+import { Appearance } from './Appearance';
+import { Adventures } from './Adventures';
+import { ExpeditionNotebook } from './ExpeditionAlbum';
+import { preserveExpedition } from '../game/expeditionRecords';
 import { useState } from 'react';
 import { CREW, crewAwake, type CrewId, type Duty } from '../game/narrativeState';
 import { assignDuty, crewGoal, echoMemory, objectLabel, repairPod } from '../game/narrative';
@@ -31,6 +35,8 @@ export function CrewPresence() {
 }
 export function Crew() {
   const s=useGame();
+  const [notebook,setNotebook]=useState(false);
+  const [adventures,setAdventures]=useState(false);
   const [tab,setTab]=useState<'crew'|'evidence'>('crew');
   const [message,setMessage]=useState('');
   const [coupling,setCoupling]=useState(.2);
@@ -39,11 +45,16 @@ export function Crew() {
   const duty=(d:Duty,id:CrewId)=>setMessage(assignDuty(d,n.duties[d]?null:id)??'Watch roster updated. Your established procedure and resource limits stay with the task.');
   const logs=s.logs.filter(id=>LOGS[id]&&(LOGS[id].chapter===s.chapter||LOGS[id].chapter===0));
   return <div className="screen scroll crew-screen"><div className="crew-content stack">
-    <div className="row between"><div><div className="meter-label">Kestrel · {s.navigatorName.trim() || 'Navigator'}’s watch</div><h1>The cabin</h1></div>
+    <div className="row between"><div><div className="meter-label">Kestrel{s.appearance.shipAlias.trim()?` · “${s.appearance.shipAlias.trim()}”`:''} · {s.navigatorName.trim() || 'Navigator'}’s watch</div><h1>The cabin</h1></div>
       <button className="btn small" onClick={()=>s.go('hub')}>Back to camp</button></div>
     <p className="crew-goal">{crewGoal(s)}</p>
     <div className="row crew-tabs" role="tablist" aria-label="Cabin workspace"><button role="tab" aria-selected={tab==='crew'} className={`btn ${tab==='crew'?'primary':''}`} onClick={()=>setTab('crew')}>Crew & watches</button><button role="tab" aria-selected={tab==='evidence'} className={`btn ${tab==='evidence'?'primary':''}`} onClick={()=>setTab('evidence')}>Evidence bench</button></div>
     {tab==='evidence'?<><StoryInvestigations key={`${s.runId}-${s.chapter}`}/><EvidenceBoard/></>:<>
+      <button className="btn" onClick={()=>setAdventures(true)}>Open the crew’s field adventures</button>
+      {adventures&&<Adventures onClose={()=>setAdventures(false)}/>}
+      <button className="btn" onClick={()=>{preserveExpedition();setNotebook(true);}}>Open Navigator’s Journal</button>
+      {notebook&&s.atlas.find(c=>c.id===s.runId)&&<ExpeditionNotebook card={s.atlas.find(c=>c.id===s.runId)!} onClose={()=>setNotebook(false)}/>}
+      <Appearance/>
       <div className="cabin-shelf" aria-label="Objects that reflect the crew’s work">
         <svg viewBox="0 0 800 155" role="img" aria-label="The cabin, pod indicators, coil bench and sample tray"><path d="M12 140V20L46 5H754L788 20V140Z" fill="#14232c" stroke="#46545d"/><path d="M20 125H780" stroke="#66716d"/>
           {[0,1,2,3].map((i)=><g key={i}><rect x={40+i*68} y="25" width="50" height="91" rx="16" fill="#263640" stroke="#61717b"/><rect x={48+i*68} y="33" width="34" height="56" rx="10" fill="#101c26"/><circle cx={65+i*68} cy="104" r="4" fill={i===0&&n.pod==='monitored'?'#d9ad70':'#94d1bc'}/></g>)}

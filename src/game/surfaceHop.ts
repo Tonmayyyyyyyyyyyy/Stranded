@@ -1,3 +1,4 @@
+import { hopContext, recordHandling } from './handlingRecords';
 import { hopFuelUse, reserveDebit } from '../engine/hopFuel';
 import { HOP_DRY_KG, MAIN_DRY_KG } from '../engine/resourceFlows';
 import { clampSurface } from '../engine/surfaceRegion';
@@ -59,8 +60,12 @@ export function finishSurfaceHop(sys: StarSystem, flown: HopCompletion) {
   const precision = completion.manual && completion.clean && padMiss <= 125 ? padMiss : undefined;
   const record: HopRecord = {
     from, to: hop.toX, end: x, at: clock.t, spent: completion.charged, propellantKg: completion.propellantKg, launchDebit: completion.launchDebit, elapsed: completion.seconds,
+    context: hopContext(s,completion.start),
     manual: completion.manual, precision, trace: completion.trace ?? [],
   };
+  recordHandling('hop',`${s.runId}:hop:${completion.start}`,Math.max(0,100-padMiss/8-Math.max(0,completion.charged-(hop.cost??0))/20),!completion.manual,
+    `${padMiss.toFixed(1)} m from selected pad · ${completion.charged.toFixed(0)} m/s flown · ${completion.seconds.toFixed(0)} s.`,
+    'Leave a braking margin and use small lateral corrections near the pad.',record.context);
   const field = markSurfaceVisit({ ...s.surface, shipX: x,
     roverX: hop.carriedRover ? null : s.surface.roverX ?? from,
     outpost: s.surface.outpost && { ...s.surface.outpost, active: false }, hopHistory: [...s.surface.hopHistory ?? [], record].slice(-24),

@@ -13,6 +13,18 @@ const LN_TIGHT = Math.log(1 / 0.001); // 0.1% honest error bar = 100 points
 const LN_LOOSE = Math.log(1 / 0.5); // 50% error bar = 0 points
 export const HINT_POINT_COST = 25;
 
+/** Ruleset 12: one contribution per input; derived answers remain diagnostics.
+ * Missing inputs contribute zero. Normalization keeps chapter size from awarding
+ * more points merely because its worksheet has more rows. */
+export function primaryScore(keys: readonly string[], rows: { k: string; sc: QuantityScore | null }[]) {
+  const unique = [...new Set(keys)];
+  const scores = new Map(rows.map(r => [r.k, r.sc?.points ?? 0]));
+  return unique.length ? 1000 * unique.reduce((sum, k) => sum + (scores.get(k) ?? 0), 0) / (100 * unique.length) : 0;
+}
+export const OPTIONAL_BONUS_CAP = 100;
+export const optionalBonus = (points: number) => Math.max(0, Math.min(OPTIONAL_BONUS_CAP, points));
+export const boundedPredictionPoints = (points: number) => Math.max(-200, Math.min(200, points));
+
 export function scoreQuantity(value: number, sigma: number, truth: number): QuantityScore {
   const relSigma = Math.max(1e-6, Math.abs(sigma / truth));
   const z = Math.abs(value - truth) / Math.max(Math.abs(sigma), 1e-30);

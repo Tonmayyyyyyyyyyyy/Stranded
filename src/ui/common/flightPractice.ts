@@ -40,6 +40,8 @@ export function leaveFlightPractice() {
     verificationHistory: back.state.verificationHistory ?? [],
     readingPredictions: back.state.readingPredictions ?? {},
     instrumentSetup: back.state.instrumentSetup ?? { pendulumScreen: false },
+    adventures: s.adventures,
+    appearance: s.appearance,
     training: s.training,
     schoolRewards: s.schoolRewards,
     radiusDiscoveries: s.radiusDiscoveries ?? null,

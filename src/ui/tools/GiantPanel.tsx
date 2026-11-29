@@ -1,3 +1,4 @@
+import { automaticFitsAllowed } from '../../game/challenges';
 // Chapter 7: the giant, measured like a second blue planet — its retrograde
 // loops give its synodic period and opposition date (Kepler's method sharpens
 // both), and its big moon weighs it. Its mass decides how hard it bends our path.
@@ -18,6 +19,7 @@ import { useGameTime } from '../common/widgets';
 
 export function GiantPanel() {
   const s = useGame();
+  const manual = !automaticFitsAllowed(s);
   const t = useGameTime(4);
   const [cursor, setCursor] = useState<number | null>(null);
   const [fit, setFit] = useState<OrbitFit | null>(null);
@@ -30,7 +32,7 @@ export function GiantPanel() {
   const P1 = s.sheet.P1?.value;
 
   const runFit = () => {
-    if (!P1 || !picks.length) return;
+    if (manual || !P1 || !picks.length) return;
     const guess = Sloop ? 1 / (1 / P1 - 1 / Sloop) : undefined;
     setFit(fitOrbit(s.trackG.map((o) => ({ t: o.at, lon: o.v })), P1, picks[picks.length - 1], guess, true));
   };
@@ -43,14 +45,15 @@ export function GiantPanel() {
   // The line of sight turns as the giant moves in our sky: the fit uses the giant's own
   // tracked longitude so it finds the moon's true period.
   const mfit = useMemo(() => {
-    if (used.length < 12 || span >= 120) return null;
+    if (manual || used.length < 12 || span >= 120) return null;
     return moonFit(used.map((p) => p.x), used.map((p) => p.y), 2, 200, trackedPhase(s.trackG), true);
     // Refit only when the data or the chosen stretch changes.
-  }, [band, s.moonTrackG.length, s.trackG.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [manual, band, s.moonTrackG.length, s.trackG.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const mid = used.length ? 0.5 * (used[0].x + used[used.length - 1].x) : 0;
 
   return (
     <div className="stack">
+      {manual && <p className="callout tip">Fit by hand · the tracker and moon charts remain available. Enter the parameters from your chart work on the sheet.</p>}
       <div className="panel panel-pad stack">
         <b>The giant</b>
         <div className="muted" style={{ fontSize: 13 }}>
@@ -107,7 +110,7 @@ export function GiantPanel() {
         )}
       </div>
 
-      {picks.length > 0 && P1 && s.trackG.length >= 12 && (
+      {!manual && picks.length > 0 && P1 && s.trackG.length >= 12 && (
         <div className="panel panel-pad stack">
           <b>Sharper: Kepler’s method</b>
           <div className="muted" style={{ fontSize: 13 }}>

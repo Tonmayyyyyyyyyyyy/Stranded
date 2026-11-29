@@ -6,6 +6,7 @@ import type { QuantityKey } from '../engine/chain';
 import type { PrimaryKey } from '../engine/chain';
 import type { Difficulty } from '../engine/types';
 import type { GameState } from './store';
+import type { ExpeditionRecord } from './expeditionRecord';
 
 export interface SystemNames {
   star?: string;
@@ -20,6 +21,7 @@ export interface AtlasRow {
   sigma: number;
   truth: number;
   z: number;
+  method?: string;
 }
 
 export interface AtlasCard {
@@ -40,6 +42,8 @@ export interface AtlasCard {
   camp: GameState['camp'];
   predictions: { made: number; inside: number };
   rows: AtlasRow[];
+  record?: ExpeditionRecord;
+  status?: 'unfinished' | 'finished';
 }
 
 export const DEFAULT_NAMES: Required<SystemNames> = { star: 'the star', home: 'home planet', target: 'the blue planet', moon: 'the moon' };
@@ -72,38 +76,53 @@ export const TOOL_OF: Record<PrimaryKey, string> = {
   pStarC: 'Stellar parallax',
 };
 
-export interface Calibration {
-  n: number;
-  inside: number;
-  /** Fraction inside ±1σ; ~0.68 is honest. */
-  frac: number;
-  verdict: 'honest' | 'overconfident' | 'underconfident' | 'too few';
-  perTool: { tool: string; n: number; frac: number; verdict: Calibration['verdict'] }[];
+export type CoverageVerdict = 'honest' | 'overconfident' | 'underconfident' | 'too few';
+export interface Coverage { n: number; runs: number; frac: number; low: number; high: number; verdict: CoverageVerdict }
+export interface Calibration extends Coverage {
+  inside: number; excluded: number;
+  perTool: (Coverage & { tool: string })[];
+}
+export const NORMAL_ONE_SIGMA_COVERAGE = 0.6826894921370859;
+/** Hoeffding finite-sample bound on independent [0,1] system proportions.
+ * Arbitrary dependence within a system is allowed. Equal system weight avoids
+ * rewarding chapters with more fields. Independence between systems is an
+ * explicit assumption, not something inferred from the number of rows. */
+export function coverageSummary(groups: number[][]): Coverage {
+  const usable = groups.filter(g => g.length);
+  const runs = usable.length, n = usable.reduce((a,g) => a + g.length, 0);
+  const frac = runs ? usable.reduce((a,g) => a + g.reduce((x,y)=>x+y,0) / g.length, 0) / runs : 0;
+  const radius = runs ? Math.sqrt(Math.log(40) / (2 * runs)) : 1;
+  const low = Math.max(0, frac - radius), high = Math.min(1, frac + radius);
+  const verdict: CoverageVerdict = runs < 12 ? 'too few' : high < NORMAL_ONE_SIGMA_COVERAGE ? 'overconfident'
+    : low > NORMAL_ONE_SIGMA_COVERAGE ? 'underconfident' : 'honest';
+  return { n, runs, frac, low, high, verdict };
 }
 
-const verdictOf = (n: number, frac: number): Calibration['verdict'] => (n < 4 ? 'too few' : frac < 0.5 ? 'overconfident' : frac > 0.9 ? 'underconfident' : 'honest');
-
-/** Calibration over the primary values of every Atlas card. */
 export function calibration(atlas: AtlasCard[]): Calibration {
-  const rows = atlas.flatMap((c) => c.rows.filter((r) => r.k in TOOL_OF));
-  const inside = rows.filter((r) => r.z <= 1).length;
-  const n = rows.length;
-  const frac = n ? inside / n : 0;
-  const tools = new Map<string, { n: number; inside: number }>();
-  for (const r of rows) {
-    const t = TOOL_OF[r.k as PrimaryKey];
-    const e = tools.get(t) ?? { n: 0, inside: 0 };
-    e.n++;
-    if (r.z <= 1) e.inside++;
-    tools.set(t, e);
+  const seen = new Set<string>();
+  const groups: number[][] = [], tools = new Map<string, number[][]>();
+  let inside = 0, excluded = 0;
+  for (const c of [...atlas].sort((a,b)=>a.date-b.date)) {
+    const identity = c.record?.identity;
+    // Legacy cards have no trustworthy chapter/assistance provenance. Preserve
+    // their original results without inventing evidence for the new profile.
+    if (!identity || c.status === 'unfinished' || !c.record?.revealed || identity.practice || identity.assisted || c.assisted) { excluded++; continue; }
+    const key = identity.chapter===9?'solar-system':`${identity.seed}:${identity.chapter}`;
+    if (seen.has(key)) { excluded++; continue; }
+    const rows = [...new Map(c.rows.filter(r => r.k in TOOL_OF && Number.isFinite(r.value) && Number.isFinite(r.sigma) && r.sigma > 0 && Number.isFinite(r.truth) && Number.isFinite(r.z) && r.z >= 0).map(r=>[r.k,r])).values()];
+    if (!rows.length) continue;
+    seen.add(key);
+    groups.push(rows.map(r=>r.z<=1?1:0));
+    const per = new Map<string, number[]>();
+    for (const r of rows) {
+      const name = r.method || TOOL_OF[r.k as PrimaryKey], hit = r.z <= 1 ? 1 : 0;
+      inside += hit;
+      per.set(name, [...per.get(name) ?? [], hit]);
+    }
+    for (const [name, values] of per) tools.set(name, [...tools.get(name) ?? [], values]);
   }
-  return {
-    n,
-    inside,
-    frac,
-    verdict: verdictOf(n, frac),
-    perTool: [...tools.entries()].map(([tool, e]) => ({ tool, n: e.n, frac: e.inside / e.n, verdict: verdictOf(e.n, e.inside / e.n) })),
-  };
+  return { ...coverageSummary(groups), inside, excluded,
+    perTool: [...tools].map(([tool, g]) => ({ tool, ...coverageSummary(g) })) };
 }
 
 /** Syllable names for when the player wants a suggestion (always private). */

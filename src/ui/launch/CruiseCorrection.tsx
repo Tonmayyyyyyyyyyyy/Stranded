@@ -1,3 +1,4 @@
+import { burnQuality, recordHandling } from '../../game/handlingRecords';
 import { TransferKey, TransferMap } from './TransferMap';
 import { useMemo, useState } from 'react';
 import { DEG, G } from '../../engine/constants';
@@ -46,6 +47,8 @@ export function CruiseCorrection({ outcome, model, sys, onSettle, onWatch, onSig
     if (current?.navigation && !current.navigation.finished) useGame.setState({ outcome: { ...current, navigation: { ...current.navigation, correction: next } } });
   }
   function commit(delivered: CruiseBurn, pilot: CorrectionReport['pilot']) {
+    const measured=burnQuality(burn.vector,delivered.vector),g=useGame.getState();
+    recordHandling('burn',`${g.runId}:correction:${at}`,measured.quality,pilot!=='manual',`${measured.residual.toFixed(2)} m/s vector residual relative to your commanded burn. This measures execution, not whether the navigation model was correct.`, 'Align before firing, then taper the final pulse.',{at,requested:burn.vector,budget});
     onSettle({ requested: burn, delivered, predictedSeparation: estimatedSeparation(model, fix, delivered.vector), pilot });
   }
   return <main className="screen cruise-workspace">

@@ -1,3 +1,7 @@
+import { HandlingSummary } from '../common/HandlingSummary';
+import { identityOf, identityKey } from '../../game/expeditionRecord';
+import { expeditionRecord } from '../../game/expeditionRecords';
+import { primaryScore, optionalBonus, boundedPredictionPoints } from '../../engine/scoring';
 import { CrewOutcome, Homecoming } from './CrewOutcome';
 import { StoryInvestigations } from '../StoryInvestigations';
 import { EvidenceBoard } from '../Crew';
@@ -150,11 +154,17 @@ function Debrief() {
     const e = (sheet as Record<string, { value: number; sigma: number } | undefined>)[k] ?? (derived as Record<string, { value: number; sigma: number } | undefined>)[k];
     return { k, e, sc: e && Number.isFinite(truth[k]) ? scoreQuantity(e.value, e.sigma, truth[k]) : null };
   });
-  const measurementPoints = rows.reduce((a, r) => a + (r.sc?.points ?? 0), 0);
-  const fuelLeftFraction = outcome ? outcome.result.fuelLeft / sys.fuelDv : 0;
+  const modernScore = (s.settings.rulesetVersion ?? 1) >= 12;
+  const measurementPoints = modernScore ? primaryScore(keysFor(variant), rows) : rows.reduce((a, r) => a + (r.sc?.points ?? 0), 0);
+  const extras = landingBonus(s.arrival) + (scored ? sharpEyePoints(s) : 0);
+  const appliedExtras = modernScore ? optionalBonus(extras) : extras;
+  const appliedPredictions = modernScore ? boundedPredictionPoints(predictionPoints(s)) : predictionPoints(s);
+  const rawFuelFraction = outcome ? outcome.result.fuelLeft / sys.fuelDv : 0;
+  const fuelLeftFraction = modernScore?Math.max(0,Math.min(1,rawFuelFraction)):rawFuelFraction;
   const end = lifeSupportEnd(s, sys);
-  const daysLeftFraction = fold ? Math.max(0, (end - fold.at) / end) : outcome ? (outcome.cruise?.departureMargin ?? (end - outcome.plan.departTime) / end) : 0;
-  const grade = gradeRun({ measurementPoints, fuelLeftFraction, daysLeftFraction, hintsUsed: s.hintsUsed, success: kind === 'success', penalty: s.rewindsUsed * mode.rewindPenalty - landingBonus(s.arrival) - (scored ? sharpEyePoints(s) : 0), predictionPoints: predictionPoints(s), multiplier: challengeBonus(s) });
+  const rawDaysFraction = fold ? Math.max(0, (end - fold.at) / end) : outcome ? (outcome.cruise?.departureMargin ?? (end - outcome.plan.departTime) / end) : 0;
+  const daysLeftFraction=modernScore?Math.max(0,Math.min(1,rawDaysFraction)):rawDaysFraction;
+  const grade = gradeRun({ measurementPoints, fuelLeftFraction, daysLeftFraction, hintsUsed: s.hintsUsed, success: kind === 'success', penalty: s.rewindsUsed * mode.rewindPenalty - appliedExtras, predictionPoints: appliedPredictions, multiplier: challengeBonus(s) });
   const [copied, setCopied] = useState(false);
   const [eclipseOpen, setEclipseOpen] = useState(false);
   const [firstLook, setFirstLook] = useState(false);
@@ -198,14 +208,17 @@ function Debrief() {
     if (countsForCampaign(g0)) {
       const c = g0.campaign[g0.chapter] ?? { done: false, best: {} };
       const prev = c.best[g0.settings.difficulty];
-      const best = !prev || grade.total > prev.score ? { grade: grade.letter, score: grade.total } : prev;
+      const context=identityKey(identityOf(g0));
+      const best = !prev || prev.context!==context || grade.total > prev.score ? { grade: grade.letter, score: grade.total, context } : prev;
       useGame.setState({ campaign: { ...g0.campaign, [g0.chapter]: { done: c.done || kind === 'success', best: assistedFlight(g0) ? c.best : { ...c.best, [g0.settings.difficulty]: best } } } });
     }
     // Every run, success or not, becomes a finished card in the Atlas.
     const g = useGame.getState();
-    if (!g.tutorial.active && !g.settings.freeRoam && !g.atlas.some((c) => c.id === g.runId)) {
+    if (!g.tutorial.active && !g.settings.freeRoam && !g.atlas.some((c) => c.id === g.runId && (c.record?.revealed || !c.record && c.status !== 'unfinished'))) {
       const card: AtlasCard = {
         id: g.runId,
+        status: 'finished',
+        record: expeditionRecord(g, true),
         seed: g.seed,
         mode: g.settings.difficulty,
         survival: g.settings.survival,
@@ -219,9 +232,9 @@ function Debrief() {
         camp: g.camp,
         landingPrecision: g.arrival?.precision,
         predictions: { made: g.predictions.filter((p) => !p.fieldTrial && p.result).length, inside: g.predictions.filter((p) => !p.fieldTrial && p.result && p.result.z <= 1).length },
-        rows: rows.filter((r) => r.e && r.sc).map((r) => ({ k: r.k, value: r.e!.value, sigma: r.e!.sigma, truth: truth[r.k], z: r.sc!.z })),
+        rows: rows.filter((r) => r.e && r.sc).map((r) => ({ k: r.k, value: r.e!.value, sigma: r.e!.sigma, truth: truth[r.k], z: r.sc!.z, method:r.k==='R1'?(g.chapter===3?'Gnomon (two stations)':g.sheet.R1?.value?'Radius (player estimate)':'Hill (horizon dip)'):undefined })),
       };
-      useGame.setState({ atlas: [...g.atlas, card] });
+      useGame.setState({ atlas: [...g.atlas.filter(c=>c.id!==g.runId), card] });
     }
     if (!useGame.getState().settings.freeRoam && !assistedFlight(useGame.getState())) earned.forEach((a) => useGame.getState().unlock('achievements', a));
     sfx(kind === 'success' ? 'unlock' : 'bad');
@@ -289,7 +302,7 @@ function Debrief() {
               <dt>Score</dt>
               <dd>{grade.total}</dd>
               <dt>Measurement points</dt>
-              <dd>{measurementPoints}</dd>
+              <dd>{fmt(measurementPoints,1)}</dd>
               </>}
               {fold ? <><dt>Jump day</dt><dd>{dayNumber(fold.at)}</dd></> : !waitingForFold && <>
                 <dt>Fuel left</dt>
@@ -312,7 +325,7 @@ function Debrief() {
                 <>
                   <dt>Predictions</dt>
                   <dd>
-                    {scoredForecasts.filter((p) => p.result!.z <= 1).length}/{scoredForecasts.length} inside{scored && ` · ${predictionPoints(s)} pts`}
+                    {scoredForecasts.filter((p) => p.result!.z <= 1).length}/{scoredForecasts.length} inside{scored && ` · ${appliedPredictions} applied pts`}
                   </dd>
                 </>
               )}
@@ -340,7 +353,7 @@ function Debrief() {
               )}
               {scored && (s.settings.challenges?.length ?? 0) > 0 && (
                 <>
-                  <dt>Challenges (+{(s.settings.challenges!.length * 5).toFixed(0)}%)</dt>
+                  <dt>Challenges (+{((challengeBonus(s)-1)*100).toFixed(0)}%)</dt>
                   <dd title={s.settings.challenges!.map((c) => CHALLENGES[c].name).join(', ')}>{s.settings.challenges!.map((c) => CHALLENGES[c].icon).join(' ')}</dd>
                 </>
               )}
@@ -408,6 +421,7 @@ function Debrief() {
           </div>
         )}
 
+        <HandlingSummary/>
         <SharpEyeSummary scored={scored} />
         {affected.length > 0 && ANOMALIES[s.settings.difficulty].announce !== 'corrected' && (
           <div className="panel panel-pad stack">
@@ -461,7 +475,7 @@ function Debrief() {
                     <td className="num">{e ? `${sig(toDisplay(k, e.value), 5)} ± ${sig(toDisplay(k, e.sigma), 2)}` : '—'}</td>
                     <td className="num">{sig(toDisplay(k, truth[k]), 5)}</td>
                     <td className={`num ${sc ? (sc.inside ? 'green' : sc.z < 2 ? 'amber' : 'red') : ''}`}>{sc ? `${fmt(sc.z, 1)}σ` : ''}</td>
-                    {scored && <td className="num">{sc?.points ?? ''}</td>}
+                    {scored && <td className="num">{modernScore&&!keysFor(variant).includes(k as never)?'Derived · unscored':sc?.points ?? ''}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -472,6 +486,11 @@ function Debrief() {
           </div>}
         </div>
 
+        {modernScore && scored && <details className="panel panel-pad"><summary>How this score was calculated · version 2</summary>
+          <p>Each required primary input contributes once. Derived values remain diagnostic. Missing inputs contribute zero; the chapter total is normalized to 1,000.</p>
+          <dl className="kv"><dt>Measurement contribution (60%)</dt><dd>{fmt(measurementPoints*.6,0)}</dd><dt>Forecast contribution (50%, capped ±100)</dt><dd>{fmt(appliedPredictions*.5,0)}</dd><dt>Safe arrival and reserves</dt><dd>{kind==='success'?fmt(200+400*Math.max(0,fuelLeftFraction)+100*Math.max(0,daysLeftFraction),0):'0'}</dd><dt>Optional bonuses (cap 100)</dt><dd>{fmt(appliedExtras,0)}</dd><dt>Hint cost</dt><dd>−{s.hintsUsed*25}</dd><dt>Rewind cost</dt><dd>−{s.rewindsUsed*mode.rewindPenalty}</dd><dt>Effective challenge multiplier</dt><dd>×{challengeBonus(s).toFixed(2)}</dd></dl>
+          <p className="faint">Calculate from full-precision values and round once after the multiplier; displayed components are rounded. Individual log scores have game limits; these are game points, not a formal calibration certificate. Historical results retain their scoring version.</p>
+        </details>}
         {s.pacingRecord && <div className="row"><PacingReportButton top /></div>}
 
         {kind === 'success' && s.arrival && outcome && sys.features.moon && !s.tutorial.active && (

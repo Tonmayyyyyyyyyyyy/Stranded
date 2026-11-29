@@ -1,3 +1,5 @@
+import { identityKey, identityOf } from './expeditionRecord';
+import { ROVER_KWH_PER_EQUIVALENT_M } from '../engine/resourceFlows';
 import { CREW } from './narrativeState';
 // The landing area as a place to explore (docs/DESIGN-V2.md §10): rover trips
 // to finds, moving the camp (towing or hopping the ship) and turning ice into
@@ -232,6 +234,12 @@ export function advanceSurface(s: GameState, sys: StarSystem, t0: number, t1: nu
         sf = fieldNote({ ...sf, fuelMade: sf.fuelMade + add }, task.done, 'Ice processed', 'Recovered water contributed to the launch reserve.');
         patch.penaltyDv = s.penaltyDv - add;
       }
+    }
+    if ((task.kind==='drive'||task.kind==='tow')&&task.trip&&Math.abs(task.trip.to-task.trip.from)>=100&&!s.tutorial.active&&!s.settings.freeRoam&&!s.schoolSession&&!s.settings.flightPractice) {
+      const id=`${s.runId}:transport:${task.kind}:${task.start??0}:${task.done}`,quality=task.trip.finalCharge>=capacity*.1?90:65;
+      if(!s.memories.medals.some(m=>m.id===id))patch.memories={...s.memories,medals:[...s.memories.medals,{id,kind:task.kind==='tow'?'tow':'rover',tier:quality>=85?'gold':'silver',quality,assisted:true,at:task.done,
+        detail:`Delegated route · ${Math.abs(task.trip.to-task.trip.from).toFixed(0)} m · ${(task.trip.energy*ROVER_KWH_PER_EQUIVALENT_M).toFixed(2)} kWh drive work · ${(100*task.trip.finalCharge/capacity).toFixed(0)}% arrival charge.`,
+        next:'Compare the route and charging windows before committing another leg.',context:`${identityKey(identityOf(s))}:${JSON.stringify({kind:task.kind,from:task.trip.from,to:task.trip.to,start:task.start,assembly:task.assembly,payload:s.surface.economy?.bin??0,initialCharge:task.trip.initialCharge})}`} ]};
     }
     sf = { ...sf, task: null };
     if (task.repeat && task.repeat > 1 && task.deposit && sf.economy) {

@@ -1,3 +1,4 @@
+import { personalColors } from './personalColors';
 // Hand-drawn vector props for the camp: the crashed ship, observatory, pendulum
 // rig, rover and the survey flag on the hill.
 
@@ -162,7 +163,7 @@ export function drawStation(ctx: CanvasRenderingContext2D, P: Projector, st: Sta
       ctx.moveTo(0, 0);
       ctx.lineTo(0, -s);
       ctx.stroke();
-      ctx.fillStyle = '#ff9b54';
+      ctx.fillStyle = personalColors.accent;
       ctx.beginPath();
       ctx.moveTo(0, -s);
       ctx.lineTo(0.45 * s, -0.85 * s);

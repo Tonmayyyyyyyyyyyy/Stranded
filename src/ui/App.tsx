@@ -1,3 +1,5 @@
+import { personalColors } from '../render/personalColors';
+import { ACCENTS } from '../game/expeditionRecord';
 import { RegionalHop } from './launch/RegionalHop';
 import { SchoolRewardFeedback } from './SchoolRewards';
 import { useEffect } from 'react';
@@ -39,6 +41,8 @@ if (import.meta.env.DEV) {
 }
 
 export default function App() {
+  const appearance=useGame(s=>s.appearance);
+  useEffect(()=>{personalColors.accent=ACCENTS[appearance.color]??ACCENTS.blue;personalColors.patch=appearance.patch;document.documentElement.style.setProperty('--personal-accent',personalColors.accent);},[appearance]);
   const regionalHop = useGame(s => !!s.hop?.regional);
   const phase = useGame((s) => s.phase);
   const runId = useGame((s) => s.runId);

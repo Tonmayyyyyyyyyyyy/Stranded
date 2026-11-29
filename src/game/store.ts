@@ -1,3 +1,6 @@
+import { unfinishedCard } from './expeditionRecords';
+import { freshAdventures, type AdventureProfile } from './adventures';
+import { freshAppearance, freshMemories, type Appearance, type ExpeditionMemories } from './expeditionRecord';
 import { freshNarrative, nextNarrative, crewVoice, type Voice, type Narrative, type NarrativeArchive } from './narrativeState';
 import type { HopFuelLoad } from '../engine/hopFuel';
 import type { HopCompletion } from './surfaceHop';
@@ -253,7 +256,7 @@ export interface GameState {
   /** Campaign chapter of this run (1 = the first system, also used for plain expeditions). */
   chapter: number;
   /** Best result per chapter and mode, kept across runs. */
-  campaign: Record<number, { done: boolean; best: Partial<Record<Difficulty, { grade: string; score: number }>> }>;
+  campaign: Record<number, { done: boolean; best: Partial<Record<Difficulty, { grade: string; score: number; context?: string }>> }>;
   /** Surface exploration: rover position and charge, finds collected, hop tank, ice. */
   surface: SurfaceState;
   /** A hop of the ship in progress (the landing is flown). */
@@ -295,6 +298,9 @@ export interface GameState {
   narrative: Narrative;
   narrativeArchive: NarrativeArchive;
   navigatorName: string;
+  adventures: AdventureProfile;
+  appearance: Appearance;
+  memories: ExpeditionMemories;
   storyPreference: 'scenes' | 'logs';
   /** Acts whose end card the player has seen. */
   actsSeen: number[];
@@ -423,6 +429,9 @@ const initial = {
   narrative: freshNarrative(),
   narrativeArchive: { findings: [], read: [] } as NarrativeArchive,
   navigatorName: '',
+  adventures: freshAdventures(),
+  appearance: freshAppearance(),
+  memories: freshMemories(),
   storyPreference: 'scenes' as const,
   checkpointsUsed: 0,
   rewindsUsed: 0,
@@ -440,6 +449,8 @@ export const useGame = create<GameState>()(
         surface: { ...s.surface, outpost: { ...s.surface.outpost, active: false } },
       }) })),
       newGame: (seed, settings, chapter = 1) => {
+        const previous=unfinishedCard(get(),clock.t);
+        const archive=previous?[...get().atlas.filter(c=>c.id!==previous.id),previous]:get().atlas;
         clock.t = 0;
         clock.paused = false;
         clock.warpIndex = 3;
@@ -449,6 +460,9 @@ export const useGame = create<GameState>()(
           narrative: nextNarrative(get(), chapter, settings.campaignRun !== false && !settings.freeRoam),
           narrativeArchive: get().narrativeArchive ?? { findings: [], read: [] },
           navigatorName: get().navigatorName ?? '',
+          adventures: get().adventures ?? freshAdventures(),
+          appearance: get().appearance ?? freshAppearance(),
+          memories: freshMemories(),
           storyPreference: get().storyPreference ?? 'scenes',
           phase: 'prologue',
           runId: Date.now(),
@@ -462,7 +476,7 @@ export const useGame = create<GameState>()(
           pacingRecord: createPacingRecord(settings, chapter, seed),
           codex: get().codex,
           achievements: get().achievements,
-          atlas: get().atlas ?? [],
+          atlas: archive ?? [],
           logs: get().logs ?? [],
           tutorial: { ...initial.tutorial, lessons: get().tutorial?.lessons ?? [] },
           training: get().training ?? {},
@@ -506,7 +520,7 @@ export const useGame = create<GameState>()(
       migrate: (old) => ({ ...(old as object), tutorial: { active: false, step: 0, flags: [], lessons: [] } }) as unknown as GameState,
       merge: (saved, current) => {
         const data = saved as Partial<GameState>;
-        return { ...current, ...data, narrative: { ...freshNarrative(data.chapter ?? 1), ...data.narrative }, narrativeArchive: data.narrativeArchive ?? { findings: [], read: [] } };
+        return { ...current, ...data, adventures: data.adventures ?? freshAdventures(), appearance: { ...freshAppearance(), ...data.appearance }, memories: { ...freshMemories(), ...data.memories }, narrative: { ...freshNarrative(data.chapter ?? 1), ...data.narrative }, narrativeArchive: data.narrativeArchive ?? { findings: [], read: [] } };
       },
       partialize: (s) => {
         const { set: _a, go: _b, newGame: _c, addReading: _d, toggleReading: _e, removeReading: _f, setSheet: _g, say: _h, dismissEcho: _i, unlock: _j, ...rest } = s;

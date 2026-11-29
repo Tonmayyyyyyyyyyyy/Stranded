@@ -25,7 +25,7 @@ interface Store {
   prelaunch: Snapshot | null;
 }
 
-const KEEP: (keyof GameState)[] = ['narrativeArchive', 'navigatorName', 'storyPreference', 'codex', 'achievements', 'atlas', 'logs', 'campaign', 'tutorial', 'training', 'transitArchive', 'schoolRewards', 'radiusFieldNote', 'radiusDiscoveries', 'checkpointsUsed', 'rewindsUsed', 'debriefSeen', 'pacingRecord', 'relayTag', 'runId', 'cadetHelp', 'piloting', 'pendulumMilestones', 'sharpEyeAwards', 'sharpEyeNotified'];
+const KEEP: (keyof GameState)[] = ['appearance', 'adventures', 'narrativeArchive', 'navigatorName', 'storyPreference', 'codex', 'achievements', 'atlas', 'logs', 'campaign', 'tutorial', 'training', 'transitArchive', 'schoolRewards', 'radiusFieldNote', 'radiusDiscoveries', 'checkpointsUsed', 'rewindsUsed', 'debriefSeen', 'pacingRecord', 'relayTag', 'runId', 'cadetHelp', 'piloting', 'pendulumMilestones', 'sharpEyeAwards', 'sharpEyeNotified'];
 
 function read(): Store {
   const runId = useGame.getState().runId;

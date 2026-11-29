@@ -1135,6 +1135,7 @@ export function resolveStory(id: string, s: GameState): StoryLog | null {
    if (n?.pod === 'sealed') lines.push({ who:'vale',text:'That little repaired seal brought me a long way. Put it beside Mira’s bird.' });
    if (n?.objects.includes('sample-tray')) lines.push({ who:'june',text:'I labelled the Earth pebble after all. Under “collected by” I put all five names.' });
  }
+ if(s.appearance.shipAlias.trim()&&original.kind!=='journal') lines=lines.map(l=>l.who==='mira'||l.who==='note'?l:{...l,text:l.text.replace(/\bKestrel\b/g,`Kestrel “${s.appearance.shipAlias.trim()}”`)});
  if (s.navigatorName.trim()) lines = lines.map(l => l.who === 'mira' || l.who === 'note' ? l : { ...l, text:l.text.replace(/\bNavigator\b/g,s.navigatorName.trim()) });
  return { ...original, lines };
 }
