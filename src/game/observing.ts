@@ -1,3 +1,4 @@
+import { flightAtmosphere } from '../engine/atmosphere';
 import { DEG } from '../engine/constants';
 import { flareAt } from '../engine/flares';
 import { GLARE_LIMIT, GLARE_NOTICE, solarGlare, solarGlareSource } from '../engine/solarGlare';
@@ -81,7 +82,9 @@ function referenceStarsVisible(sys: StarSystem, at: number, site: Site, sunAlt: 
 export function opticalStatus(sys: StarSystem, state: ObserverState, at: number, method: OpticalMethod, options: {
   site?: Site; direction?: Vec3; horizon?: number; inField?: boolean;
 } = {}): OpticalStatus {
-  const site = options.site ?? sys.site, horizon = Math.max(0, options.horizon ?? 0);
+  const site = options.site ?? sys.site;
+  const dip = Math.acos(sys.home.radius / (sys.home.radius + Math.max(0, site.height ?? 0)));
+  const horizon = Math.max(-dip, options.horizon ?? 0);
   const limits = opticalLimits(sys, method, horizon);
   if (!Number.isFinite(at) || at < 0 || method === 'giant-track' && !sys.giant) return assessOpticalConditions(method,
     { at, sunAlt: NaN, seeing: 1, cloudy: false, flare: false, referenceVisible: false, inField: false }, limits);
@@ -91,7 +94,10 @@ export function opticalStatus(sys: StarSystem, state: ObserverState, at: number,
   const dir = options.direction ?? (method === 'locked-year' || method === 'nearby-star' || method === 'view' || method === 'night-view' ? undefined : topocentric(sys, body, at, site));
   const alt = dir ? toHorizontal(dir, frame).alt : undefined;
   const glare = dir && !limits.filtered ? solarGlare(solarGlareSource(sun, Math.asin(sys.star.radius / norm(sun)), sys.star.luminosity, sunAlt), dir) : 0;
-  const c: OpticalConditions = { at, sunAlt, alt, solarGlare: glare, ...opticalWeather(sys, state, at), inField: options.inField ?? true,
+  const weather = opticalWeather(sys, state, at);
+  const scaleHeight = flightAtmosphere(!!sys.features.real).scaleH;
+  const seeing = 1 + (weather.seeing - 1) * Math.exp(-Math.max(0, site.height ?? 0) / scaleHeight);
+  const c: OpticalConditions = { at, sunAlt, alt, solarGlare: glare, ...weather, seeing, inField: options.inField ?? true,
     referenceVisible: !limits.references || referenceStarsVisible(sys, at, site, sunAlt, horizon) };
   return assessOpticalConditions(method, c, limits);
 }

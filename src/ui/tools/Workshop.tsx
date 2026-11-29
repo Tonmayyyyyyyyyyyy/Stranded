@@ -8,6 +8,7 @@ import { useGame } from '../../game/store';
 import { useMode } from '../../game/modes';
 import { UPGRADES, inStorm, o2Rate, salvage } from '../../game/survival';
 import { ToolHeader } from '../common/sheetBits';
+import { MotionControl } from './ResourceWorkshop';
 import { toast, useGameTime } from '../common/widgets';
 
 export function Workshop() {
@@ -15,6 +16,11 @@ export function Workshop() {
   const t = useGameTime(3);
   const sv = s.survival;
   const [busy, setBusy] = useState(false);
+  const [probe, setProbe] = useState(0);
+  const [seal, setSeal] = useState(0);
+  const [pry, setPry] = useState(0);
+  const leakJoint = 25 + (s.seed % 50 + 50) % 50;
+  const leakSignal = Math.max(0, 100 - Math.abs(leakJoint - probe) * 5);
   const mode = useMode();
   if (!s.settings.survival) return null;
   const today = Math.floor(t / DAY);
@@ -25,9 +31,12 @@ export function Workshop() {
   const forecast = mode.stormForecast > 0 ? (stormIn ? `storm in ${stormIn} day${stormIn > 1 ? 's' : ''}` : `clear for ${mode.stormForecast} day${mode.stormForecast > 1 ? 's' : ''}`) : null;
 
   const doSalvage = () => {
+    if (busy || Number.isFinite(clock.stopAt) || sv.salvageLeft <= 0) return;
     setBusy(true);
     spendTime(0.5 * DAY, () => {
-      const r = salvage(useGame.getState());
+      const live = useGame.getState();
+      if (live.phase !== 'play') { setBusy(false); return; }
+      const r = salvage(live);
       useGame.setState({ survival: r.survival });
       toast(r.found);
       sfx('good');
@@ -35,10 +44,14 @@ export function Workshop() {
     });
   };
   const repair = () => {
+    if (busy || Number.isFinite(clock.stopAt)) return;
     if (sv.parts < 1) return toast('Need 1 part to patch the tank.');
     setBusy(true);
     spendTime(0.5 * DAY, () => {
-      const cur = useGame.getState().survival;
+      const live = useGame.getState();
+      const cur = live.survival;
+      if (live.phase !== 'play' || !cur.leak || cur.parts < 1) { setBusy(false); return; }
+      setSeal(0);
       useGame.setState({ survival: { ...cur, leak: false, parts: cur.parts - 1, log: [`Day ${Math.floor(clock.t / DAY) + 1}: oxygen tank patched.`, ...cur.log] } });
       toast('Leak repaired');
       setBusy(false);
@@ -99,14 +112,7 @@ export function Workshop() {
               <dt>Wreck salvage left</dt>
               <dd>{sv.salvageLeft} loads</dd>
             </dl>
-            {sv.leak && (
-              <div className="row between" style={{ marginTop: 10 }}>
-                <span className="red">⚠ Oxygen tank leaking</span>
-                <button className="btn small danger" disabled={busy} onClick={repair}>
-                  Patch (1 part, ½ day)
-                </button>
-              </div>
-            )}
+            {sv.leak && <p className="red">Oxygen line leaking. Find and seal it at the repair station.</p>}
             <hr className="sep" />
             <b>Log</b>
             <div className="stack" style={{ maxHeight: 180, overflow: 'auto', fontSize: 13, marginTop: 6 }}>
@@ -117,12 +123,33 @@ export function Workshop() {
       </div>
       <div className="tool-side">
         <ToolHeader title="Workshop" sub="Keep the camp alive. Every job costs time — and time costs air." />
+        {sv.leak && (
+          <section className="panel panel-pad stack" aria-label="Life support repair">
+            <strong className="red">Oxygen line leak</strong>
+            <label className="field">Sweep the probe along the line · signal {fmt(leakSignal, 0)}%
+              <input aria-label="Sweep for oxygen leak" className="resource-slider" type="range" min="0" max="100" step="1"
+                disabled={busy} value={probe} onChange={event => setProbe(event.target.valueAsNumber)} />
+            </label>
+            <MotionControl label="Tighten the repair sleeve" disabled={busy || leakSignal < 88 || sv.parts < 1}
+              onMotion={travel => {
+                const next = Math.min(1, seal + travel); setSeal(next);
+                if (next >= .95) repair();
+              }} />
+            <small className="muted">{sv.parts < 1 ? 'Salvage a spare part for the repair.' : busy ? 'Pressure test underway.' : 'Find the strongest signal, then seat the sleeve. Uses one spare part and half a day.'}</small>
+          </section>
+        )}
         <div className="panel panel-pad stack">
+          <button className="btn small" onClick={() => s.go('resources')}>Open camp resources</button>
           <b>Salvage the wreck</b>
           <div className="muted" style={{ fontSize: 13 }}>Half a day of work. Finds parts — and occasionally supplies.</div>
-          <button className="btn primary" disabled={busy || sv.salvageLeft <= 0} onClick={doSalvage}>
-            {busy ? 'Working…' : 'Salvage (½ day)'}
-          </button>
+          {sv.salvageLeft === 12 ? <MotionControl label="Pry open the first wreck panel" disabled={busy}
+            onMotion={travel => {
+              const progress = Math.min(1, pry + travel);
+              setPry(progress);
+              if (progress >= .95) doSalvage();
+            }} /> : <button className="btn primary" disabled={busy || sv.salvageLeft <= 0} onClick={doSalvage}>
+              {busy ? 'Working…' : 'Salvage another load (½ day)'}
+            </button>}
         </div>
         <div className="panel panel-pad stack">
           <b>Build upgrades (1 day each)</b>

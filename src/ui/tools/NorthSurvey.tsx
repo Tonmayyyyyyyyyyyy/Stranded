@@ -54,6 +54,8 @@ export function NorthSurveyReadout({ route, now }: { route: Route; now: number }
       <span className="mono">{km(route.distance)} km north</span></div>
     {route.moving && <progress aria-label="Northward rover travel progress" max="1" value={route.progress} />}
     {route.eta !== null && <div>{route.moving ? 'Arrival estimate' : 'Departure now'} · <span className="mono">{fmt((route.eta - now) / HOUR, 1)} h</span> to {route.returning ? 'camp' : 'station'} <span className="muted">· {missionTime(route.eta)}</span></div>}
+    {route.reachable === false && <p className="amber">There is too little sunlight along this journey. Try a nearer station or a different departure date.</p>}
+    {route.eta !== null && route.chargeSeconds > 0 && <p className="muted">The full leg includes about {fmt(route.chargeSeconds / HOUR, 1)} h for charging stops.</p>}
     <dl className="kv">
       <dt>Camp solar time</dt><dd>{solarTime(route.campHours)}</dd>
       <dt>North station solar time</dt><dd>{solarTime(route.stationHours)}</dd>

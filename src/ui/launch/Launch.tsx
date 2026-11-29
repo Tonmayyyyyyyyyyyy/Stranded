@@ -1,3 +1,4 @@
+import { CrewLaunchWatch } from './CrewLaunchWatch';
 import { PlanningModelNotes } from '../common/PlanningModelNotes';
 import { DistanceContext } from '../common/DistanceContext';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -5,6 +6,8 @@ import type { StarSystem } from '../../engine/types';
 import { QUANTITY_INFO, labelFor } from '../../engine/chain';
 import { variantOf } from '../../engine/chapters';
 import { DAY, DEG, G } from '../../engine/constants';
+import { ASCENT_ORBIT_ALTITUDE, ascentParameters, autopilotDv } from '../../engine/ascent';
+import { orbitalClimbAllowance, parkingBurnEstimate } from '../../engine/departure';
 import { simulateLaunch } from '../../engine/launch';
 import { lambert, propagate } from '../../engine/orbits';
 import {
@@ -29,7 +32,8 @@ import { sfx } from '../../game/audio';
 import { WARPS, clock } from '../../game/clock';
 import { ECHO } from '../../game/echo';
 import { fmt } from '../../game/format';
-import { currentWorld } from '../../game/sim';
+import { launchForecast, launchWind, WIND_CAUTION } from '../../game/launchWeather';
+import { currentWorld, fastForward } from '../../game/sim';
 import { useGame } from '../../game/store';
 import { lifeSupportEnd } from '../../game/survival';
 import { cruiseLimit, cruiseReserve, cruiseSupplies, flyTransfer, type CruiseSupplies } from '../../game/travelSupplies';
@@ -85,6 +89,7 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
   const [showPaths, setShowPaths] = useState(false);
   const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 860px)').matches);
   const [confirm, setConfirm] = useState(false);
+  const [countdown, setCountdown] = useState<{ manual: boolean; wasPaused: boolean }>();
 
   useEffect(() => {
     if (launchWindow === null) return;
@@ -135,6 +140,12 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
   const launchNowPlan = useMemo(() => confirm && plan && model
     ? replanDeparture(model, plan, routeMode, t)
     : null, [confirm, plan, model, routeMode, t]);
+  const quoteOrbitalDeparture = confirm && !!launchNowPlan && !launchNowPlan.plan.flyby && !s.tutorial.active;
+  const modeledMu = model ? G * model.M1 : null;
+  const modeledRadius = model?.R1 ?? null;
+  const modeledAscent = useMemo(() => quoteOrbitalDeparture && modeledMu !== null && modeledRadius !== null
+    ? autopilotDv(ascentParameters({ mu: modeledMu, R: modeledRadius }, !!sys.features.real))
+    : null, [quoteOrbitalDeparture, modeledMu, modeledRadius, sys.features.real]);
   const selectedSupplies = plan ? cruiseSupplies(s, sys, t, plan.plan) : null;
   const forecastRoutes = useMemo(() => [fuelSaver, fast, custom, direct, flyby].filter((route): route is PlannedTransfer => !!route), [fuelSaver, fast, custom, direct, flyby]);
 
@@ -232,8 +243,17 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
   if (ready && dep !== 'now') setTimeout(() => flag('launch-ready'), 0);
   const leadNow = (((TAU_DEG * (t - model.tOpp)) / model.P2 - (TAU_DEG * (t - model.tOpp)) / model.P1) % 360 + 360) % 360;
   const margin = plan ? budget - plan.total : NaN;
+  const orbitalQuote = launchNowPlan && modeledAscent !== null
+    ? modeledAscent + parkingBurnEstimate({ mu: G * model.M1, R: model.R1 }, ASCENT_ORBIT_ALTITUDE, launchNowPlan.vInfDepart) + launchNowPlan.captureCost
+    : null;
+  const orbitalMargin = orbitalQuote !== null && modeledAscent !== null
+    ? budget + orbitalClimbAllowance({ mu: G * model.M1, R: model.R1 }, modeledAscent) - orbitalQuote
+    : 0;
 
   const launch = (manual = false) => {
+    if (s.surface.tow || s.surface.task?.kind === 'tow' || Math.abs((s.surface.shipX ?? (s.camp?.x ?? 0)) - (s.camp?.x ?? 0)) >= 200) {
+      return toast('Rejoin the packed habitat and the ship before launch. The surface map shows where they are.');
+    }
     if (!plan) return;
     const p = replanDeparture(model, plan, routeMode, clock.t);
     if (!p) return toast('No transfer found for this date.');
@@ -241,14 +261,26 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
     if (cruiseSupplies(current, sys, clock.t, p.plan)?.canDepart === false) return toast('The camp is out of supplies for takeoff.');
     sfx('launch');
     if (!current.tutorial.active) savePrelaunch();
+    if (!current.tutorial.active && !current.settings.freeRoam) useGame.setState({ narrative: { ...current.narrative, choices: { ...current.narrative.choices, [`route-${current.chapter}`]: p.plan.flyby ? 'giant flyby' : routeMode } } });
+    const wind = current.tutorial.active ? undefined : launchWind(sys.seed, clock.t, current.settings.survival);
     if (manual || manualRequired) {
       // Fly the ascent to parking orbit first; the flight is simulated after it.
-      useGame.setState({ pendingLaunch: { plan: p.plan }, phase: 'ascent' });
+      useGame.setState({ pendingLaunch: { plan: p.plan, ascentModel: { mu: G * model.M1, R: model.R1 }, wind }, phase: 'ascent' });
       return;
     }
-    const outcome = flyTransfer(useGame.getState(), sys, budget, p.plan);
+    const actual = ascentParameters({ mu: G * sys.home.mass, R: sys.home.radius }, !!sys.features.real);
+    const windCost = wind === undefined ? 0 : autopilotDv({ ...actual, wind }) - autopilotDv(actual);
+    const outcome = flyTransfer(useGame.getState(), sys, budget - windCost, p.plan);
     useGame.setState({ outcome, phase: 'flight' });
   };
+
+  function armLaunch(manual: boolean) {
+    if (s.tutorial.active) { launch(manual); return; }
+    const wasPaused = clock.paused;
+    clock.paused = true;
+    clock.emit();
+    setCountdown({ manual, wasPaused });
+  }
 
   const warpTo = () => {
     if (s.tutorial.active) {
@@ -281,7 +313,8 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
         </div>}
       </div>
       <div className="tool-side">
-        <ToolHeader title="Launch planner" sub="Everything here is computed from your measurements — ECHO flies it through the real system." />
+        <ToolHeader title="Launch planner" sub="The route uses your measurements. Review the reserves with the crew, then choose how to fly it." />
+        <CrewLaunchWatch plan={plan} budget={budget} supplies={selectedSupplies} />
         {!model.giant && <><PlanningModelNotes model={model} /><DistanceContext sheet={s.sheet} variant={variant} /></>}
         <div className="panel panel-pad stack" data-tut="launch-departure">
           <div className="row between">
@@ -321,7 +354,8 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
                 : 'Neither route fits your fuel and supplies estimates here. Try another departure.'}</p>
             {flyby?.plan.flyby && model.giant && <EncounterDetails flyby={flyby.plan.flyby} departure={departure} flightTime={flyby.plan.tof} />}
           </section>}
-          {!model.giant && <section className="stack" aria-label="Compare routes">
+          <CrewLaunchWatch plan={plan} budget={budget} supplies={selectedSupplies} />
+        {!model.giant && <section className="stack" aria-label="Compare routes">
             <b>Compare routes</b>
             <span className="muted route-comparison-note">Same departure · Day {departureDate}</span>
             <div className="route-comparison">
@@ -416,6 +450,15 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
             {ready ? (
               confirm ? (
                 <div className="stack" style={{ gap: 6 }}>
+                  {countdown ? <LaunchCountdown onFire={() => { setCountdown(undefined); launch(countdown.manual); }}
+                    onCancel={() => { clock.paused = countdown.wasPaused; clock.emit(); setCountdown(undefined); }} /> : <>
+                  {!s.tutorial.active && launchNowPlan && <LaunchReadiness systemSeed={sys.seed} survival={s.settings.survival} at={t}
+                    reserve={budget - launchNowPlan.total} end={end}
+                    waitingQuote={next => {
+                      const quote = replanDeparture(model, launchNowPlan, routeMode, next);
+                      const supplies = quote && cruiseSupplies(s, sys, t, quote.plan);
+                      return quote ? { fuel: budget - quote.total, air: supplies?.air, food: supplies?.food } : null;
+                    } } onHold={next => { clock.paused = true; fastForward(next); setDep('now'); }} />}
                   {launchNowPlan && <div className="panel-inset" aria-label="Supplies if you launch now">
                     <b>{model.giant ? `${giantRoute === 'flyby' ? 'Giant flyby' : 'Direct'} · ` : 'Launching now · '}{fmt(launchNowPlan.plan.tof / DAY, 1)} days in flight</b>
                     {model.giant && <div className="route-comparison-note">
@@ -423,9 +466,14 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
                     </div>}
                     <ArrivalSupplies supplies={cruiseSupplies(s, sys, t, launchNowPlan.plan)} />
                   </div>}
+                  {orbitalQuote !== null && Number.isFinite(orbitalQuote) && <div className="panel-inset route-comparison-note" aria-label="Orbital departure fuel estimate">
+                    <b>Optional burn from parking orbit</b>
+                    <div>{fmt(orbitalQuote / 1000, 2)} km/s estimated for ascent, departure and capture. {fmt(Math.abs(orbitalMargin) / 1000, 2)} km/s {orbitalMargin < 0 ? 'short' : 'left for corrections'}.</div>
+                    <div className="muted">Uses a modeled ascent, a circular parking orbit and the corresponding climb allowance. Choose the departure after flying the ascent.</div>
+                  </div>}
                   {!launchNowPlan && <div className="amber">There is no usable transfer at the current time.</div>}
                   <div className="row">
-                    <button className="btn danger big" disabled={!launchNowPlan} onClick={() => launch(manualRequired)} style={{ flex: 1 }}>
+                    <button className="btn danger big" disabled={!launchNowPlan} onClick={() => armLaunch(manualRequired)} style={{ flex: 1 }}>
                       {manualRequired ? '🕹 Begin manual ascent' : '🚀 Confirm launch'}
                     </button>
                     <button className="btn" onClick={() => setConfirm(false)}>
@@ -433,11 +481,12 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
                     </button>
                   </div>
                   {!s.tutorial.active && !manualRequired && (
-                    <button className="btn" disabled={!launchNowPlan} onClick={() => launch(true)}>
+                    <button className="btn" disabled={!launchNowPlan} onClick={() => armLaunch(true)}>
                       🕹 Fly the ascent yourself
                     </button>
                   )}
                   {!s.tutorial.active && <div className="faint" style={{ fontSize: 12 }}>{manualRequired ? 'Manual ascent and destination entry/landing are required. A rescue preserves your expedition as assisted, without a hard-mode score. Flight begins paused so you can check the controls.' : 'ECHO flies the ascent unless you take it. Fuel you waste beyond ECHO’s profile comes out of the margin.'}</div>}
+                  </>}
                 </div>
               ) : (
                 <button className="btn amber big" onClick={() => {
@@ -753,4 +802,43 @@ function Orrery({ model, plan, paths, t, depDay }: { model: NonNullable<ReturnTy
       }}
     />
   );
+}
+
+
+function LaunchCountdown({ onFire, onCancel }: { onFire: () => void; onCancel: () => void }) {
+  const [seconds, setSeconds] = useState(3);
+  const fire = useRef(onFire);
+  fire.current = onFire;
+  useEffect(() => {
+    const timer = window.setTimeout(() => seconds > 1 ? setSeconds(seconds - 1) : fire.current(), 850);
+    return () => clearTimeout(timer);
+  }, [seconds]);
+  return <section className="panel-inset stack" aria-label="Launch countdown">
+    <strong aria-live="polite">Launch in {seconds}</strong>
+    <div className="row cruise-wrap"><button className="btn primary" onClick={onFire}>Launch immediately</button><button className="btn" onClick={onCancel}>Cancel countdown</button></div>
+  </section>;
+}
+
+function LaunchReadiness({ systemSeed, survival, at, end, reserve, waitingQuote, onHold }: {
+  systemSeed: number; survival: boolean; at: number; end: number; reserve: number;
+  waitingQuote: (at: number) => { fuel: number; air?: number; food?: number } | null;
+  onHold: (at: number) => void;
+}) {
+  const forecast = launchForecast(systemSeed, at, survival);
+  const waiting = waitingQuote(forecast.next);
+  const direction = (speed: number) => `${fmt(Math.abs(speed), 1)} m/s ${speed < 0 ? 'headwind' : 'tailwind'}`;
+  return <section className="panel-inset stack" aria-label="Launch readiness">
+    <strong>Launch readiness</strong>
+    <div className="cruise-key" aria-label="Readiness checks"><span>✓ Crew aboard</span>
+      <span className={reserve < 0 ? 'amber' : 'green'}>{reserve < 0 ? 'Fuel margin tight' : 'Fuel within plan'}</span></div>
+    <p className={Math.abs(forecast.wind) > WIND_CAUTION ? 'amber' : 'muted'}>Pad wind · {direction(forecast.wind)}{Math.abs(forecast.wind) > WIND_CAUTION && ' · elevated'}</p>
+    <details open={Math.abs(forecast.wind) > WIND_CAUTION || undefined}>
+      <summary>Weather and hold forecast</summary>
+      <p>Next update in {fmt((forecast.next - at) / 3600, 1)} hours · {direction(forecast.estimate)} ± {forecast.uncertainty} m/s.</p>
+      {waiting && <p>At that departure · {fmt(waiting.fuel, 0)} m/s modeled fuel margin
+        {waiting.air !== undefined && ` · ${fmt(waiting.air, 1)} days of air for cruise`}
+        {waiting.food !== undefined && ` · ${fmt(waiting.food, 1)} days of food for cruise`}</p>}
+      <button className="btn small" disabled={!waiting || forecast.next >= end} onClick={() => onHold(forecast.next)}>Hold until forecast update</button>
+    </details>
+  </section>;
 }

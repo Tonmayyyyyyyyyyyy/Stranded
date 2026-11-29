@@ -36,6 +36,7 @@ export interface AtlasCard {
   assisted?: boolean;
   /** Missing on historical cards; their recorded grades are not rewritten. */
   sharpEyePolicy?: 'investigation-v1';
+  landingPrecision?: number;
   camp: GameState['camp'];
   predictions: { made: number; inside: number };
   rows: AtlasRow[];

@@ -1,6 +1,8 @@
+import { remoteRoverTrip } from '../../game/surfaceTravel';
+import { siteLocation } from '../../engine/flightSites';
 import { RadiusCrossCheck } from '../common/RadiusCrossCheck';
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import { DAY, DEG } from '../../engine/constants';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { DAY, DEG, HOUR } from '../../engine/constants';
 import { sfx } from '../../game/audio';
 import { clock, subscribeClock } from '../../game/clock';
 import { fmt } from '../../game/format';
@@ -11,7 +13,7 @@ import { opticalWeather } from '../../game/observing';
 import { currentWorld, spendTime } from '../../game/sim';
 import { useGame } from '../../game/store';
 import { hhmm } from '../../game/time';
-import { compareShadows, makeShadowCapture, markedShadow, nextShadowNoon, northLimit, northSite, SHADOW_MAX, SHADOW_STICK, shadowAvailable, shadowView, type ShadowCapture, type ShadowView } from '../../game/shadowObservation';
+import { compareShadows, makeShadowCapture, markedShadow, nextShadowGeometryWindow, nextShadowNoon, northLimit, northSite, SHADOW_MAX, SHADOW_STICK, shadowAvailable, shadowView, type ShadowCapture, type ShadowView } from '../../game/shadowObservation';
 import { Formula, SendToSheet } from '../common/sheetBits';
 import { toast, useGameTime } from '../common/widgets';
 import { LessonModal } from '../tutorial/Tutorial';
@@ -45,6 +47,10 @@ export function Gnomon() {
   const markValid = !!capture && mark !== null && mark > 0 && mark <= SHADOW_MAX && Number(sigma) > 0 && Number.isFinite(Number(sigma)) && correctionValid;
   const possible = !driving && trip.dist > 0 && !weather && !flare && makeShadowCapture(sys, t, trip.dist, Number(sigmaKm) * 1000, 'preview');
   const noon = driving ? null : trip.dist > 0 ? route.campNoon : nextShadowNoon(sys, t);
+  const forecastHour = Math.floor(t / HOUR) * HOUR;
+  const geometryNoon = useMemo(() => driving || s.tutorial.active || !trip.dist ? null : nextShadowGeometryWindow(sys, forecastHour, trip.dist),
+    [sys, driving, forecastHour, s.tutorial.active, trip.dist]);
+  const seasonalWait = geometryNoon !== null && noon !== null && geometryNoon > noon + HOUR;
   const speed = northSurveySpeed(s);
   const canWait = (due: number | null) => due !== null && !waiting && !clock.realtime && !Number.isFinite(stopAt)
     && (s.tutorial.active || due < lifeSupportEnd(s, sys));
@@ -63,13 +69,15 @@ export function Gnomon() {
   }
   function drive(dist: number) {
     const current = useGame.getState();
-    if (waiting || current.northTrip.arriveAt > clock.t) return;
+    if (waiting || current.northTrip.arriveAt > clock.t || current.surface.tow) return;
     if (current.rover.dist > 0 || current.rover.target > 0 || current.rover.arriveAt > clock.t) return toast('Bring the parallax rover back to camp first.');
-    if (current.surface.roverX !== null || current.surface.task && current.surface.task.done > clock.t && current.surface.task.kind !== 'process') return toast('Bring the surface rover home first.');
+    if (current.surface.roverX !== null || current.surface.manualDriving || current.surface.task && current.surface.task.done > clock.t && current.surface.task.kind !== 'process') return toast('Bring the surface rover home first.');
     if (!Number.isFinite(dist) || dist < 0 || dist > northLimit(sys)) return toast('That route leaves this instrument’s northward survey area. Choose a shorter route.');
-    const start = current.northTrip.dist, duration = Math.abs(dist - start) / northSurveySpeed(current) * DAY;
+    const start = current.northTrip.dist, trip = remoteRoverTrip(current, start, dist, { sys, at: clock.t, heading: 'north' });
+    if (trip.reachable === false) return toast('The field wing cannot charge on this route. Choose a shorter baseline or a sunlit departure.');
+    const duration = trip.driveSeconds + trip.chargeSeconds;
     if (duration <= 0) return;
-    current.set({ northTrip: { ...current.northTrip, dist, from: start, departAt: clock.t, arriveAt: clock.t + duration } });
+    current.set({ northTrip: { ...current.northTrip, dist, from: start, departAt: clock.t, arriveAt: clock.t + duration, trip } });
     setCapture(null); setMark(null); setNotice(''); sfx('radio');
   }
   function freeze() {
@@ -87,7 +95,7 @@ export function Gnomon() {
     const reading = markedShadow(capture, where, mark, Number(sigma), correct ? { k: Number(k), sigmaK: Number(sigmaK) } : undefined);
     if (!reading) return setNotice('Check the marker, uncertainty and high-Sun observing range.');
     const current = useGame.getState(), others = current.shadows.filter((r) => !(r.capture === capture.id && r.site === where));
-    current.set({ shadows: [...others, reading] }); sfx('wood');
+    current.set({ shadows: [...others, { ...reading, observer: siteLocation(sys, 'home', reading.position ?? sys.site, where) }] }); sfx('wood');
     setNotice(`${where === 'camp' ? 'Camp' : 'Rover'} mark kept. Re-marking this captured view revises that observation.`);
     if (others.some((r) => r.capture === capture.id && r.site !== where)) requestAnimationFrame(() => document.querySelector('[data-tut="shadow-comparison"]')?.scrollIntoView({ block: 'start' }));
   }
@@ -140,11 +148,15 @@ export function Gnomon() {
         <aside className="stack shadow-planning" aria-label="Shadow expedition controls">
           <section className="panel panel-pad stack" data-tut="shadow-route"><span className="meter-label">1 · NORTHWARD SURVEY</span><b>Give the shadows some distance</b><label className="stack">Rover destination · {km} km north<input aria-label="Northward rover distance in kilometres" type="range" min="200" max={northSurveyLimitKm(sys)} step="50" value={km} onChange={(e) => s.set({ northTrip: { ...useGame.getState().northTrip, planKm: Number(e.target.value) } })} /></label><label>± baseline error (km)<input className="input" aria-label="Baseline uncertainty in kilometres" type="number" min="0.001" step="0.1" value={sigmaKm} onChange={(e) => setSigmaKm(e.target.value)} /></label><div className="row" style={{ flexWrap: 'wrap', gap: 6 }}><button className="btn" disabled={driving || waiting || km * 1000 === trip.dist || Number(sigmaKm) <= 0} onClick={() => drive(km * 1000)}>Drive north</button><button className="btn ghost" disabled={driving || waiting || !trip.dist} onClick={() => drive(0)}>Return rover</button></div>
             {driving && <button className="btn small" disabled={!canWait(trip.arriveAt)} onClick={() => waitUntil(trip.arriveAt)}>Wait for rover</button>}
-            <details><summary>Plan the route</summary><p>A longer baseline enlarges the angle difference but takes more time. This remote northward survey takes {fmt(speed / 1000, 0)} km per expedition day. It shares the same rover as parallax and surface exploration. Arrival does not take the photographs for you.</p><p>The two 2 m sticks must be vertical and the odometer distance must follow the north–south meridian. The default error fields are editable working assumptions, not certified instrument accuracy. Baseline error is saved with each capture; capture a new pair after changing it.</p></details>
+            <details><summary>Plan the route</summary><p>A longer baseline enlarges the angle difference and takes more time. The remote rover covers {fmt(speed / 1000, 0)} km per expedition day of driving, with extra time budgeted for charging. It shares its battery with parallax and surface travel. Take the photographs after arrival.</p><p>The two 2 m sticks must be vertical and the odometer distance must follow the north–south meridian. The default error fields are editable working assumptions, not certified instrument accuracy. Baseline error is saved with each capture; capture a new pair after changing it.</p></details>
           </section>
           <section className="panel panel-pad stack" data-tut="shadow-capture"><span className="meter-label">2 · ONE MOMENT, TWO VIEWS</span><b>Catch the local noon</b><NorthSurveyReadout route={route} now={t} /><p>The shortest shadow is near noon. Capture pauses expedition time so you can measure both views at your own pace.</p><button className="btn small" disabled={!canWait(noon) || driving} onClick={() => noon && waitUntil(noon)}>{trip.dist > 0 ? 'Wait to next local noon' : 'Wait to next camp noon'}</button><button className="btn primary" disabled={!possible || waiting} onClick={freeze}>{capture ? 'Capture a new pair' : 'Capture both shadow views'}</button>
             <div className="faint">{waiting ? 'Advancing expedition time…' : driving ? 'The rover must arrive before capture.' : !trip.dist ? 'Deploy the rover first.' : flare ? 'Flare glare obscures the instrument; wait for it to pass.' : weather ? 'Cloud blocks the shadow; wait for clear weather.' : !possible ? 'Both views need the Sun 15–89.5° high and a positive baseline uncertainty. Try another noon or season.' : capture ? 'Your frozen views and saved marks keep their original dates and conditions.' : 'Both stations are ready for a paired exposure.'}</div>
             {capture && <button className="btn small ghost" onClick={() => { setCapture(null); setMark(null); setNotice('Live preview restored. Saved marks are unchanged.'); }}>Return to live preview</button>}
+          {seasonalWait && <div className="stack callout tip">
+            <p>The Sun is outside the measuring range at the next noon. Both stations should have a usable Sun angle around expedition day {fmt(geometryNoon / DAY + 1, 1)}. Check weather on arrival.</p>
+            <button className="btn small" disabled={!canWait(geometryNoon)} onClick={() => waitUntil(geometryNoon)}>Wait for usable Sun angle</button>
+          </div>}
           </section>
           <details className="panel panel-pad"><summary>Optional: account for high-Sun refraction</summary><div className="stack" style={{ paddingTop: 10 }}><p>High sunlight reduces refraction; it does not eliminate it. Raw marks are always retained. If you have a justified estimate for the instrument’s high-Sun coefficient, enter it here before keeping both marks.</p><label><input type="checkbox" checked={correct} onChange={(e) => setCorrect(e.target.checked)} /> Apply my shared refraction estimate</label>{correct && <><label>My coefficient k<input className="input" aria-label="Shadow refraction coefficient" type="number" min="0" max="0.85" step="0.01" value={k} onChange={(e) => setK(e.target.value)} /></label><label>± coefficient uncertainty<input className="input" aria-label="Shadow refraction uncertainty" type="number" min="0.001" step="0.01" value={sigmaK} onChange={(e) => setSigmaK(e.target.value)} /></label></>}<p>Both marks must use the same assumptions. This coefficient belongs to the stated shadow model; the hill’s damp-air sample is not automatically its calibration. Re-keep both marks to revise their treatment.</p><Formula>h_apparent = h_geometric + (2k / 60)° cot h_geometric</Formula></div></details>
           <div role="status" className="shadow-notice">{notice}</div>

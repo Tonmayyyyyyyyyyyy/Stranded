@@ -1,3 +1,4 @@
+import { expeditionRoverSpeed, remoteRoverTrip } from './surfaceTravel';
 import { DAY, DEG, TAU } from '../engine/constants';
 import { parallaxSite } from '../engine/measure';
 import { eclToEq, eqToEcl, localFrame, meridianAngle, toHorizontal } from '../engine/sky';
@@ -23,9 +24,7 @@ export interface RoverOuting extends RoverWindow {
   capturedAt?: number;
 }
 
-export const roverSpeed = (s: Pick<GameState, 'settings' | 'survival'>) =>
-  (s.settings.survival && s.survival.upgrades.includes('rover') ? 700_000 : 400_000) *
-  (s.settings.challenges?.includes('rover') ? .5 : 1);
+export const roverSpeed = expeditionRoverSpeed;
 
 const angularDirection = (lon: number, lat: number): Vec3 =>
   [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
@@ -121,11 +120,14 @@ export function roverWindows({ sys, track, solarDay, sunNow, now, readyAt, endAt
   return windows.slice(0, 3).map(window => ({ ...window, distance, observations: model.count, observedFrom: model.start, observedTo: model.latest }));
 }
 
-export const outingArrival = (s: Pick<GameState, 'rover' | 'settings' | 'survival'>, distance: number, now: number) => {
+export const outingArrival = (s: Pick<GameState, 'rover' | 'settings' | 'survival'> & Partial<Pick<GameState, 'surface'>>, distance: number, now: number, sys?: StarSystem) => {
   const underway = s.rover.arriveAt > now;
   const depart = underway ? s.rover.arriveAt : now;
   const start = underway ? s.rover.target : s.rover.dist;
-  return depart + Math.abs(distance - start) / roverSpeed(s) * DAY;
+  const initial = underway && s.rover.trip && s.surface ? { ...s, surface: { ...s.surface, roverBattery: s.rover.trip.finalCharge } } : s;
+  const route = remoteRoverTrip(initial, start, distance, sys ? { sys, at: depart, heading: 'parallax' } : undefined);
+  if (route.reachable === false) return Infinity;
+  return depart + route.driveSeconds + route.chargeSeconds;
 };
 
 export function completeOuting(outing: RoverOuting | null | undefined, at: number, distance: number) {

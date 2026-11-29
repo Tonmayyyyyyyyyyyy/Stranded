@@ -1,3 +1,5 @@
+import { EvidenceBoard } from './Crew';
+import { StoryInvestigations } from './StoryInvestigations';
 import { RadiusFieldNotes } from './common/RadiusCrossCheck';
 import { CODEX } from '../game/codex';
 import { ACHIEVEMENTS } from '../game/achievements';
@@ -19,6 +21,7 @@ export function Codex() {
         <CalibrationPanel />
         <AtlasGrid />
         <RadiusFieldNotes />
+        {!s.settings.freeRoam && !s.tutorial.active && <><EvidenceBoard /><StoryInvestigations key={`${s.runId}-${s.chapter}`} /></>}
         <h1 style={{ fontSize: 28, marginTop: 16 }}>Logs</h1>
         <div className="muted">Scenes, discoveries and journal pages. Tap one to read it again.</div>
         {s.logs.length === 0 ? (
@@ -30,7 +33,7 @@ export function Codex() {
                 <span style={{ fontSize: 22 }}>{LOGS[id].kind === 'journal' ? '📓' : LOGS[id].kind === 'discovery' ? '🛰' : '🎞'}</span>
                 <span>
                   <b>{LOGS[id].title}</b>
-                  <div className="faint" style={{ fontSize: 11 }}>Chapter {LOGS[id].chapter}</div>
+                  <div className="faint" style={{ fontSize: 11 }}>Recovered in chapter {LOGS[id].chapter || 'field exploration'}{LOGS[id].recordedDay !== undefined ? ` · Mira’s day ${LOGS[id].recordedDay}` : ''}</div>
                 </span>
               </button>
             ))}

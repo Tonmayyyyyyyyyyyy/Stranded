@@ -1,5 +1,6 @@
 """Check the Chapter 8 survey, catalogue, reveal and fold progression."""
 from pathlib import Path
+import os
 import re
 import shutil
 
@@ -21,7 +22,7 @@ SETUP = """async difficulty => {
   const sheet = Object.fromEntries(['P1','S2','tOpp','dPar','pStarA','pStarB','pStarC']
     .map(key => [key, { value:truth[key], sigma: Math.abs(truth[key])*.00001 }]));
   __clock.t=0; __clock.paused=true; __clock.emit();
-  __game.setState({ phase:'play', screen:'launch', sheet, storyQueue:[], echo:[], seenEcho:Object.values(ECHO).map(line=>line.id), actsSeen:[1,2,3,4,5] });
+  __game.setState({ phase:'play', screen:'launch', sheet, narrative:{...__game.getState().narrative,played:['vale8']}, storyQueue:[], echo:[], seenEcho:Object.values(ECHO).map(line=>line.id), actsSeen:[1,2,3,4,5] });
   const stars = nearStarsOf(system);
   const windows = stars.map(star => {
     const times = [];
@@ -45,7 +46,7 @@ SET_OBS = """({at, starPar}) => { __clock.t=at; __clock.paused=true; __game.setS
 def exercise(page, width, height, difficulty):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
-    page.goto('http://127.0.0.1:5179/', wait_until='domcontentloaded')
+    page.goto(os.environ.get('STRANDED_URL', 'http://127.0.0.1:5173/'), wait_until='domcontentloaded')
     page.wait_for_function('Boolean(window.__game && window.__clock)')
     data = page.evaluate(SETUP, difficulty)
     expect(page.get_by_text('AWAITING ORIGIN FIX')).to_be_visible()
@@ -88,8 +89,8 @@ def exercise(page, width, height, difficulty):
     page.screenshot(path=str(OUT / f'catalogue-{width}.png'))
     confirm.click()
 
-    expect(page.get_by_role('heading', name='What ECHO is')).to_be_visible()
-    page.get_by_role('button', name='Skip', exact=True).click()
+    expect(page.get_by_role('heading', name='The frame we trusted')).to_be_visible()
+    page.get_by_role('button', name='Save for later', exact=True).click()
     expect(page.get_by_text('ORIGIN FIX LOCKED')).to_be_visible()
     expect(page.get_by_text(data['location'], exact=True)).to_be_visible()
     page.screenshot(path=str(OUT / f'fold-{width}.png'))

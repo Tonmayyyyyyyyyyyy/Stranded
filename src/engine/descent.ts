@@ -3,6 +3,7 @@
 // Gravity is the planet's real surface gravity; the air thins exponentially.
 
 import { hash32 } from './rng';
+import { DESCENT_TILT_LIMIT } from './attitude';
 
 export interface DescentParams {
   g: number; // m/s²
@@ -15,9 +16,10 @@ export interface DescentParams {
   chuteCdA: number;
   /** Dynamic pressure above which an opening parachute tears (Pa). */
   chuteMaxQ: number;
+  chuteMaxSpeed?: number;
   /** Turn rate the thrusters give (rad/s²). */
   turnAccel: number;
-  /** Attitude hold: the ship levels itself when you let go. */
+  /** Built-in leveling used by the autonomous landing and survey routines. */
   assist: boolean;
 }
 
@@ -55,7 +57,7 @@ export function stepDescent(p: DescentParams, s: DescentState, u: DescentInput, 
   if (chute === 'open') om += (-th * 3 - om * 2) * dt; // a parachute hangs the ship upright
   th += om * dt;
   // The tilt has hard stops; at a stop the spin stops too (no hidden spin to unwind).
-  const lim = Math.PI * 0.6;
+  const lim = DESCENT_TILT_LIMIT;
   if (Math.abs(th) > lim) {
     th = Math.sign(th) * lim;
     if (om * th > 0) om = 0;
@@ -64,13 +66,14 @@ export function stepDescent(p: DescentParams, s: DescentState, u: DescentInput, 
   // Forces.
   const rho = density(p, y);
   const v = Math.hypot(vx, vy);
+  if (chute === 'open' && p.chuteMaxSpeed !== undefined && 0.5 * rho * v * v > p.chuteMaxQ) chute = 'torn';
   const cda = p.bodyCdA + (chute === 'open' ? p.chuteCdA : 0);
   const drag = 0.5 * rho * v * cda; // × velocity gives acceleration
   let ax = -drag * vx;
   let ay = -drag * vy - p.g;
   const thr = fuel > 0 ? Math.max(0, Math.min(1, u.throttle)) : 0;
   if (thr > 0) {
-    const a = p.thrust * thr;
+    const a = Math.min(p.thrust * thr, fuel / dt);
     ax += a * Math.sin(th);
     ay += a * Math.cos(th);
     fuel = Math.max(0, fuel - a * dt);
@@ -85,7 +88,12 @@ export function stepDescent(p: DescentParams, s: DescentState, u: DescentInput, 
 /** Try to open the parachute. It tears if the air pushes too hard on it. */
 export function deployChute(p: DescentParams, s: DescentState): DescentState {
   if (s.chute !== 'stowed') return s;
-  return { ...s, chute: dynPressure(p, s) > p.chuteMaxQ ? 'torn' : 'open' };
+  return { ...s, chute: chuteAvailable(p, s) ? 'open' : 'torn' };
+}
+
+export function chuteAvailable(p: DescentParams, s: Pick<DescentState, 'y' | 'vx' | 'vy'>): boolean {
+  const speed = Math.hypot(s.vx, s.vy);
+  return 0.5 * density(p, s.y) * speed ** 2 <= p.chuteMaxQ && speed <= (p.chuteMaxSpeed ?? Infinity);
 }
 
 // ---------------------------------------------------------------- terrain
@@ -100,6 +108,7 @@ export interface TerrainFeature {
 }
 
 export interface Terrain {
+  starterTrack?: { from: number; to: number };
   height: (x: number) => number;
   features: TerrainFeature[];
   /** Hill summit position and height (the hill used to measure the planet). */

@@ -43,6 +43,7 @@ export interface Giant extends Planet {
 }
 
 export interface Site {
+  height?: number; // metres above the reference radius
   lat: number; // rad
   lon: number; // rad, measured on the home planet from the crash site meridian
 }

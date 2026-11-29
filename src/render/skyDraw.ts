@@ -20,6 +20,8 @@ export interface SkyOptions {
   showEcliptic?: boolean;
   eclipticDirs?: [number, number, number][];
   highlightTarget?: boolean;
+  targetColor?: RGB;
+  targetMagnitude?: number;
   /** Martian sky colours (chapter 9). */
   mars?: boolean;
   dpr: number;
@@ -128,16 +130,18 @@ export function drawSky(ctx: CanvasRenderingContext2D, cam: Camera, scene: Scene
 
   // The blue planet: a steady point that never twinkles.
   const tp = P.project(scene.target);
-  if (tp && lim > 0.5) {
-    const a = Math.max(0, Math.min(1, (lim - 0.5) / 2));
+  const targetMagnitude = o.targetMagnitude ?? 0.5;
+  if (tp && scene.target[2] > 0 && lim > targetMagnitude) {
+    const a = Math.max(0, Math.min(1, (lim - targetMagnitude) / 2));
     const r = 2.1 * o.dpr;
     const halo = ctx.createRadialGradient(tp.x, tp.y, 0, tp.x, tp.y, r * 4);
-    halo.addColorStop(0, `rgba(170,215,255,${0.9 * a})`);
-    halo.addColorStop(0.3, `rgba(120,180,255,${0.25 * a})`);
-    halo.addColorStop(1, 'rgba(120,180,255,0)');
+    const tint: RGB = o.targetColor ?? [170, 215, 255];
+    halo.addColorStop(0, css(tint, 0.9 * a));
+    halo.addColorStop(0.3, css(tint, 0.25 * a));
+    halo.addColorStop(1, css(tint, 0));
     ctx.fillStyle = halo;
     ctx.fillRect(tp.x - r * 4, tp.y - r * 4, r * 8, r * 8);
-    ctx.fillStyle = `rgba(215,236,255,${a})`;
+    ctx.fillStyle = css(mix(tint, [255, 255, 255], 0.5), a);
     ctx.beginPath();
     ctx.arc(tp.x, tp.y, r * 0.8, 0, Math.PI * 2);
     ctx.fill();

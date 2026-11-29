@@ -1,205 +1,169 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DAY } from '../../engine/constants';
-import { planetPos, planetVel } from '../../engine/ephemeris';
-import { G } from '../../engine/constants';
-import { variantOf } from '../../engine/chapters';
-import { modelFromPrimaries, systemFromModel } from '../../engine/planner';
-import { propagate } from '../../engine/orbits';
-import { add, scale, unit } from '../../engine/vec';
-import type { StarSystem } from '../../engine/types';
-import { mulberry32 } from '../../engine/rng';
-import type { Vec3 } from '../../engine/vec';
+import { commandedBurn, correctionCue, estimatedSeparation } from '../../engine/cruiseCorrection';
+import { fitNavigation } from '../../engine/cruiseNavigation';
+import { setRumble, sfx, stopRumble } from '../../game/audio';
 import { fmt } from '../../game/format';
+import { routeFits, routeOptions, useArrivalRoute } from '../../game/arrivalFlight';
+import type { DestinationPad } from '../../game/arrivalSites';
+import type { EntryRoute } from '../../engine/entry';
 import { clock } from '../../game/clock';
 import { dayNumber } from '../../game/time';
 import { currentWorld } from '../../game/sim';
-import { useGame } from '../../game/store';
-import { CanvasView } from '../common/CanvasView';
-import { setRumble, sfx, stopRumble } from '../../game/audio';
-
-const DURATION = 14; // seconds of animation
+import { useGame, type Outcome } from '../../game/store';
+import { cruiseModel, echoSightings, watchTimes } from '../../game/cruiseNavigation';
+import { settleCruise } from '../../game/travelSupplies';
+import { CruiseCorrection, correctionEpoch, type CorrectionReport } from './CruiseCorrection';
+import { CruiseWatch } from './CruiseWatch';
+import { LessonModal } from '../tutorial/Tutorial';
+import { ArrivalRoutes } from './ArrivalRoutes';
+import { TransferKey, TransferMap } from './TransferMap';
 
 export function Flight() {
-  const outcome = useGame((s) => s.outcome);
+  const outcome = useGame(s => s.outcome);
+  const tutorial = useGame(s => s.tutorial.active);
   const { system: sys } = currentWorld();
-  const prog = useRef(0);
-  const modelPath = useRef<Vec3[] | null>(null);
-  const tutorial = useGame((s) => s.tutorial.active);
-  const arrivalDone = useGame((s) => !!s.arrival);
-  const [stage, setStage] = useState(0);
-  useEffect(() => {
-    if (!outcome) return;
-    const burning = stage === 0 || (outcome.result.outcome !== 'no-escape' && (stage === 2 || stage === 3));
-    setRumble(burning ? (stage === 0 ? 0.75 : 0.45) : 0, 0.35);
-    if (stage === 2 && outcome.result.outcome !== 'no-escape') sfx('radio');
-    return stopRumble;
-  }, [stage, outcome]);
+  const [choice, setChoice] = useState<'watch' | 'plan' | 'skip'>();
+  const [lesson, setLesson] = useState(false);
+  const nav = outcome?.navigation;
+  const cruise = outcome?.cruise;
+  const model = useMemo(() => outcome?.navigation && cruiseModel(outcome, sys), [outcome, sys]);
+  const canCorrect = !!(!tutorial && nav && !nav.finished && model && cruise?.budget !== undefined
+    && cruise.elapsed > correctionEpoch(model) - nav.coast.at);
+  const canWatch = !!(nav && model && cruise && watchTimes(nav.coast.at, model.arrivalAt, cruise.elapsed).length);
+  const canObserve = !!(!tutorial && nav && model && !nav.finished && canWatch);
   if (!outcome) return null;
-  const { plan, result } = outcome;
-  const path = (result.path ?? []).filter((v) => v && Number.isFinite(v[0]) && Number.isFinite(v[1]));
-  // Where the player's own numbers said the ship would go (no correction burn).
-  const predicted = modelPath.current ?? (modelPath.current = predictedPath(outcome, sys));
-  const cruise = outcome.cruise;
-  const exhausted = result.outcome === 'expired';
-  const elapsed = cruise?.elapsed ?? (result.outcome === 'no-escape' || exhausted ? 0 : plan.tof);
-  function conclude(phase: 'landing' | 'results') {
+
+  function withEchoSightings(current: Outcome): Outcome {
+    if (!model || !current.navigation || !current.cruise || current.navigation.observations.length) return current;
+    const observations = echoSightings(sys, current.navigation.coast, model.arrivalAt, current.cruise.elapsed);
+    if (!observations.length) return current;
+    return { ...current, navigation: { ...current.navigation, observations, echoObservations: true,
+      fix: fitNavigation(model, observations, observations.at(-1)!.at) } };
+  }
+
+  function settle(report: CorrectionReport, current = useGame.getState().outcome) {
+    if (current) useGame.setState({ outcome: settleCruise(current, sys, report) });
+  }
+
+  function runEcho(skip: boolean) {
+    const initial = useGame.getState().outcome;
+    if (!initial || !model) return;
+    if (!canCorrect) {
+      if (initial.navigation) useGame.setState({ outcome: { ...initial, navigation: { ...initial.navigation, finished: true } } });
+      if (skip) setChoice('skip');
+      return;
+    }
+    const current = withEchoSightings(initial);
+    const at = correctionEpoch(model);
+    const fix = fitNavigation(model, current.navigation!.observations, at);
+    const cue = correctionCue(model, fix);
+    const requested = commandedBurn(cue?.heading ?? 0, cue?.dv ?? 0);
+    const reserve = Math.max(0, current.cruise!.budget! - current.result.departCost);
+    const delivered = commandedBurn(cue?.heading ?? 0, Math.min(requested.spent, reserve));
+    settle({ requested, delivered, predictedSeparation: estimatedSeparation(model, fix, delivered.vector), pilot: 'echo' }, current);
+    if (skip) setChoice('skip');
+  }
+
+  if ((canObserve || canCorrect) && nav && model) {
+    const training = lesson && <LessonModal id="cruise-navigation" onClose={() => setLesson(false)} />;
+    if (canCorrect && (choice === 'plan' || nav.correction)) return <CruiseCorrection outcome={outcome} model={model} sys={sys} onSettle={settle}
+      onWatch={() => setChoice('watch')} onSight={() => { const current = useGame.getState().outcome; if (current) useGame.setState({ outcome: withEchoSightings(current) }); }} />;
+    if (canWatch && (choice === 'watch' || (!choice && nav.observations.length))) return <>
+      <CruiseWatch outcome={outcome} sys={sys} model={model} onContinue={canCorrect ? () => setChoice('plan') : undefined} onEcho={() => runEcho(false)} onPractice={() => setLesson(true)} />
+      {training}
+    </>;
+    return <main className="screen cruise-workspace">
+      <div className="cruise-console stack">
+        <section className="panel panel-pad stack">
+          <h2>Escape confirmed. Ready for cruise.</h2>
+          <p>Take telescope sightings to refine your course, plan the midcourse burn, or hand the cruise to ECHO.</p>
+          <div className="row cruise-wrap">
+            {canWatch && <button className="btn primary" onClick={() => setChoice('watch')}>Open optical navigation</button>}
+            {canCorrect && <button className="btn" onClick={() => setChoice('plan')}>Plan correction</button>}
+            <button className="btn" onClick={() => setLesson(true)}>Practice in Flight School</button>
+            <button className="btn" onClick={() => runEcho(false)}>Continue with ECHO</button>
+            <button className="btn small" onClick={() => runEcho(true)}>Skip</button>
+          </div>
+        </section>
+        <TransferMap outcome={outcome} sys={sys} at={nav.coast.at} />
+        <TransferKey outcome={outcome} />
+      </div>
+      {training}
+    </main>;
+  }
+  return <FlightPlayback outcome={outcome} skipped={choice === 'skip'} />;
+}
+
+function FlightPlayback({ outcome, skipped }: { outcome: Outcome; skipped: boolean }) {
+  const { system: sys } = currentWorld();
+  const tutorial = useGame(s => s.tutorial.active);
+  const arrivalDone = useGame(s => !!s.arrival);
+  const { plan, result, cruise, navigation } = outcome;
+  const from = cruise?.departedAt ?? plan.departTime;
+  const elapsed = cruise?.elapsed ?? (result.outcome === 'no-escape' || result.outcome === 'expired' ? 0 : plan.tof);
+  const [routesOpen, setRoutesOpen] = useState(false);
+  const options = useMemo(() => routeOptions(outcome, sys), [outcome, sys]);
+  const available = options.filter(option => routeFits(outcome, option));
+  const preferred = available.find(option => option.kind === 'capture') ?? available[0];
+  const [progress, setProgress] = useState(skipped ? 1 : navigation?.burn ? .5 : 0);
+  useEffect(() => {
+    if (progress >= 1) return;
+    const next = window.setTimeout(() => setProgress(p => Math.min(1, p + .02)), 140);
+    return () => clearTimeout(next);
+  }, [progress]);
+  const audioStage = progress >= 1 || routesOpen ? 'quiet' : progress < .14 && !outcome.departure
+    ? 'ignition' : progress >= .5 && progress < .62 && navigation?.burn ? 'correction' : 'quiet';
+  useEffect(() => {
+    if (audioStage === 'ignition') setRumble(.6, .35);
+    if (audioStage === 'correction') sfx('radio');
+    return stopRumble;
+  }, [audioStage]);
+  const complete = progress >= 1;
+  const event = complete && result.encounter && available.length && !tutorial ? 'Destination encounter confirmed. Choose an approach for landing.' : complete ? {
+    success: result.encounter ? 'We reached the destination. Review the approach forecasts.' : 'Orbit achieved. Heat shield armed for landing.',
+    flyby: 'We reached the planet, but couldn’t complete the capture.',
+    lost: result.correctedMiss === undefined ? 'Lost in space.' : 'We missed the destination encounter.',
+    expired: cruise ? 'Life support is exhausted. Switching to emergency cryo.' : 'Launch aborted. Camp supplies have run out.',
+    'no-escape': 'The burn could not reach escape speed.',
+  }[result.outcome] : plan.flyby ? (progress * elapsed < plan.flyby.tof1 ? 'Coasting toward the giant.' : 'Giant encounter complete. Coasting toward the destination.')
+    : navigation?.burn ? `Correction logged · ${fmt(result.correctionCost, 1)} m/s spent. Coasting toward arrival.` : 'Cruise in progress.';
+  const land = !tutorial && !arrivalDone && (!!preferred || (result.outcome === 'success' && !result.encounter));
+  function conclude(option?: EntryRoute, pad?: DestinationPad) {
     if (useGame.getState().phase !== 'flight') return;
-    if (cruise) {
-      clock.t = plan.departTime + elapsed;
+    const selected = land && (option ?? preferred);
+    const next = selected ? useArrivalRoute(outcome, selected, pad) : outcome;
+    if (next.cruise) {
+      clock.t = from + next.cruise.elapsed;
       clock.stopAt = Infinity;
       clock.pauseAtStop = false;
       clock.emit();
     }
-    useGame.setState({ phase, savedT: clock.t });
+    const settled = !land && result.encounter && !tutorial && !arrivalDone
+      ? { ...next, result: { ...next.result, outcome: 'flyby' as const, captureCost: 0,
+        totalCost: result.departCost + result.correctionCost, fuelLeft: result.fuelLeft + result.captureCost } } : next;
+    useGame.setState({ outcome: settled, phase: land ? 'landing' : 'results', savedT: clock.t });
   }
-
-  const noEscape = result.outcome === 'no-escape';
-
-  const stages = exhausted
-    ? cruise
-      ? ['Escape burn complete.', 'Coasting. Cryo-pods engaged.', 'Life support has run out during the coast. Switching to emergency cryo.']
-      : ['Launch aborted. The camp supplies have run out.']
-    : noEscape
-    ? ['Ignition…', 'The engines strain — we cannot reach escape speed.', 'Abort. We fall back to the surface.']
-    : [
-        plan.flyby ? 'Ignition. Escape burn underway. Next stop: the giant.' : `Ignition. Burning ${fmt(result.departCost / 1000, 2)} km/s to escape.`,
-        'Coasting. Cryo-pods engaged.',
-        outcome.plan.flyby
-          ? `Slingshot plan: pass ${fmt(outcome.plan.flyby.rp / 1e6, 0)} thousand km from the giant’s centre. Course corrections used ${fmt(result.correctionCost, 0)} m/s.`
-          : `Mid-course: ECHO sights the blue planet and corrects course — ${fmt(result.correctionCost, 0)} m/s.`,
-        result.outcome === 'lost' ? 'Not enough fuel to correct. We drift past the blue planet’s orbit…' : `Arrival. Braking ${fmt(result.captureCost / 1000, 2)} km/s into orbit…`,
-        result.outcome === 'success' ? 'Orbit achieved. Heat shield armed for landing.' : result.outcome === 'flyby' ? 'The tanks run dry mid-burn. We fly past.' : 'Lost in space.',
-      ];
-
-  return (
-    <div className="screen">
-      <CanvasView
-        draw={({ ctx, w, h, dpr, dt }) => {
-          prog.current = Math.max(0, Math.min(1, prog.current + dt / DURATION));
-          const p = prog.current;
-          const st = Math.min(stages.length - 1, Math.floor(p * stages.length * 1.02));
-          if (st !== stage) setStage(st);
-          ctx.fillStyle = '#03050b';
-          ctx.fillRect(0, 0, w, h);
-          // Background stars.
-          const rnd = mulberry32(7);
-          for (let i = 0; i < 260; i++) {
-            const x = rnd();
-            const y = rnd();
-            ctx.fillStyle = `rgba(255,255,255,${0.15 + rnd() * 0.6})`;
-            ctx.fillRect(x * w, y * h, dpr, dpr);
-          }
-          const cx = w / 2;
-          const cy = h / 2;
-          const S = (Math.min(w, h) * 0.42) / (Math.max(sys.home.a, sys.target.a * (1 + (sys.target.e ?? 0))) * 1.15);
-          const X = (v: Vec3) => cx + v[0] * S;
-          const Y = (v: Vec3) => cy - v[1] * S;
-          for (const [pl, c] of [
-            [sys.home, 'rgba(255,190,120,0.3)'],
-            [sys.target, 'rgba(108,196,255,0.3)'],
-            ...(sys.giant ? ([[sys.giant, 'rgba(255,230,184,0.3)']] as const) : []),
-          ] as const) {
-            ctx.strokeStyle = c;
-            ctx.lineWidth = dpr;
-            ctx.beginPath();
-            for (let i = 0; i <= 120; i++) {
-              const v = planetPos(pl, (pl.period * i) / 120);
-              if (i) ctx.lineTo(X(v), Y(v));
-              else ctx.moveTo(X(v), Y(v));
-            }
-            ctx.stroke();
-          }
-          const sg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 30 * dpr);
-          sg.addColorStop(0, '#fff6dc');
-          sg.addColorStop(1, 'rgba(255,200,110,0)');
-          ctx.fillStyle = sg;
-          ctx.fillRect(cx - 30 * dpr, cy - 30 * dpr, 60 * dpr, 60 * dpr);
-          const tNow = plan.departTime + elapsed * p;
-          const dot = (v: Vec3, c: string, r: number) => {
-            ctx.fillStyle = c;
-            ctx.beginPath();
-            ctx.arc(X(v), Y(v), r * dpr, 0, Math.PI * 2);
-            ctx.fill();
-          };
-          dot(planetPos(sys.home, tNow), '#ffb26b', 6);
-          dot(planetPos(sys.target, tNow), '#6cc4ff', 7);
-          if (sys.giant) dot(planetPos(sys.giant, tNow), '#ffe6b8', 9);
-          if (predicted.length > 1) {
-            ctx.strokeStyle = 'rgba(181,156,255,0.55)';
-            ctx.setLineDash([5 * dpr, 5 * dpr]);
-            ctx.lineWidth = 1.5 * dpr;
-            ctx.beginPath();
-            predicted.forEach((v, i) => (i ? ctx.lineTo(X(v), Y(v)) : ctx.moveTo(X(v), Y(v))));
-            ctx.stroke();
-            ctx.setLineDash([]);
-          }
-          if (path.length) {
-            const n = Math.min(path.length - 1, Math.floor(p * (path.length - 1)));
-            ctx.strokeStyle = '#ffc46b';
-            ctx.lineWidth = 2 * dpr;
-            ctx.beginPath();
-            for (let i = 0; i <= n; i++) (i ? ctx.lineTo(X(path[i]), Y(path[i])) : ctx.moveTo(X(path[i]), Y(path[i])));
-            ctx.stroke();
-            const ship = path[n];
-            const glow = ctx.createRadialGradient(X(ship), Y(ship), 0, X(ship), Y(ship), 12 * dpr);
-            glow.addColorStop(0, 'rgba(255,255,255,1)');
-            glow.addColorStop(1, 'rgba(255,200,120,0)');
-            ctx.fillStyle = glow;
-            ctx.fillRect(X(ship) - 12 * dpr, Y(ship) - 12 * dpr, 24 * dpr, 24 * dpr);
-          }
-          ctx.fillStyle = 'rgba(200,215,240,0.8)';
-          ctx.font = `${12 * dpr}px JetBrains Mono`;
-          ctx.textAlign = 'left';
-          ctx.fillText(`mission day ${dayNumber(tNow)}`, 16 * dpr, h - 20 * dpr);
-          ctx.fillStyle = 'rgba(181,156,255,0.85)';
-          if (predicted.length) ctx.fillText('- - your numbers’ path (no correction)', 16 * dpr, 28 * dpr);
-          ctx.fillStyle = '#ffc46b';
-          ctx.fillText('—— the real path, with ECHO’s mid-course correction', 16 * dpr, 46 * dpr);
-        }}
-      />
-      <div className="echo panel panel-pad" style={{ bottom: 'calc(30px + var(--safe-bottom))' }}>
-        <div className="avatar" />
-        <div style={{ flex: 1 }}>
-          <div className="name">ECHO</div>
-          <div className="text">{stages[stage]}</div>
-          {cruise?.airLeft !== undefined && stage === stages.length - 1 && <div className="muted">
-            {fmt(elapsed / DAY, 1)} days traveled · {fmt(cruise.airLeft, 1)} days of air left
-            {cruise.foodLeft !== undefined && ` · ${fmt(cruise.foodLeft, 1)} days of food left`}
-          </div>}
-          <div className="row" style={{ justifyContent: 'flex-end' }}>
-            <button className="btn small" onClick={() => (prog.current = 1)}>
-              Skip
-            </button>
-            {result.outcome === 'success' && !tutorial && !arrivalDone ? (
-              <button className="btn small primary" disabled={stage < stages.length - 1 && prog.current < 1} onClick={() => conclude('landing')}>
-                Land at the beacon →
-              </button>
-            ) : (
-              <button className="btn small primary" disabled={stage < stages.length - 1 && prog.current < 1} onClick={() => conclude('results')}>
-                Debrief →
-              </button>
-            )}
-          </div>
+  if (routesOpen) return <ArrivalRoutes outcome={outcome} options={options} sys={sys} onChoose={conclude} onClose={() => setRoutesOpen(false)} />;
+  const at = from + elapsed * progress;
+  return <div className="screen">
+    <TransferMap outcome={outcome} sys={sys} at={at} fullscreen />
+    <div className="flight-map-key panel panel-pad"><TransferKey outcome={outcome} /><span className="muted">Mission day {dayNumber(at)}</span></div>
+    <div className="echo panel panel-pad" style={{ bottom: 'calc(30px + var(--safe-bottom))' }}>
+      <div className="avatar" />
+      <div style={{ flex: 1 }}>
+        <div className="name">ECHO</div>
+        <div className="text" aria-live="polite">{event}</div>
+        {complete && cruise?.airLeft !== undefined && <div className="muted">
+          {fmt(elapsed / DAY, 1)} days traveled · {fmt(cruise.airLeft, 1)} days of air left
+          {cruise.foodLeft !== undefined && ` · ${fmt(cruise.foodLeft, 1)} days of food left`}
+        </div>}
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <button className="btn small" onClick={() => setProgress(1)}>Skip</button>
+          {complete && options.length > 0 && !tutorial && !arrivalDone && <button className={`btn small ${land ? 'primary' : ''}`} onClick={() => setRoutesOpen(true)}>Choose arrival approach →</button>}
+          {(!land || !result.encounter) && <button className="btn small primary" disabled={!complete} onClick={() => conclude()}>{land ? 'Land at the beacon →' : 'Debrief →'}</button>}
         </div>
       </div>
     </div>
-  );
-}
-
-/** The coast your own model predicts for this plan, drawn in the real system's frame. */
-function predictedPath(outcome: NonNullable<ReturnType<typeof useGame.getState>['outcome']>, sys: StarSystem): Vec3[] {
-  // A slingshot's path depends on the flyby: the single-coast comparison would mislead.
-  if (outcome.plan.flyby) return [];
-  const variant = variantOf(sys.features);
-  const m = modelFromPrimaries(outcome.sheet, variant);
-  if (!m) return [];
-  const msys = systemFromModel(m, sys);
-  const t0 = outcome.plan.departTime;
-  const r1 = planetPos(sys.home, t0);
-  const v1 = planetVel(sys.home, t0);
-  const vInf = add(scale(unit(r1), outcome.plan.vInfRadial), scale(unit(v1), outcome.plan.vInfPrograde));
-  const mu = G * msys.star.mass;
-  const out: Vec3[] = [];
-  for (let i = 0; i <= 60; i++) out.push(propagate(r1, add(v1, vInf), (outcome.plan.tof * i) / 60, mu)[0]);
-  return out;
+  </div>;
 }

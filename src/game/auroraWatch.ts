@@ -1,3 +1,4 @@
+import type { ObservationSite } from '../engine/flightSites';
 import { auroraRibbons, auroraStorm, type AuroraRibbon } from '../engine/aurora';
 import { DEG } from '../engine/constants';
 import { starAltitude } from '../engine/sky';
@@ -11,7 +12,7 @@ import type { GameState } from './store';
 
 type Observer = Pick<GameState, 'seed' | 'settings'>;
 
-export interface AuroraPhoto { at: number; phase: number; camera: Camera }
+export interface AuroraPhoto { observer?: ObservationSite; at: number; phase: number; camera: Camera }
 export interface AuroraView {
   ribbons: AuroraRibbon[];
   direction: Vec3 | null;

@@ -2,14 +2,14 @@ import type { GameState } from './store';
 
 type PublicSchedule = Pick<GameState, 'rover' | 'northTrip' | 'surface' | 'roverOuting'>;
 export interface ScheduledEvent {
-  id: 'camera-rover' | 'shadow-rover' | 'surface-task' | 'camera-plan';
+  id: 'camera-rover' | 'shadow-rover' | 'surface-task' | 'camera-plan' | 'plant-check';
   label: string;
   source: string;
   at: number;
 }
 
 const surfaceLabels = {
-  drive: 'Surface rover arrival',
+  mine: 'Extract ice', drive: 'Surface rover arrival',
   tow: 'Camp tow complete',
   haul: 'Ice haul returns',
   process: 'Ice processing complete',
@@ -26,6 +26,8 @@ export function scheduledEvents(schedule: PublicSchedule, now: number): Schedule
   if (task && surfaceLabels[task.kind]) {
     events.push({ id: 'surface-task', label: surfaceLabels[task.kind], source: 'Surface job schedule', at: task.done });
   }
+  const check = schedule.surface.economy?.order?.checkAt;
+  if (check !== undefined) events.push({ id: 'plant-check', label: 'Plant check', source: 'Estimated from your plant order', at: check });
   const plan = schedule.roverOuting;
   if (plan && plan.capturedAt === undefined) {
     events.push({ id: 'camera-plan', label: 'Saved camera outing', source: 'Your track estimate', at: plan.at });
@@ -33,11 +35,12 @@ export function scheduledEvents(schedule: PublicSchedule, now: number): Schedule
   return events.filter(event => Number.isFinite(event.at) && event.at > now).sort((a, b) => a.at - b.at);
 }
 
-type EventTool = 'rover' | 'gnomon' | 'map';
+type EventTool = 'rover' | 'gnomon' | 'map' | 'resources';
 const eventTools: Record<ScheduledEvent['id'], { screen: EventTool; action: string }> = {
   'camera-rover': { screen: 'rover', action: 'Open rover camera' },
   'shadow-rover': { screen: 'gnomon', action: 'Open shadow survey' },
   'surface-task': { screen: 'map', action: 'Open surface map' },
+  'plant-check': { screen: 'resources', action: 'Open camp resources' },
   'camera-plan': { screen: 'rover', action: 'Open rover camera' },
 };
 
@@ -61,7 +64,7 @@ export function expeditionTimeline(schedule: PublicSchedule, now: number, launch
       id: event.id,
       label: event.label,
       at: event.at,
-      kind: saved ? 'Saved' : 'Scheduled',
+      kind: saved ? 'Saved' : event.id === 'plant-check' ? 'Estimated' : 'Scheduled',
       source: saved ? 'Track estimate you chose to keep' : event.source,
       ...eventTools[event.id],
       roverBusy: saved && (schedule.rover.arriveAt > event.at || schedule.northTrip.arriveAt > event.at ||

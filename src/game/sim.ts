@@ -1,3 +1,4 @@
+import { siteLocation } from '../engine/flightSites';
 // Advances game time and runs everything that happens "on its own": the
 // tracker's nightly logs, the rover's drive, survival upkeep and the
 // life-support deadline.
@@ -23,6 +24,7 @@ import { foodRate, lifeSupportEnd, o2Rate, survivalDay } from './survival';
 import { world } from './world';
 import { variantOf } from '../engine/chapters';
 import { resolvePredictions } from './predictions';
+import { advanceEconomy, type TrackerPowerSpan } from './economy';
 import { advanceSurface } from './surface';
 import { assessOpticalConditions, opticalStatus } from './observing';
 
@@ -34,9 +36,24 @@ let missionTimer = 0;
 /** Which version of the solve chain the current system needs. */
 export const currentVariant = () => variantOf(currentWorld().system.features);
 
+let localWorld: { base: ReturnType<typeof world>; site: NonNullable<GameState['camp']>['coordinate']; value: ReturnType<typeof world> } | undefined;
+
 export function currentWorld() {
   const s = useGame.getState();
-  return world(s.seed, s.settings.difficulty, s.chapter);
+  const base = world(s.seed, s.settings.difficulty, s.chapter);
+  const site = s.camp?.coordinate;
+  if (!site || site.planet !== 'home' || site.chapter !== s.chapter || site.system !== base.system.seed) return base;
+  if (localWorld?.base !== base || localWorld.site !== site) {
+    localWorld = { base, site, value: { ...base, system: { ...base.system, site } } };
+  }
+  return localWorld.value;
+}
+
+export function currentObservationSite() {
+  const { system } = currentWorld();
+  const stored = useGame.getState().camp?.coordinate;
+  return stored?.system === system.seed && stored.chapter === system.chapter
+    ? stored : siteLocation(system, 'home', system.site, 'camp');
 }
 
 /** Can the tracker see the blue planet right now? */
@@ -57,6 +74,11 @@ export function giantObservable(t: number) {
   return opticalStatus(sys, s, t, 'giant-track').ok;
 }
 
+function nextSurfaceArrival(s: GameState, after: number) {
+  return Math.min(...[s.surface.task?.done, s.rover.arriveAt, s.northTrip.arriveAt]
+    .map(time => time !== undefined && time > after ? time : Infinity));
+}
+
 export function advance(dtReal: number) {
   const s = useGame.getState();
   if (s.phase !== 'play') return;
@@ -68,7 +90,14 @@ export function advance(dtReal: number) {
     clock.pauseAtStop = false;
     clock.emit();
   }
-  stepTo(t1, dtReal);
+  while (useGame.getState().phase === 'play') {
+    const due = nextSurfaceArrival(useGame.getState(), clock.t);
+    if (due <= clock.t || due >= t1) break;
+    const before = clock.t;
+    stepTo(due, 0);
+    if (clock.t <= before) break;
+  }
+  if (useGame.getState().phase === 'play') stepTo(t1, dtReal);
 }
 
 /**
@@ -78,7 +107,8 @@ export function advance(dtReal: number) {
 export function fastForward(target: number) {
   let guard = 0;
   while (clock.t < target - 1 && useGame.getState().phase === 'play' && guard++ < 5000) {
-    stepTo(Math.min(target, clock.t + 2 * DAY), 0);
+    const due = nextSurfaceArrival(useGame.getState(), clock.t);
+    stepTo(Math.min(target, clock.t + 2 * DAY, due > clock.t ? due : Infinity), 0);
   }
   clock.emit();
 }
@@ -104,8 +134,15 @@ function stepTo(t1Wanted: number, dtReal: number, hopping = false) {
   const t0 = clock.t;
   // The tutorial never runs out of air: it is about learning, not pressure.
   const end = s.tutorial.active ? Infinity : lifeSupportEnd(s, sys);
-  const expires = t1Wanted >= end;
+  let expires = t1Wanted >= end;
   const t1 = Math.max(t0, Math.min(t1Wanted, end));
+  const trackerSpans: TrackerPowerSpan[] = [];
+  const economy = advanceEconomy(s, sys, t1, expires || t1 >= nextSurfaceArrival(s, t0), trackerSpans);
+  if (expires && economy.survival && s.settings.survival) {
+    const gainedTime = Math.min(economy.survival.o2 / o2Rate(economy.survival), economy.survival.food) -
+      Math.min(s.survival.o2 / o2Rate(s.survival), s.survival.food);
+    if (gainedTime > 1 / DAY) expires = false;
+  }
   if (expires && !hopping) {
     clock.t = t1;
     clock.paused = true;
@@ -114,7 +151,9 @@ function stepTo(t1Wanted: number, dtReal: number, hopping = false) {
   }
   clock.t = t1;
 
-  const patch: Partial<GameState> = {};
+  const patch: Partial<GameState> = { ...economy };
+  const trackerActive = (at: number) => trackerSpans.find(span => span.from < at && span.to >= at)?.powered ??
+    s.surface.economy?.trackerPowered ?? true;
 
   // Tracker samples eight times per local day.
   // A locked planet samples eight times per expedition day instead.
@@ -126,6 +165,7 @@ function stepTo(t1Wanted: number, dtReal: number, hopping = false) {
     let lastNight = s.lastNightLog;
     for (let k = Math.floor(t0 / step) + 1; k * step <= t1; k++) {
       const t = k * step;
+      if (!trackerActive(t)) continue;
       const obs = targetObservable(t);
       if (!obs.ok) continue;
       const night = Math.floor(t / logDay);
@@ -134,11 +174,11 @@ function stepTo(t1Wanted: number, dtReal: number, hopping = false) {
         lastNight = night;
         const ray = topocentric(sys, 'target', t, sys.site);
         const v = Math.round(targetLongitude(sys, t, sys.site) / TRACK_RES) * TRACK_RES;
-        track.push({ at: t, v, skyLatitude: Math.round(Math.asin(ray[2] / norm(ray)) / TRACK_RES) * TRACK_RES, source: 'tracker', environment: { instrument: 'telescope', at: t, rawValue: v, seeing: { factor: obs.seeing, frozen: false } } });
+        track.push({ at: t, v, observer: s.camp?.coordinate ?? siteLocation(sys, 'home', sys.site, 'camp'), skyLatitude: Math.round(Math.asin(ray[2] / norm(ray)) / TRACK_RES) * TRACK_RES, source: 'tracker', environment: { instrument: 'telescope', at: t, rawValue: v, seeing: { factor: obs.seeing, frozen: false } } });
       }
       if (s.moonTrackOn && sys.features.moon && apparentMoonDisks(sys, t).light === 1 && lunarLight(sys, t).shadow !== 'total') {
         const v = Math.round(moonOffset(sys, t, sys.site) / MOON_RES) * MOON_RES;
-        moon.push({ at: t, v, source: 'tracker', environment: { instrument: 'telescope', at: t, rawValue: v, seeing: { factor: obs.seeing, frozen: false } } });
+        moon.push({ at: t, v, observer: s.camp?.coordinate ?? siteLocation(sys, 'home', sys.site, 'camp'), source: 'tracker', environment: { instrument: 'telescope', at: t, rawValue: v, seeing: { factor: obs.seeing, frozen: false } } });
       }
     }
     if (track.length) {
@@ -155,16 +195,17 @@ function stepTo(t1Wanted: number, dtReal: number, hopping = false) {
     let lastG = s.trackG.length ? Math.floor(s.trackG[s.trackG.length - 1].at / logDay) : -1;
     for (let k = Math.floor(t0 / step) + 1; k * step <= t1; k++) {
       const t = k * step;
+      if (!trackerActive(t)) continue;
       const status = opticalStatus(sys, s, t, 'giant-track');
       if (!status.ok) continue;
       const night = Math.floor(t / logDay);
       if (night > lastG) {
         lastG = night;
         const v = Math.round(giantLongitude(sys, t, sys.site) / TRACK_RES) * TRACK_RES;
-        trackG.push({ at: t, v, source: 'tracker', environment: { instrument: 'telescope', at: t, rawValue: v, seeing: { factor: status.seeing, frozen: false } } });
+        trackG.push({ at: t, v, observer: s.camp?.coordinate ?? siteLocation(sys, 'home', sys.site, 'camp'), source: 'tracker', environment: { instrument: 'telescope', at: t, rawValue: v, seeing: { factor: status.seeing, frozen: false } } });
       }
       const v = Math.round(giantMoonOffset(sys, t, sys.site) / MOON_RES) * MOON_RES;
-      moonG.push({ at: t, v, source: 'tracker', environment: { instrument: 'telescope', at: t, rawValue: v, seeing: { factor: status.seeing, frozen: false } } });
+      moonG.push({ at: t, v, observer: s.camp?.coordinate ?? siteLocation(sys, 'home', sys.site, 'camp'), source: 'tracker', environment: { instrument: 'telescope', at: t, rawValue: v, seeing: { factor: status.seeing, frozen: false } } });
     }
     if (trackG.length) patch.trackG = [...s.trackG, ...trackG];
     if (moonG.length) patch.moonTrackG = [...s.moonTrackG, ...moonG];
@@ -176,6 +217,7 @@ function stepTo(t1Wanted: number, dtReal: number, hopping = false) {
     const log: TimedValue[] = [];
     for (let k = Math.floor(t0 / 3600) + 1; k * 3600 <= t1; k++) {
       const t = k * 3600;
+      if (!trackerActive(t)) continue;
       const sv = topocentric(sys, 'star', t, sys.site);
       const tv = topocentric(sys, 'target', t, sys.site);
       if (norm(tv) >= norm(sv) || angleBetween(tv, sv) > Math.asin(sys.star.radius / norm(sv))) continue;
@@ -189,7 +231,7 @@ function stepTo(t1Wanted: number, dtReal: number, hopping = false) {
       const u2 = hash32(sys.seed, k, 0x5f) / 4294967296;
       const jitter = 4 * ARCSEC * Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
       const v = Math.round((off + jitter) / ARCSEC) * ARCSEC;
-      log.push({ at: t, v, source: 'tracker', environment: { instrument: 'telescope', at: t, rawValue: v, seeing: { factor: status.seeing, frozen: false } } });
+      log.push({ at: t, v, observer: s.camp?.coordinate ?? siteLocation(sys, 'home', sys.site, 'camp'), source: 'tracker', environment: { instrument: 'telescope', at: t, rawValue: v, seeing: { factor: status.seeing, frozen: false } } });
     }
     if (log.length) patch.sunLog = [...s.sunLog, ...log];
   }
@@ -205,10 +247,11 @@ function stepTo(t1Wanted: number, dtReal: number, hopping = false) {
   if (s.settings.survival) {
     if (hopping) {
       const days = (t1 - t0) / DAY;
-      const air = days * o2Rate(s.survival);
+      const survival = patch.survival ?? s.survival;
+      const air = days * o2Rate(survival);
       const food = days * foodRate();
-      const paid = s.survival.hopUpkeep;
-      patch.survival = { ...s.survival, o2: s.survival.o2 - air, food: s.survival.food - food,
+      const paid = survival.hopUpkeep;
+      patch.survival = { ...survival, o2: survival.o2 - air, food: survival.food - food,
         hopUpkeep: { air: (paid?.air ?? 0) + air, food: (paid?.food ?? 0) + food } };
     }
 

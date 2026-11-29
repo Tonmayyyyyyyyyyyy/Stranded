@@ -1,4 +1,4 @@
-import { deployChute, dynPressure, judgeTouchdown, siteAt, slopeAt, stepDescent, type DescentParams, type DescentState, type Terrain, type TerrainFeature } from './descent';
+import { chuteAvailable, deployChute, dynPressure, judgeTouchdown, siteAt, slopeAt, stepDescent, type DescentParams, type DescentState, type Terrain, type TerrainFeature } from './descent';
 
 export type LandingSite = { kind: TerrainFeature['kind']; x: number };
 
@@ -23,7 +23,7 @@ function testApproach(p: DescentParams, start: DescentState, tr: Terrain, bank: 
     const speed = Math.hypot(ship.vx, falling);
     braking ||= height < 1.8 * speed * falling / (2 * (p.thrust - p.g)) + 2 * falling + 36;
     const burning = !braking && elapsed < burnSeconds;
-    if (canopy && !burning && !braking && height < 1900 && ship.chute === 'stowed' && dynPressure(p, ship) < p.chuteMaxQ * 0.95) {
+    if (canopy && !burning && !braking && height < 1900 && ship.chute === 'stowed' && chuteAvailable(p, ship) && dynPressure(p, ship) < p.chuteMaxQ * 0.95) {
       ship = deployChute(p, ship);
     }
     const tilt = braking ? clamp(-ship.vx * 0.03, 0.72) : burning ? bank : 0;

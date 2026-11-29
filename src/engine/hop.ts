@@ -91,7 +91,7 @@ const cache = new Map<string, { cost: number; seconds: number; plan: HopPlan }>(
 
 /** The fuel a well-flown hop of distance d takes (searched over burn angles), and the plan that does it. */
 export function hopEstimate(p: DescentParams, d: number) {
-  const key = `${p.g.toFixed(3)}:${Math.round(d / 50)}`;
+  const key = [p.g, p.thrust, p.rho0, p.scaleH, p.bodyCdA, p.turnAccel, d].join(':');
   const hit = cache.get(key);
   if (hit) return hit;
   let best = { cost: Infinity, seconds: 0, plan: { burnDeg: 45, brakeMargin: 1.5, hoverH: 15 } as HopPlan };
@@ -101,6 +101,7 @@ export function hopEstimate(p: DescentParams, d: number) {
     const r = flyHop(p, Math.max(100, d), plan);
     if (r && Math.abs(r.x - d) < 0.05 * d + 60 && r.vy > -6 && r.used < best.cost) best = { cost: r.used, seconds: r.seconds, plan };
   }
+  if (cache.size >= 256) cache.delete(cache.keys().next().value!);
   cache.set(key, best);
   return best;
 }

@@ -1,3 +1,4 @@
+import { CrewPresence } from './Crew';
 import { useMemo, useRef } from 'react';
 import { shadowAvailable } from '../game/shadowObservation';
 import { DEG } from '../engine/constants';
@@ -38,6 +39,7 @@ export function Hub() {
       { kind: 'pendulum', az: 143 * DEG, alt: -4.5 * DEG, size: 6.5 * DEG, label: 'Pendulum rig', icon: '⏱', screen: 'pendulum' },
       { kind: 'ship', az: 166 * DEG, alt: -6 * DEG, size: 15 * DEG, label: 'Ship · Progress sheet', icon: '🛰', screen: 'sheet' },
       { kind: 'rover', az: 190 * DEG, alt: -3.2 * DEG, size: 4.2 * DEG, label: 'Rover · parallax', icon: '🚙', screen: 'rover' },
+      { kind: 'solar', az: 197 * DEG, alt: -7 * DEG, size: 4 * DEG, label: 'Camp resources', icon: '☀', screen: 'resources' },
       { kind: 'gnomon', az: 178 * DEG, alt: -8.5 * DEG, size: 0.1 * DEG, label: 'Surface map', icon: '🗺', screen: 'map' },
       { kind: 'hill', az: land.hillAz, alt: land.ridges[1].alt(land.hillAz) - 0.2 * DEG, size: 2.2 * DEG, label: 'The hill', icon: '⛰', screen: 'hill' },
     ];
@@ -72,7 +74,9 @@ export function Hub() {
           drawRocks(ctx, P, sys.seed, ground, scene.sunAltDeg);
           drawCampLight(ctx, P, 166 * DEG, scene.sunAltDeg);
           stations.forEach((st, i) => {
-            const top = drawStation(ctx, P, st, ground, scene.sunAltDeg, now);
+            const e = state.surface.economy;
+            const station = st.kind === 'solar' && e ? { ...st, panelAngle: e.panelAngle ?? undefined, dust: e.dust } : st;
+            const top = drawStation(ctx, P, station, ground, scene.sunAltDeg, now);
             const el = tagRefs.current[i];
             if (!el) return;
             if (!top || top.x < -50 || top.x > w + 50) el.style.display = 'none';
@@ -89,6 +93,7 @@ export function Hub() {
           ctx.fillRect(0, h * 0.75, w, h * 0.25);
         }}
       />
+      <CrewPresence />
       {stations.map((st, i) => (
         <button
           key={st.screen}

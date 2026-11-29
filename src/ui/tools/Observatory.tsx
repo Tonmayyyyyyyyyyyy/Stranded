@@ -1,3 +1,8 @@
+import { coordinateAt, REGIONAL_SITES } from '../../engine/surfaceRegion';
+import { siteLocation } from '../../engine/flightSites';
+import { terrainFor } from '../../game/surface';
+import { fieldNote } from '../../game/surfaceMissions';
+import { currentObservationSite } from '../../game/sim';
 import { campSolarDiscs } from '../../engine/solarEclipse';
 import { nudgeWire, pickWire, wireDiameter, type WireChoice } from '../../game/micrometer';
 import { OutingPlanner } from './RoverOuting';
@@ -88,9 +93,21 @@ const TABS: { id: Tab; label: string }[] = [
 export function Observatory({ startOnStars = false }: { startOnStars?: boolean }) {
   useEffect(() => stopInstrument, []);
   const lastMotion = useRef(-Infinity);
-  const { system: sys, catalog } = currentWorld();
-  const land = useMemo(() => makeLandscape(sys.seed, sys.hillHeight), [sys]);
+  const { system: campSystem, catalog } = currentWorld();
   const s = useGame();
+  const field = s.surface.outpost;
+  const campX = s.camp?.x ?? 0;
+  const outpost = field?.active && Math.min(Math.abs((s.surface.roverX ?? campX) - field.x), Math.abs(campX - field.x)) < 750 ? field : undefined;
+  const fieldSite = useMemo(() => outpost ? siteLocation(campSystem,'home', {
+    ...coordinateAt(campSystem,campX,outpost.x), height: terrainFor(campSystem).height(outpost.x),
+  },outpost.id) : undefined, [campSystem,campX,outpost?.x,outpost?.id]);
+  const sys = useMemo(()=>fieldSite ? {...campSystem,site:fieldSite} : campSystem,[campSystem,fieldSite]);
+  const land = useMemo(() => {
+    const landscape = makeLandscape(sys.seed,sys.hillHeight);
+    if (!fieldSite?.height || fieldSite.height <= 0) return landscape;
+    const depression = Math.acos(sys.home.radius / (sys.home.radius + fieldSite.height));
+    return { ...landscape, horizon: -depression, ridges: landscape.ridges.map(r => ({ ...r, alt: (az:number)=>r.alt(az)-depression })) };
+  }, [sys,fieldSite]);
   const t = useGameTime(5);
   useClockState();
   const [mode, setMode] = useState<'sky' | 'scope'>('sky');
@@ -408,7 +425,9 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
       toast('This instant is already in your watch. Wait for another sighting.'); return false;
     }
     if (previous && previous.key === sighting.key && previous.at === sighting.at && previous.lon === sighting.lon && previous.lat === sighting.lat && previous.note === sighting.note) { toast('That paused pointing is already in your notebook.'); return false; }
-    current.set({ skySightings: [...(current.skySightings ?? []), sighting] });
+    const field = current.surface.outpost;
+    const surface = fieldSite && field ? fieldNote({ ...current.surface, outpost: { ...field, sights: field.sights + 1 } }, clock.t, 'Overlook sighting', 'Kept a sky observation from the portable instrument.') : current.surface;
+    current.set({ surface, skySightings: [...(current.skySightings ?? []), { ...sighting, observer: fieldSite ?? currentObservationSite() }] });
     toast(`${sighting.code}: sighting logged`); sfx('shutter'); return true;
   };
   const focusWide = () => {
@@ -816,10 +835,17 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
           widen={() => setFovLog((v) => Math.min(Math.log10(4), v + .28))} close={closeWatch} /> :
           watching === 'occultation' ? <OccultationWatch read={readWatch} onCentre={() => centreWatch('occultation')}
             onWiden={() => setFovLog((v) => Math.min(Math.log10(4), v + .28))} onClose={closeWatch} /> : <>
-        <ToolHeader title="Observatory" sub="Tracker + telescope. Positions are measured against the background stars." />
+        {fieldSite && <section className="panel panel-pad surface-card" aria-label="Portable observatory">
+          <strong>{REGIONAL_SITES.find(site=>site.id===fieldSite.id)?.label ?? 'Field observatory'}</strong>
+          <p className="muted">{fmt(fieldSite.height ?? 0,0)} m elevation. The portable scope sees over more of the local horizon. Automated trackers stay at camp.</p>
+          <button className="btn small" onClick={() => {const live=useGame.getState();useGame.setState({screen:'map',surface:{...live.surface,outpost:live.surface.outpost && {...live.surface.outpost,active:false}}});}}>Return to surface map</button>
+        </section>}
+        <ToolHeader title="Observatory" sub={fieldSite || s.camp?.coordinate
+          ? `Sky from ${fieldSite ? 'the outpost' : 'camp'} · ${fmt(Math.abs(sys.site.lat / DEG), 2)}° ${sys.site.lat < 0 ? 'S' : 'N'} · ${fmt(Math.abs(sys.site.lon / DEG), 2)}° ${sys.site.lon < 0 ? 'W' : 'E'}`
+          : 'Tracker + telescope. Positions are measured against the background stars.'} />
         {tab === 'moon' && <button className="btn small" onClick={() => setMoonChartFocus(!moonChartFocus)}>{moonChartFocus ? 'Show sky beside the chart' : 'Focus on the moon chart'}</button>}
         {mode === 'scope' && tab !== 'orbit' && <SeeingConditions />}
-        <div className="panel panel-pad" style={{ padding: 6 }}>
+        {!fieldSite && <div className="panel panel-pad" style={{ padding: 6 }}>
           <div className="row" style={{ gap: 4 }}>
             {TABS.filter((tb) => (tb.id !== 'transit' || sys.features.inner) && (tb.id !== 'orbit' || !!sys.target.e || !!sys.giant) && (tb.id !== 'giant' || !!sys.giant) && (tb.id !== 'stars' || !!sys.features.stars)).map((tb) => (
               <button
@@ -837,11 +863,11 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
               </button>
             ))}
           </div>
-        </div>
+        </div>}
 
         {tab === 'sky' && (
           <>
-          {!s.tutorial.active && <div className="row moon-watch-controls">
+          {!fieldSite && !s.tutorial.active && <div className="row moon-watch-controls">
             {sys.features.locked && <button className="btn small" ref={flareButton} onClick={() => {
               setMode('sky'); setWatchOpen('flare');
             }}>Open flare monitor</button>}
@@ -907,7 +933,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
               if (lastObs && clock.t - lastObs.at < 0.5 * DAY) return toast('Already logged today. Log again on another day, so the sky has moved on.');
               // The reference star's hour angle: how far the sky has turned (with a small reading error).
               const v = (((meridianAngle(sys, clock.t, sys.site) + (Math.random() - 0.5) * 0.04 * DEG) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-              useGame.setState((st) => ({ starObs: [...st.starObs, { at: clock.t, v, source: 'tracker', environment: { instrument: 'telescope', at: clock.t, rawValue: v, seeing: { factor: live.seeing, frozen: false } } }] }));
+              useGame.setState((st) => ({ starObs: [...st.starObs, { at: clock.t, v, observer: fieldSite ?? currentObservationSite(), source: 'tracker', environment: { instrument: 'telescope', at: clock.t, rawValue: v, seeing: { factor: live.seeing, frozen: false } } }] }));
               toast('Sky position logged');
               sfx('shutter');
             }}
@@ -928,7 +954,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
               const lastObs = useGame.getState().starObs.at(-1);
               if (lastObs && clock.t - lastObs.at < 0.5 * DAY) return toast('Already logged today. Log again on another day, so the sky has moved on.');
               const v = eclLon(c);
-              const observation = { at: clock.t, v, source: 'manual' as const, environment: { instrument: 'telescope' as const, at: clock.t, rawValue: v, seeing: { factor: live.seeing, frozen: false } } };
+              const observation = { at: clock.t, v, observer: fieldSite ?? currentObservationSite(), source: 'manual' as const, environment: { instrument: 'telescope' as const, at: clock.t, rawValue: v, seeing: { factor: live.seeing, frozen: false } } };
               useGame.setState((st) => ({ starObs: [...st.starObs, observation] }));
               compareStarTrial(observation);
               toast('Star position logged');

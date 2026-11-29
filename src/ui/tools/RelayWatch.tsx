@@ -26,6 +26,8 @@ export function RelayWatch({ scope, canKeep, canStep, canRead, followLabel, reas
         <div className="relay-signal" aria-hidden="true">{tag.signal.map((sample, i) => <i key={i} style={{ height: `${Math.round(sample * 100)}%` }} />)}</div>
         <span className="faint">Optical tag · expedition day {(tag.at / DAY + 1).toFixed(3)}</span>
       </div>
+      <div className="row"><button className="btn small" disabled={!canKeep} onClick={onKeep}>Keep another telescope sighting</button><button className="btn small ghost" disabled={!canStep} onClick={onStep}>Wait {RELAY_SIGHTING_STEP} s</button></div>
+      <p className="faint">A later pass can test an orbital hypothesis at the cabin evidence bench. Keep its pointing and time even after reading the tag.</p>
       {track && <details className="measurement-help"><summary>Review recorded motion</summary>{track}</details>}
     </> : <>
       {!scope ? <button className="btn small" onClick={onScope}>{followLabel}</button> :

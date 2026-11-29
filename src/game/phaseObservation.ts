@@ -1,7 +1,8 @@
+import type { ObservationSite } from '../engine/flightSites';
 import { DEG } from '../engine/constants';
 import type { PlanetPhase } from '../engine/planetPhase';
 
-export interface PhaseSighting {
+export interface PhaseSighting { observer?: ObservationSite;
   at: number;
   phase: PlanetPhase;
   separation: number;

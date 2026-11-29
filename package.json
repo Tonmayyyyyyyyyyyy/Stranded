@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -b --noEmit",
-    "validate": "tsx scripts/validate.ts"
+    "validate": "tsx scripts/validate.ts",
+    "validate:balance": "tsx scripts/validate-balance.ts"
   },
   "dependencies": {
     "katex": "^0.19.1",

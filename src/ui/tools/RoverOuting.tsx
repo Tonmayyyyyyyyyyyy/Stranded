@@ -46,7 +46,7 @@ export function OutingPlanner() {
       setNotice('Keep the tracker running for at least three recent sights across different times. This forecast needs both sky coordinates.');
       return;
     }
-    const metres = distance * 1000, arrival = outingArrival(current, metres, now);
+    const metres = distance * 1000, arrival = outingArrival(current, metres, now, system);
     const endAt = lifeSupportEnd(current, system);
     if (arrival >= Math.min(model.until, endAt)) {
       setWindows([]);
@@ -64,7 +64,7 @@ export function OutingPlanner() {
     const hasSource = plan.observedTo <= now &&
       current.track.some(sight => sight.at === plan.observedFrom) &&
       current.track.some(sight => sight.at === plan.observedTo);
-    if (!hasSource || plan.at <= now || outingArrival(current, plan.distance, now) > plan.at || lifeSupportEnd(current, system) <= plan.at) {
+    if (!hasSource || plan.at <= now || outingArrival(current, plan.distance, now, system) > plan.at || lifeSupportEnd(current, system) <= plan.at) {
       setWindows([]);
       setNotice('That slot is no longer reachable. Check for a new window.');
       return;

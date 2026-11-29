@@ -1,15 +1,23 @@
+import { EnergyLoopsLesson, MarsChemistryLesson } from './economy';
+import { IceProspectingLesson } from './surface';
 // Registry of interactive lessons, used by Flight School and the Codex.
 
 import type { ComponentType } from 'react';
 import { DeltaVLesson, HonestyLesson, MeasureLesson, PropagationLesson } from './basics';
 import { AngularLesson, DistanceScaleLesson, MoonLesson, ParallaxLesson } from './distance';
 import { HohmannLesson } from './flight';
+import { CruiseNavigationLesson } from './cruise';
 import { EstimateLesson } from './estimate';
 import { EllipseLesson, FlybyLesson, InnerLesson, LockedLesson, RefractionLesson, SlingshotLesson, StellarLesson } from './chapters';
 import { HorizonLesson, MassLesson, PendulumLesson } from './ground';
 import { KeplerLesson, RetrogradeLesson, SynodicLesson, TwinkleLesson, YearLesson } from './sky';
 
+import { CorrectionLesson, EntryLesson, MaxQLesson, LatitudeLesson } from './flightSystems';
+
 export const LESSONS = {
+  'energy-loops': { title: 'Power a rover from water and sunlight', icon: '☀', C: EnergyLoopsLesson },
+  'mars-chemistry': { title: 'Make oxygen from Mars air', icon: '⚗', C: MarsChemistryLesson },
+  'ice-prospecting': { title: 'Read an ice core', icon: '❄', C: IceProspectingLesson },
   measure: { title: 'Every measurement has an error', icon: '📏', C: MeasureLesson },
   honesty: { title: 'Error bars and your score', icon: '⚖️', C: HonestyLesson },
   pendulum: { title: 'A pendulum is a gravity meter', icon: '⏱', C: PendulumLesson },
@@ -25,6 +33,11 @@ export const LESSONS = {
   parallax: { title: 'Parallax: the distance scale', icon: '👁', C: ParallaxLesson },
   angular: { title: 'Angular size', icon: '🔭', C: AngularLesson },
   moon: { title: 'Weighing a planet with its moon', icon: '🌙', C: MoonLesson },
+  'course-correction': { title: 'Fly a course correction', icon: '🛰', C: CorrectionLesson },
+  'atmospheric-entry': { title: 'From entry to descent', icon: '🪂', C: EntryLesson },
+  'max-q': { title: 'Throttle through max-Q', icon: '🚀', C: MaxQLesson },
+  'landing-latitude': { title: 'One planet, two skies', icon: '🌅', C: LatitudeLesson },
+  'cruise-navigation': { title: 'Cruise navigation by starlight', icon: '🔭', C: CruiseNavigationLesson },
   hohmann: { title: 'The Hohmann transfer', icon: '🚀', C: HohmannLesson },
   deltav: { title: 'Fuel is Δv', icon: '⛽', C: DeltaVLesson },
   estimate: { title: 'Making a good estimate', icon: '🎯', C: EstimateLesson },

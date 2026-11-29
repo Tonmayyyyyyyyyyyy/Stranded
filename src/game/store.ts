@@ -1,3 +1,11 @@
+import { freshNarrative, nextNarrative, crewVoice, type Voice, type Narrative, type NarrativeArchive } from './narrativeState';
+import type { HopFuelLoad } from '../engine/hopFuel';
+import type { HopCompletion } from './surfaceHop';
+import type { HopSnapshot, SurfaceState, TrackerManifest } from './surfaceMissions';
+import type { RoverTrip } from './surfaceTravel';
+import { siteLocation, type ObservationSite } from '../engine/flightSites';
+import type { DestinationPad } from './arrivalSites';
+import type { EntryRoute } from '../engine/entry';
 import { createPacingRecord, type PacingRecord } from './pacing';
 import type { AuroraPhoto } from './auroraWatch';
 import type { MeteorPhoto } from './meteorWatch';
@@ -13,6 +21,9 @@ import type { RetroStudy } from './observedMotion';
 
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { AscentOrbitModel } from '../engine/ascent';
+import type { DepartureReport, DepartureSession } from './departureFlight';
+import type { CruiseNavigation } from './cruiseNavigation';
 import type { Estimate, PrimaryKey } from '../engine/chain';
 import type { LaunchPlan, LaunchResult } from '../engine/launch';
 import type { Difficulty } from '../engine/types';
@@ -23,7 +34,7 @@ import type { ChallengeId } from './challenges';
 import type { ProbeState } from './probeState';
 import type { AtlasCard, SystemNames } from './atlas';
 import type { FlightLeg, PilotingRecord } from './piloting';
-import { RULESET_VERSION } from './world';
+import { RULESET_VERSION, world } from './world';
 import type { ExerciseId, TrainingHistory } from './training';
 import type { ArchiveProgress } from './transitArchive';
 import type { ReadingPredictions } from './readingPredictions';
@@ -51,9 +62,11 @@ export type Screen =
   | 'rover'
   | 'sheet'
   | 'launch'
+  | 'resources'
   | 'workshop'
-  | 'codex';
-export type Phase = 'title' | 'prologue' | 'intro' | 'play' | 'ascent' | 'flight' | 'landing' | 'hop' | 'fold' | 'results';
+  | 'codex'
+  | 'crew';
+export type Phase = 'title' | 'prologue' | 'intro' | 'play' | 'ascent' | 'departure' | 'flight' | 'landing' | 'hop' | 'fold' | 'results';
 
 export interface Reading {
   id: string;
@@ -62,6 +75,7 @@ export interface Reading {
   at: number;
   kept: boolean;
   note: string;
+  observer?: ObservationSite;
   /** Observed quantities retained for optional prediction training. */
   pendulum?: { length: number; period: number; swings?: number; time?: number; technique?: PendulumTechnique };
   parallax?: ParallaxReading;
@@ -71,6 +85,7 @@ export interface Reading {
 
 export interface TimedValue {
   source?: 'manual' | 'echo' | 'tracker';
+  observer?: ObservationSite;
   skyLatitude?: number;
   at: number;
   v: number;
@@ -121,6 +136,7 @@ export interface SurvivalState {
 }
 
 export interface EchoLine {
+  speaker?: Voice;
   id: string;
   text: string;
   /** Coaching (next steps, discoveries pointed out); silent in modes where ECHO doesn't coach. */
@@ -131,6 +147,7 @@ export interface EchoLine {
 export interface CampInfo {
   site: 'flat' | 'hill' | 'ice' | 'rough';
   landing: 'clean' | 'rough' | 'rescued' | 'skipped';
+  coordinate?: ObservationSite;
   /** Position along the landing strip (m) and distances to features (km). */
   x: number;
   hillKm: number;
@@ -140,7 +157,10 @@ export interface CampInfo {
 export interface Outcome {
   plan: LaunchPlan;
   result: LaunchResult;
-  cruise?: { elapsed: number; departureMargin: number; airLeft?: number; foodLeft?: number };
+  departure?: DepartureReport;
+  approach?: { route: EntryRoute; pad?: DestinationPad; peakFlux?: number; peakPressure?: number; heat?: number };
+  navigation?: CruiseNavigation;
+  cruise?: { elapsed: number; departedAt?: number; departureMargin: number; airLeft?: number; foodLeft?: number; budget?: number; limit?: number };
   sheet: Partial<Record<PrimaryKey, Estimate>>;
 }
 
@@ -156,7 +176,7 @@ export interface TutorialState {
 }
 
 export type EclipseImage = 'steady' | 'dim' | 'shadow' | 'dark';
-export interface EclipseSighting { at: number; image: EclipseImage; note: string }
+export interface EclipseSighting { at: number; image: EclipseImage; note: string; observer?: ObservationSite }
 
 export interface GameState {
   phase: Phase;
@@ -190,12 +210,12 @@ export interface GameState {
   moonTrackG: TimedValue[];
   oppPicksG: number[];
   /** Chapter 8: logged offsets of the three nearby stars, and the confirmed navigation fix. */
-  starPar: { i: number; at: number; v: number; source?: 'tracker'; environment?: MeasurementEnvironment }[];
+  starPar: { i: number; at: number; v: number; source?: 'tracker'; environment?: MeasurementEnvironment; observer?: ObservationSite }[];
   navFix: string | null;
   foldJump: { location: string; at: number } | null;
   identified: boolean;
   oppPicks: number[]; // times the player marked as oppositions
-  rover: { dist: number; target: number; departAt: number; arriveAt: number };
+  rover: { dist: number; target: number; departAt: number; arriveAt: number; trip?: RoverTrip };
   missionsDone: string[];
   cadetHelp: { warnings: Record<string, number>; offered: string[] };
   hintsUsed: number;
@@ -235,30 +255,20 @@ export interface GameState {
   /** Best result per chapter and mode, kept across runs. */
   campaign: Record<number, { done: boolean; best: Partial<Record<Difficulty, { grade: string; score: number }>> }>;
   /** Surface exploration: rover position and charge, finds collected, hop tank, ice. */
-  surface: {
-    roverX: number | null; // null = parked at camp
-    roverBattery: number; // m of range left
-    busyUntil: number; // rover/camp busy (driving, towing, hauling) until this time
-    task: null | { kind: 'drive' | 'tow' | 'haul' | 'process'; toX?: number; start?: number; done: number };
-    found: string[];
-    collected: string[];
-    hopTank: number;
-    iceLoads: number; // hauled loads waiting to be processed
-    fuelMade: number; // m/s of launch fuel made from ice
-    lastRefill: number;
-  };
+  surface: SurfaceState;
   /** A hop of the ship in progress (the landing is flown). */
-  hop: { toX: number; cost: number; fromX?: number; budget?: number } | null;
+  hop: { toX: number; cost: number; fromX?: number; budget?: number; launchFuel?: number; fuelLoad?: HopFuelLoad; carriedRover?: boolean; trackers?: TrackerManifest;
+    snapshot?: HopSnapshot; settlement?: HopCompletion & { start: number; charged: number; propellantKg?: number; launchDebit?: number }; regionalStarted?: boolean; regional?: { coast: number; apex: number; burn: number; speed: number; points: { x: number; y: number }[] } } | null;
   /** Where the player wants to drive the rover (chosen on the map), if anywhere. */
   driveTarget: number | null;
   /** A launch waiting for the hand-flown ascent. */
-  pendingLaunch: { plan: LaunchPlan } | null;
+  pendingLaunch: { plan: LaunchPlan; ascentModel?: AscentOrbitModel; wind?: number; departure?: DepartureSession } | null;
   /** Fuel the hand-flown ascent cost beyond ECHO's profile (m/s; negative = saved). */
   ascentPenalty: number | null;
   piloting: PilotingRecord;
   practiceReturn: { state: Partial<GameState>; t: number; warpIndex: number } | null;
   /** How the landing at the blue planet went. */
-  arrival: { landing: 'clean' | 'rough' | 'rescued' | 'skipped'; site: string } | null;
+  arrival: { landing: 'clean' | 'rough' | 'rescued' | 'skipped'; site: string; at?: number; coordinate?: ObservationSite; precision?: number } | null;
   /** Chapter 2: the probe sent past the blue planet. */
   probe: ProbeState | null;
   probesLaunched: number;
@@ -270,7 +280,7 @@ export interface GameState {
   /** Dated shadow observations; legacy records retain their original fields. */
   shadows: ShadowReading[];
   /** Chapter 3: the rover's trip due north (m) for the second gnomon. */
-  northTrip: { dist: number; arriveAt: number; from?: number; departAt?: number; planKm?: number };
+  northTrip: { dist: number; arriveAt: number; from?: number; departAt?: number; planKm?: number; trip?: RoverTrip };
   surfaceMapView: 'camp' | 'north';
   /** Where and how the ship came down in the prologue. */
   camp: CampInfo | null;
@@ -282,6 +292,10 @@ export interface GameState {
   /** Story logs unlocked (kept across expeditions) and scenes waiting to play. */
   logs: string[];
   storyQueue: string[];
+  narrative: Narrative;
+  narrativeArchive: NarrativeArchive;
+  navigatorName: string;
+  storyPreference: 'scenes' | 'logs';
   /** Acts whose end card the player has seen. */
   actsSeen: number[];
   checkpointsUsed: number;
@@ -406,6 +420,10 @@ const initial = {
   actsSeen: [] as number[],
   logs: [] as string[],
   storyQueue: [] as string[],
+  narrative: freshNarrative(),
+  narrativeArchive: { findings: [], read: [] } as NarrativeArchive,
+  navigatorName: '',
+  storyPreference: 'scenes' as const,
   checkpointsUsed: 0,
   rewindsUsed: 0,
   debriefSeen: false,
@@ -418,7 +436,9 @@ export const useGame = create<GameState>()(
     (set, get) => ({
       ...initial,
       set: (p) => set(p),
-      go: (screen) => set({ screen }),
+      go: (screen) => set(s => ({ screen, ...(s.surface.outpost?.active && screen !== 'observatory' && {
+        surface: { ...s.surface, outpost: { ...s.surface.outpost, active: false } },
+      }) })),
       newGame: (seed, settings, chapter = 1) => {
         clock.t = 0;
         clock.paused = false;
@@ -426,6 +446,10 @@ export const useGame = create<GameState>()(
         clock.stopAt = Infinity;
         set({
           ...initial,
+          narrative: nextNarrative(get(), chapter, settings.campaignRun !== false && !settings.freeRoam),
+          narrativeArchive: get().narrativeArchive ?? { findings: [], read: [] },
+          navigatorName: get().navigatorName ?? '',
+          storyPreference: get().storyPreference ?? 'scenes',
           phase: 'prologue',
           runId: Date.now(),
           chapter,
@@ -434,6 +458,7 @@ export const useGame = create<GameState>()(
           campaign: get().campaign ?? {},
           seed,
           settings: { ...settings, rulesetVersion: RULESET_VERSION },
+          surface: { ...initial.surface, roverBattery: settings.challenges?.includes('rover') ? 60_000 : 120_000 },
           pacingRecord: createPacingRecord(settings, chapter, seed),
           codex: get().codex,
           achievements: get().achievements,
@@ -449,7 +474,9 @@ export const useGame = create<GameState>()(
       addReading: (r) => {
         const before = get().readings;
         set((s) => {
-          const reading: Reading = { ...r, id: String(nextId++), kept: true, note: r.note ?? '' };
+          const { system } = world(s.seed, s.settings.difficulty, s.chapter);
+          const observer = s.camp?.coordinate ?? siteLocation(system, 'home', system.site, 'camp');
+          const reading: Reading = { observer, ...r, id: String(nextId++), kept: true, note: r.note ?? '' };
           const milestones = s.pendulumMilestones ?? [];
           return { readings: [...s.readings, reading], pendulumMilestones: earnsTwentySwings(reading) && !milestones.includes('twentySwings') ? [...milestones, 'twentySwings'] : milestones };
         });
@@ -469,7 +496,7 @@ export const useGame = create<GameState>()(
         }),
       say: (line) =>
         set((s) =>
-          (s.settings.freeRoam && !s.settings.freeRoamGuidance) || (line.coach && (!modeOf(s.settings.difficulty).coaching || (s.settings.difficulty === 'cadet' && !s.tutorial.active && s.settings.cadetGuidance === false))) ? s : (s.seenEcho.includes(line.id) ? s : { echo: [...s.echo, line], seenEcho: [...s.seenEcho, line.id] })),
+          (s.settings.freeRoam && !s.settings.freeRoamGuidance) || (line.coach && (!modeOf(s.settings.difficulty).coaching || (s.settings.difficulty === 'cadet' && !s.tutorial.active && s.settings.cadetGuidance === false))) ? s : (s.seenEcho.includes(line.id) ? s : { echo: [...s.echo, crewVoice(s, line)], seenEcho: [...s.seenEcho, line.id] })),
       dismissEcho: () => set((s) => ({ echo: s.echo.slice(1) })),
       unlock: (kind, id) => set((s) => (s[kind].includes(id) ? s : { [kind]: [...s[kind], id] } as Partial<GameState>)),
     }),
@@ -477,6 +504,10 @@ export const useGame = create<GameState>()(
       name: 'stranded-save-v1',
       version: 2,
       migrate: (old) => ({ ...(old as object), tutorial: { active: false, step: 0, flags: [], lessons: [] } }) as unknown as GameState,
+      merge: (saved, current) => {
+        const data = saved as Partial<GameState>;
+        return { ...current, ...data, narrative: { ...freshNarrative(data.chapter ?? 1), ...data.narrative }, narrativeArchive: data.narrativeArchive ?? { findings: [], read: [] } };
+      },
       partialize: (s) => {
         const { set: _a, go: _b, newGame: _c, addReading: _d, toggleReading: _e, removeReading: _f, setSheet: _g, say: _h, dismissEcho: _i, unlock: _j, ...rest } = s;
         return { ...rest, savedT: clock.t };

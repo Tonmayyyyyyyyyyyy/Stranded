@@ -25,7 +25,7 @@ export function siteUpEq(sys: StarSystem, t: number, site: Site): Vec3 {
 /** Heliocentric ecliptic position of the observer standing at a site. */
 export function observerPos(sys: StarSystem, t: number, site: Site): Vec3 {
   const up = eqToEcl(siteUpEq(sys, t, site), sys.home.obliquity);
-  return add(planetPos(sys.home, t), scale(up, sys.home.radius));
+  return add(planetPos(sys.home, t), scale(up, sys.home.radius + (site.height ?? 0)));
 }
 
 export type BodyId = 'star' | 'target' | 'moon' | 'giant' | 'giantMoon';

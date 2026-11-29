@@ -1,169 +1,87 @@
-# Stranded — Story bible
+# Stranded — story bible
 
-The story that runs through the prologue and all nine chapters (see the [unified game review](GAME-REVIEW.md#5-campaign-every-chapter)). This is the source of truth for characters, plot, tone and every scripted line. Lines that are already in the game are marked **(in game)**.
+This is the canon for the Kestrel campaign and the implementation contract for Section 10 of [GAME-REVIEW.md](GAME-REVIEW.md). Scripts live in [story.ts](../src/game/story.ts). Persistent relationships, duties, discoveries and scene progress live in [narrativeState.ts](../src/game/narrativeState.ts) and [narrative.ts](../src/game/narrative.ts).
 
----
+## The agreed destination
 
-## 1. Rules for the story
+Every successful campaign brings the Navigator, Ira Vale, Ada Okoye, Tomas Rhee and June Halverson home. Their relationships, watches, repaired objects, reports and responses reflect what the player did. There is no hidden perfect grade or morally preferred dialogue required for the authentic ending.
 
-1. **Every clue is a measurement.** The mystery is solved with the same tools as the navigation: periods, angles, parallax, orbits. No clue is ever "found a note that explains everything".
-2. **The story never interrupts a measurement.** Scenes play at natural pauses: arrival, the end of an act, launch, landing.
-3. **The story never gives away numbers.** No character ever says a value the player is meant to measure.
-4. **One piece of fiction: the fold drive.** It moves the ship *between* star systems. Everything that happens *inside* a system is real physics.
-5. **Written for adults, readable by teenagers.** Understated, dry, warm underneath. No exclamation-mark cheerleading, no baby talk, no villains twirling moustaches.
-6. **Every scene can be skipped.** Skipped scenes stay readable in the Codex under *Logs*.
-7. **Same story in every mode.** Only ECHO's *coaching* lines change with the mode; story lines don't.
+Mira Sato died at her last camp on Mars. The site, final journal and dated medical telemetry corroborate her death. The failure was carbon-dioxide removal without a working replacement scrubber. Oxygen remaining in a tank cannot remove exhaled CO₂. Her “two years” refers to the next low-energy opportunity in her surviving plan, not a universal interval to every possible Mars departure.
 
----
+The first fold misfired when the controller accepted a stale calibration frame in an **automatic beacon handshake**. No lonely computer intentionally lured the Kestrel. ECHO inherits an earlier Halcyon navigation core. Its damaged memory and the beacon’s later archive are related records, not supernatural knowledge. ECHO acknowledges the harm, preserves the record and helps repair the process. Tomas isolates automatic frame adoption. The independently measured three-star origin remains the gate for the next jump.
 
-## 2. The premise
+## Narrative rules
 
-**The Kestrel** is a small survey ship: a lander-sized hull built around an experimental **fold drive**, with four crew in cryo-sleep for the long legs and one navigator awake. That navigator is the player.
+1. The player performs the observations and first field procedures. Crew members interpret, check, prepare equipment and supervise repetitions. They cannot secretly measure a missing navigation value.
+2. A scientific clue distinguishes observation, supported inference and open question. A disagreement can be worth retaining. Instrument context and error bars stay attached.
+3. The speculative fold drive connects systems. Navigation within a system uses the existing physical simulation. Crew watch scheduling and cryo are fictional mission infrastructure; their provisioning stays within the established game budget.
+4. Scenes wait for camp, the cabin, the Codex, a supported stellar-fix briefing, or a settled result. No scene or act card interrupts a measurement, driving, a launch countdown, burn, approach or touchdown. Optional discoveries stay as unread logs.
+5. Skipping is valid. Acquired evidence and pages are retained before playback. Scene position survives reload. Quiet watches collect the same narrative without automatically opening scenes; coaching and difficulty remain separate settings.
+6. Dialogue is warm, specific and economical. A short answer or silence can express agency. Nobody grades the player’s manners.
+7. Mira is present through her artifacts and words. Her portrait slot is her notebook and stitched bird, never a living crew portrait.
+8. A memory must have a saved cause. ECHO may recall an excluded reading, an actual review, a recorded rewind or a shared personal choice. It must not invent a previous failure or measurement.
 
-On its first long test fold, the drive **misfires**. The Kestrel drops out somewhere unknown, deep inside a star system, and comes down hard on the first planet it hits.
+## People and their work
 
-What still works:
-- The hull, the heat shield and the engines.
-- One fixed load of fuel.
-- The cryo-pods.
-- **ECHO**, the navigation intelligence, though most of its memory is corrupted.
+| Character | Voice and visual identity | Gameplay responsibility | What home means |
+|---|---|---|---|
+| Navigator | Unseen and gender-neutral; optional call sign, “Navigator” remains valid | Observations, first procedures, route decisions, repair choice and interpretation | The player may choose a named sky, people waiting, or rest from keeping watch |
+| Ira Vale | Concise and dry; silver hair, slate uniform, small command bars | Mission judgment, departure review, the return manifest, a distinct watch in every chapter | Her daughter and one ordinary sunrise |
+| Ada Okoye | Precise but attentive; teal work clothes, glasses, medical mark | Pod diagnosis, independent supply review, uncertainty and flare exposure | The garden she planted with her brother |
+| Tomas Rhee | Practical and tactile; copper work clothes, tools in the pocket | Instrument preparation, reference-frame isolation, route cost review, repeat plant and tow work | An unfinished boat that will move very slowly |
+| June Halverson | Observant and curious; olive field clothes, headband and sample tag | Core samples, water fraction, cairn interpretation, environmental history, repeat sampled-deposit hauls | An ordinary Earth pebble |
+| ECHO | Restrained, candid; a signal trace in the same portrait frame | Navigation arithmetic, explicit sensor checks, archive registration and evidence-linked memory | Delivering Mira’s originals and corrections together |
+| Mira Sato | Wry, private, willing to cross out a cherished conclusion; paper, ink and a stitched bird | A relationship built through technical entries, personal leaves and correction leaves | The journey her reader can still complete |
 
-What doesn't:
-- The star catalogue.
-- The long-range radio.
-- The fold drive's navigation computer.
+Ada’s first watch follows the player’s first saved instrument reading. Tomas joins after instrument work, relay recovery, probe deployment or plant work. June joins after a radius reading, a core or a surface find. Later chapter entry supplies the corresponding established watch roster, including for legacy saves. Vale joins the middle act’s command watch. Characters without an available watch are identified as saved notes when an older scene is reread.
 
-**The fold drive can be repaired, but not aimed blind.** It needs:
-- parts, which the Kestrel doesn't carry;
-- a **calibration**: precise measurements of the system it is folding *from*. Its star's mass, the planets' orbits, the ship's place in it.
+The crew are available on scheduled watches, with cryo between duties. These watches are already included in the campaign’s crew provisions. Waking a specialist does not silently multiply oxygen consumption or invent a second health timer.
 
-**So the measurements you take are not just for the next flight; they are the drive's calibration for the next jump.** That's why every chapter starts again with a pendulum and a night sky.
+## The connected trail
 
-**Why go to the blue planet?** On the first night ECHO picks up a faint, regular radio pulse from the blue planet. It is a **beacon**, of a design forty years old: the **Halcyon's**.
+The first damaged recorder preserves “automatic exchange accepted” but loses its reference-frame field. The relay’s HALCYON marking establishes earlier visitors and its connector pattern connects to the Kestrel. The first cache introduces a repaired suit and a little stitched bird. Both technical craftsmanship and the bird recur on the service record and at Mira’s last camp.
 
----
+The far surface recorder preserves the outgoing half of the exchange. Blue Dusk’s supplies and service slip corroborate the maintenance history. These are optional additions. The ordinary chain of beacon caches and the final stellar fix supply the essential reveal without requiring the long surface detour.
 
-## 3. Characters
+Mira’s entries are recovered out of recording order. Day 501 in Inward precedes Day 455 in the Kestrel’s Red Dwarf recovery order. The network retains packets from different visits. Every leaf labels **Mira’s recording day** separately from **the chapter in which the Kestrel recovers it**. Original mistakes remain visible; the player adds a separate interpretation.
 
-### The Navigator (the player)
-- Never seen and never named by default (the player can name themselves; see GAME-REVIEW.md, CHAR-01). No gender; ECHO calls them "Navigator".
-- Defined by what they *do*: careful, honest about their error bars. ECHO's respect grows with the player's calibration, not with their score.
+## Nine chapters
 
-### ECHO
-- The Kestrel's navigation intelligence: precise, dry, quietly funny, honest to a fault about uncertainty.
-- Starts damaged: short-term memory gaps, odd déjà vu (*"Hello again, Navigator"*, **(in game)**, said to someone it has never met).
-- **Grows across the game:** each repaired memory block adds a capability (better predictions, voice quality, opinions) and a fragment of a memory that isn't the Kestrel's.
-- **The secret (revealed in chapter 8):** ECHO's core was built from the navigation intelligence recovered from the Halcyon's first beacon. Its corrupted memories are the Halcyon's. It has been here before, with another navigator.
+| Chapter | Playable inquiry and its limit | Crew and emotional movement |
+|---|---|---|
+| First Light | Multiple telescope sightings and the coded reflector identify Halcyon hardware. An optional circular-orbit hypothesis uses measured gravity/radius and sight lines. Later sightings test its prediction; a good fit is not a unique orbit or a date. | Ada and Tomas establish watches. Vale asks to be shown morning on Earth. The cache adds the journal to the return manifest. |
+| The Silent Planet | Probe work opens the associated deployment/ranging record. Intersect an altitude-loss envelope with a dated packet interval. Present decay alone is not an age measurement. | Tomas owns probe preparation. Ada separates the pod loop from cabin supplies. Vale keeps checking five names. |
+| Thick Air | Brush the cairn scan and align its north tracing. Compare two dated station columns against the player’s real synchronized noon-shadow captures. Scratches alone do not provide radius. | June gives the material context. Her sample tray acquires labels after actual sampling. The crew gives their coffee an honest label too. |
+| The Long Ellipse | Register two reference stars on a beacon scan, then fit three independent proper motions. The weighted epoch estimate retains registration uncertainty; it is not exactly forty years. | Ada offers a finite pod repair. Mira’s lost crewmate, Okafor, has a cup and an unfinished wish to record rain. |
+| Inward | Align a periodic overlay against independent beacon receiver edges. Keep those timings separate from solar-camera planet transits. The packet’s coverage identifies the marked missed cycle and excludes shorter aliases. | Tomas separates the two channels. Vale asks what home means. June explains the deliberately out-of-order diary packets. |
+| Red Dwarf | Compare Mira’s count/exposure with actual retained flare sessions and 90% Poisson risk intervals. Missing exposure is not quiet exposure. Both agreement and disagreement may be recorded. | Ada owns exposure risk. June explains the limits of a ridge’s shielding. Vale makes room for a quiet watch without promising a quiet star. |
+| Slingshot | Propagate a dated reference orbit using the player’s fitted mass/scale and a measured sky orientation. Aim a telescope search field and compare the independent exposure with the predicted region. Approximation and phase uncertainty remain visible. | Tomas and Vale discuss actual reserves. The power coil and reference module are distinct components. Repair never creates unexplained delta-v. |
+| Lost Among Stars | The existing uniquely supported three-star fix supplies an independent origin. It registers the two recorder frames and unlocks the causal reveal. No redundant numeric gate is added. | Tomas disables automatic frame adoption. Ada allows explanation without erasing harm. The Navigator can ask for an audit, an explanation or time. |
+| Home | Brush the last-camp plate, preserve the medical record and fill a separate transfer column from the player’s own present estimates. The regular ending also preserves Mira’s fate if this optional close inspection is skipped. | Five people arrive. The original journal and annotations are delivered. The repaired pod, sample tray, home choice and actual fuel margin change the responses. |
 
-### Commander Ira Vale
-- The Kestrel's commander, in cryo. **Her pod is failing**, which is why life support is limited.
-- Wakes for a minute or two once per chapter, when ECHO risks a partial thaw to check her. Dry, tired, very good at her job, protective of the crew.
-- She is the person the player is saving. She doesn't give orders about measurements ("You're the navigator. Navigate.").
+The debris, plate and beacon-clock records are fictional Halcyon instrument artifacts with explicit units and assumptions. They do not supply hidden numerical answers to the navigation sheet. Flare comparisons use actual campaign observations. Relay and stage tests separate the player’s hypothesis from the observed rays/exposure.
 
-### The sleeping crew
-Three more pods: **Tomas Rhee** (engineer), **Ada Okoye** (medic) and **June Halverson** (geologist). Mostly asleep. Each wakes once in the campaign, at the chapter that needs their skill:
-- Ada, when Vale's pod gets worse (chapter 4);
-- Tomas, for the slingshot (chapter 7);
-- June, for the ice (any chapter with fuel-from-ice).
+## Choices that persist
 
-### Mira Sato, navigator of the Halcyon
-- The Halcyon vanished forty years ago on the same test route. Mira was its navigator.
-- **She is never on screen.** We meet her only through her **journal**, found in the caches the Halcyon left in every system.
-- She is the player's mirror: she did the same measurements with worse equipment, made mistakes, and wrote honestly about her error bars. Her entries are short, wry and human.
-- Her journal is the emotional spine of the game. **Bringing it home is the ending.**
+- **Report style** changes Vale’s later review and ECHO’s personal recall. A full uncertainty explanation, a short plan or quiet company all retain the same evidence.
+- **Home** changes the homecoming callback. The player is not forced to speak the old fixed “sky I can name” line.
+- **Pod coupling** is a one-time repair from Chapter 4. A replaced seal uses two actual spare parts and supports longer command watches. A brace uses one part and keeps closer medical watches. Both update the cabin and later lines. Ada can continue monitoring while the player defers. Neither adds oxygen, fuel or a new arbitrary deadline.
+- **Duty assignment** requires a qualified available crewmate and the player’s first procedure. Tomas supervises repeat plant work or an established tow; June supervises a sampled deposit. Actual orders retain the supervisor and completion records name them. The existing automatic controller remains available and all energy, time and material limits still apply.
+- **Departure** records the route actually dispatched. Vale’s next watch can refer to it. An unflown preference is not treated as a memory.
+- **ECHO’s reveal and arrival response** allow distinct replies without different rescue outcomes or a hidden relationship score.
 
----
+Sequential successful campaign legs carry the crew’s state forward. A new independent expedition starts a new relationship state. Checkpoints restore current choices, repairs, costs and watches. The separate acquired/read archive survives, including failure evidence. Paid reviews retain their existing paid-use rules and never become free because a human signs them.
 
-## 4. The plot, chapter by chapter
+## Homecoming and setbacks
 
-Each chapter has: the **cache** the Halcyon left (the reason to fly to the target), the **physics clue** (the mystery thread), **Mira's journal entry**, a **Vale wake-up**, and **ECHO's repaired memory**.
+The successful final campaign shows home and the people aboard before the optional numerical debrief. The player can reread the final watch, choose their reply, use the existing arrival photograph view and then open the numerical report. Assisted arrivals receive the same genuine homecoming. Grounded and orbital/skipped-arrival wording differ.
 
-| # | Chapter | Why fly to the target | The physics clue | Mira's journal (theme) | Vale | ECHO gains |
-|---|---|---|---|---|---|---|
-| P | Fall | — | — | — | Pod alarm; she doesn't wake | Attitude control; voice |
-| 1 | First Light | The beacon on the blue planet | A faint "star" that moves against the others. Its period shows it's **in orbit**: a dead Halcyon relay satellite | "Day 1. The sky is wrong and I'm the only one who can fix it." | First wake-up: "How long?" / "Long enough to measure a planet." | Predictions |
-| 2 | The Silent Planet | Halcyon cache with fold-drive coils on the moonless planet | Your probe photographs debris in orbit; its **orbit decay** shows it has been there decades | On weighing a planet with a probe: "We threw our last probe at it. It came back with a number." | Asks about the crew; worried about Ada | Better tracking fits |
-| 3 | Thick Air | Cache on the target; the drive needs its high-grade ice | A **stone cairn and stick** with scratched noon-shadow marks: someone did Eratosthenes here | "The air lies about the horizon. Use the sun instead." (her method is the player's new one) | Notices the player looks tired; jokes about the coffee | Refraction model |
-| 4 | The Long Ellipse | The cache is at the target's farthest point; time matters | A recorded **star map** whose stars are slightly off. The shift is **proper motion**, which dates the map to about 40 years ago | Mira loses a crewmate here. The entry is short | Vale's pod worsens; **Ada wakes** and buys time | Ellipse fitting |
-| 5 | Inward | The Halcyon's mid-route beacon orbits the inner planet | Timing a **transit** of the beacon's planet reveals the beacon's own orbit | "Inner planets never stand opposite the sun. You have to catch them at the edge." | Calm wake-up; asks the player about home | Elongation geometry |
-| 6 | Red Dwarf | Cache on the locked planet's twilight band | A flare warning in the Halcyon log with **real flare statistics**; the player can check them | Mira writes about fear: the flares and the dark side | Brief; Vale is weaker | Flare forecasting |
-| 7 | Slingshot | The drive needs a part from a distant cache. Compare a direct trip with a flyby using your own measurements | Halcyon used a slingshot around the giant. Its old trajectory still predicts where its spent stage is | "We borrowed speed from a giant. I hope it didn't notice." | **Tomas wakes** to rebuild the drive | Multi-leg planning |
-| 8 | Lost Among Stars | Find where we are to give the fold drive an origin | **Stellar parallax** of nearby stars matches Mira's final sightings | The last entries from deep space show Mira knew her way home | Vale asks ECHO directly what it is | The confirmed fix helps ECHO remember being the Halcyon's navigation computer |
-| 9 | Home | Stranded on **Mars**; Earth is the target | Mira's final camp on Mars; her last measurement, finished by you | The final entry: addressed to "whoever reads this next, Navigator" | Vale's last wake-up before Earth | ECHO is whole |
+Flyby retains the receding-cloud observation and Vale’s distinction between reaching and braking. A grounded abort refers to the departure’s limiting burn. A lost flight preserves the correction record and uses Mira’s words only if that page was acquired. Exhaustion leads to emergency cryo and a beacon with names and observations; rescue is uncertain, not guaranteed. The archive is written before a rewind or final debrief, without revealing hidden system truth early.
 
-### The ending (chapter 9, success)
-1. The flight from Mars to Earth: the real planets, the player's own numbers.
-2. Earth's blue limb, the entry glow, a landing the player flies.
-3. Vale's pod opens in Earth gravity. She says one line (§5.4).
-4. ECHO, with all its memory, says its last line: not a farewell but a navigator's report.
-5. The final card: *"Halcyon journal — delivered."* Your values compared with NASA's real ones for Earth and Mars.
+## Presentation and implementation
 
-### Failure endings
-Failure is part of the story, never a "Game Over" screen:
-- **Flyby:** *"We passed close enough to see the clouds. Then we kept going."* ECHO counts what remains. Vale, if awake: *"Again, then. Better."*
-- **Lost:** ECHO and the Navigator drift; ECHO reads out one of Mira's entries.
-- **Air ran out:** ECHO puts everyone into deep cryo with the last power. *"Someone will find the beacon. Someone always finds the beacon."* This line is also the start of the Halcyon's story, which makes it land harder after chapter 8.
+The cabin, story scenes and practical crew messages share illustrated vector portraits, restrained colors, responsive layouts and keyboard controls. Mira’s journal uses its own notebook illustration and reading texture. The cabin shelf shows the pod lights, open coil housing, return manifest and earned sample tray. Portraits remain identifiable by silhouette and accessories without relying on color alone.
 
-In modes with a rewind, the failure scene plays first, then the rewind offer.
+Scene snapshots and line cursors are persisted. Safe-point checks cover story scenes and act cards. No global reuse of `vale1` remains. Optional archive pages are browsable in Logs; current evidence and the retained archive are separate views. ECHO does not cover the cabin or Codex with a coaching overlay.
 
----
-
-## 5. Script samples
-
-### 5.1 Prologue opening
-> *(alarms; tumbling stars)*
-> ECHO: Fold exit — irregular. Spin rate high. Navigation… not found.
-> ECHO: Controls are not responding. Don't fight it. Not yet.
-> *(10 seconds)*
-> ECHO: Attitude thrusters online. Navigator — stop the spin. Push against it, gently.
-> ECHO: Good. We're falling toward the nearest planet. Better to fall on purpose. Point retrograde.
-
-### 5.2 First night
-> ECHO: Hello again, Navigator. *(pause)* I don't know why I said "again."
-> ECHO: There's a pulse on the radio. Very regular, very old. It's coming from the blue planet.
-
-### 5.3 A Mira Sato entry (chapter 1 cache)
-> *Halcyon, navigator's journal. Day 63.*
-> *Measured the year three times. Got three answers. Averaged them and wrote down an error bar I'm not proud of. It's honest, though. Honest is the only thing out here that doesn't run out.*
-
-### 5.4 Vale's last line (chapter 9)
-> VALE: Is that Earth?
-> NAVIGATOR *(choice)*: "Within my error bars." / "Yes."
-> VALE: *(either)* …Good enough for me.
-
----
-
-## 6. Tone guide for ECHO (all modes)
-
-| Do | Don't |
-|---|---|
-| Use numbers and units: "1.07 g. You'd weigh 7% more here." | "Wow, great job!!" |
-| Admit uncertainty: "Probably. I'd want another night." | Pretend to know the truth |
-| Dry humour, sparingly: "The pendulum doesn't care how you feel about it." | Jokes that mock the player |
-| Short sentences | Lectures (that's what the Codex lessons are for) |
-| Respect the player's choices: "Your call." | Nag or guilt |
-
-**Coaching vs story:**
-- *Coaching* lines (what to do next, "it's going backwards!") speak only in Stargazer, Cadet and Navigator. In Astronomer and Legend, ECHO does arithmetic and stays quiet **(in game)**.
-- *Story* lines play in every mode.
-
-### Reminders and notifications (your comment on guardrails)
-You decided reminders in ECHO's voice are fine. They should stay **in character and adult**: specific, useful and calm, never pleading.
-
-| Good | Avoid |
-|---|---|
-| "Opposition in 2 days. The blue planet will be as close as it gets. — ECHO" | "ECHO misses you 😢" |
-| "Commander Vale's pod has 41 days left. The window opens in 38." | "Don't let Vale die!!!" |
-| "Clear skies forecast tonight over camp. Good seeing." | "Come back now or lose your streak!" |
-
-Reminders are opt-in, at most one a day, and always about something real in the player's save.
-
----
-
-## 7. What is already in the game
-- The opening ship log was rewritten to this story (the Kestrel, the fold drive, Commander Vale's pod and the Halcyon beacon) **(in game)**.
-- ECHO's "Hello again, Navigator" welcome **(in game)**: the first hint of the chapter 8 reveal.
-- ECHO's quiet welcome in Astronomer and Legend **(in game)**.
-- Failure scenes in the debrief **(in game, short versions)**.
-
-To write next: the full prologue script, every Mira Sato entry (about three per chapter), Vale's wake-ups, and ECHO's per-chapter repaired-memory lines.
+Primary verification lives in [narrative.test.ts](../tests/narrative.test.ts), [check_story.py](../scripts/check_story.py) and the existing flight, relay, stellar-fix, verification and home-chapter checks. Changes to the story must preserve the physical gates and the distinction between a recorded fact, a model and a remembered choice.

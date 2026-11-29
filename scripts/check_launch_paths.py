@@ -35,7 +35,7 @@ with sync_playwright() as p:
         show.focus()
         show.press('Enter')
         expect(overlay.get_by_role('status')).to_have_text(f'{limit} paths shown from 36 trials')
-        expect(page.get_by_role('img', name='Planned route with sampled trajectories')).to_be_visible()
+        expect(page.get_by_role('img', name='Planned route and planetary orbits with sampled trajectories')).to_be_visible()
         page.wait_for_function('window.sampleStrokes > 0')
         assert outcomes.inner_text() == trial_result
         if width == 1440:

@@ -1,5 +1,6 @@
 import { modeOf } from './modes';
 import { useGame, type GameState } from './store';
+import type { AttitudeHold } from '../engine/attitude';
 
 export type FlightLeg = 'ascent' | 'landing';
 export interface PilotingRecord { ascent?: 'manual'; landing?: 'manual'; assisted: FlightLeg[] }
@@ -7,6 +8,17 @@ export interface PilotingRecord { ascent?: 'manual'; landing?: 'manual'; assiste
 /** Old saves keep their original contract; scored hard runs require this from ruleset 2 onward. */
 export const manualFlightRequired = (s: Pick<GameState, 'settings' | 'tutorial'>) =>
   (s.settings.rulesetVersion ?? 1) >= 2 && !!modeOf(s.settings.difficulty).manualFlight && !s.settings.freeRoam && !s.tutorial.active;
+
+export function flightAttitudePolicy(s: Pick<GameState, 'settings' | 'tutorial'>): {
+  available: boolean;
+  alignment: AttitudeHold;
+  descent: AttitudeHold;
+} {
+  const { difficulty, freeRoam, flightPractice } = s.settings;
+  const assistedMode = modeOf(difficulty).landingAssist;
+  if (!assistedMode) return { available: !!(freeRoam || flightPractice || s.tutorial.active), alignment: 'off', descent: 'off' };
+  return { available: true, alignment: 'kill-rotation', descent: difficulty === 'navigator' ? 'kill-rotation' : 'level' };
+}
 
 export function markFlightAssisted(leg: FlightLeg) {
   const s = useGame.getState();

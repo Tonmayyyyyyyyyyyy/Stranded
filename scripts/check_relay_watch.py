@@ -51,7 +51,7 @@ with sync_playwright() as playwright:
             const { ECHO } = await import('/src/game/echo.ts');
             __game.getState().newGame(316, {difficulty: 'navigator', sound: false, survival: false, formulas: true, freeRoam});
             __clock.paused = true;
-            __game.setState({phase: 'play', screen: 'observatory', echo: [], storyQueue: [], atlas: [],
+            __game.setState({phase: 'play', screen: 'observatory', storyPreference: 'logs', echo: [], storyQueue: [], atlas: [],
                 seenEcho: Object.values(ECHO).map(line => line.id), actsSeen: [1, 2, 3, 4, 5]});
         }""", free_roam)
         sight = page.evaluate(position)
@@ -82,8 +82,8 @@ with sync_playwright() as playwright:
         watch.get_by_role('button', name='Zoom on selected light').click()
         watch.get_by_role('button', name='Read hull tag').click()
         if not free_roam:
-            expect(page.get_by_role('heading', name='A star that moves')).to_be_visible()
-            page.locator('.story-card').get_by_role('button', name='Skip', exact=True).click()
+            expect(page.locator('.story-card')).to_have_count(0)
+            assert page.evaluate("__game.getState().logs.includes('relay')")
         expect(watch.get_by_text('HALCYON', exact=True)).to_be_visible()
         watch.get_by_text('Review recorded motion', exact=True).click()
         expect(watch.get_by_label('Motion from your telescope sightings')).to_be_visible()
@@ -94,6 +94,10 @@ with sync_playwright() as playwright:
                 && s.skySightings.length === 3 && s.skySightings.every(n => n.instrument === 'scope')
                 && !Object.keys(s.sheet).length && !s.checksUsed && !s.penaltyDv;
         }""", free_roam)
+        if not free_roam:
+            page.evaluate("async()=>{__game.getState().go('codex');const {playLog}=await import('/src/game/story.ts');playLog('relay')}")
+            expect(page.get_by_role('heading', name='A name in the moving light')).to_be_visible()
+            page.locator('.story-card').get_by_role('button', name='Save for later', exact=True).click()
         page.reload(wait_until='domcontentloaded')
         page.wait_for_function("Boolean(window.__game?.getState().relayTag?.mark === 'HALCYON')")
         assert page.evaluate('__game.getState().skySightings.length') == 3

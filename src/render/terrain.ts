@@ -12,6 +12,7 @@ export interface Ridge {
 export interface Landscape {
   ridges: Ridge[];
   hillAz: number;
+  horizon?: number;
 }
 
 const wrap = (a: number) => ((a % TAU) + TAU) % TAU;

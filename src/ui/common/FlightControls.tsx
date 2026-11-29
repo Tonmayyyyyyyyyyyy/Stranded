@@ -4,20 +4,46 @@ import { stopRumble } from '../../game/audio';
 import { useGame } from '../../game/store';
 import { Modal, Toggle } from './widgets';
 
-export function useFlightControls(onChute?: () => void, initiallyPaused = false) {
+type ThrustControl = 'off' | 'burn' | 'throttle';
+
+export function useFlightControls({ onChute, initiallyPaused = false, thrustControl = 'off' }: {
+  onChute?: () => void;
+  initiallyPaused?: boolean;
+  thrustControl?: ThrustControl;
+}) {
   const control = useMemo(createFlightInput, []);
   const input = useRef(control.held);
   const [held, setHeld] = useState({ ...control.held });
+  const [throttleSetting, setThrottleSetting] = useState(0);
   const [paused, setPaused] = useState(initiallyPaused);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
   const chute = useRef(onChute);
   chute.current = onChute;
+  const thrustMode = useRef(thrustControl);
+  thrustMode.current = thrustControl;
   const setControl = useCallback((action: FlightAction, source: string, on: boolean) => {
-    if (on && pausedRef.current) return;
+    if (on && (pausedRef.current || (action === 'thrust' && thrustMode.current === 'off'))) return;
     if (control.set(action, source, on)) setHeld({ ...control.held });
   }, [control]);
-  const release = useCallback(() => { control.clear(); setHeld({ ...control.held }); stopRumble(); }, [control]);
+  const setThrottle = useCallback((percent: number) => {
+    if (pausedRef.current || thrustMode.current !== 'throttle') return;
+    control.setThrottle(percent);
+    setThrottleSetting(control.throttleSetting);
+    if (control.throttle === 0) stopRumble();
+  }, [control]);
+  const cutThrottle = useCallback(() => {
+    control.cutThrottle();
+    setThrottleSetting(0);
+    setHeld({ ...control.held });
+    stopRumble();
+  }, [control]);
+  const release = useCallback(() => {
+    control.clear();
+    setThrottleSetting(0);
+    setHeld({ ...control.held });
+    stopRumble();
+  }, [control]);
   const pause = useCallback((value: boolean) => {
     pausedRef.current = value;
     if (value) release();
@@ -25,14 +51,26 @@ export function useFlightControls(onChute?: () => void, initiallyPaused = false)
   }, [release]);
   useEffect(() => {
     const actionFor = (key: string): FlightAction | null =>
-      ['arrowleft', 'a'].includes(key) ? 'left' : ['arrowright', 'd'].includes(key) ? 'right' : ['arrowup', 'w', ' '].includes(key) ? 'thrust' : null;
+      ['arrowleft', 'a'].includes(key) ? 'left' : ['arrowright', 'd'].includes(key) ? 'right' : (
+        key === 'arrowup' || key === ' ' || (key === 'w' && thrustMode.current === 'burn') ? 'thrust' : null
+      );
     const key = (e: KeyboardEvent, on: boolean) => {
       const target = e.target as Element | null;
       const k = e.key.toLowerCase();
-      if (on && (target?.closest('input, select, textarea, [contenteditable="true"]') || (target?.closest('button') && (k === ' ' || k === 'enter')))) return;
+      const throttleStep = thrustMode.current === 'throttle' && (k === 'w' || k === 's');
+      const editable = target?.closest('input, select, textarea, [contenteditable="true"]');
+      if (on && (e.metaKey || e.ctrlKey || e.altKey ||
+        (editable && !(throttleStep && target?.closest('.flight-throttle'))) ||
+        (target?.closest('button') && (k === ' ' || k === 'enter')))) return;
       const action = actionFor(k);
-      if (action) { e.preventDefault(); setControl(action, `key-${k}`, on); }
-      else if (on && k === 'p' && !e.repeat && !pausedRef.current) chute.current?.();
+      if (action) {
+        e.preventDefault();
+        // A held key must be released and pressed again after a cut or pause.
+        if (!on || action !== 'thrust' || !e.repeat) setControl(action, `key-${k}`, on);
+      } else if (on && !e.repeat && throttleStep) {
+        e.preventDefault();
+        setThrottle(control.throttleSetting + (k === 'w' ? 5 : -5));
+      } else if (on && k === 'p' && !e.repeat && !pausedRef.current) chute.current?.();
     };
     const down = (e: KeyboardEvent) => key(e, true);
     const up = (e: KeyboardEvent) => key(e, false);
@@ -50,8 +88,26 @@ export function useFlightControls(onChute?: () => void, initiallyPaused = false)
       control.clear();
       stopRumble();
     };
-  }, [control, pause, setControl]);
-  return { input, held, paused, pause, setControl, release };
+  }, [control, pause, setControl, setThrottle]);
+  return {
+    input, held, paused, pause, setControl, release, throttleSetting, setThrottle, cutThrottle,
+    get throttle() { return control.throttle; },
+  };
+}
+
+export function FlightThrottle({ controls }: { controls: ReturnType<typeof useFlightControls> }) {
+  const activePercent = controls.held.thrust ? 100 : controls.throttleSetting;
+  return <div className="flight-throttle panel" role="group" aria-label="Engine throttle">
+    <label className="flight-throttle-slider">
+      <span>Throttle</span>
+      <span className="mono">{activePercent}%</span>
+      <input type="range" aria-label="Throttle" min={0} max={100} step={1} value={controls.throttleSetting}
+        aria-valuetext={`${controls.throttleSetting}%`} disabled={controls.paused}
+        onChange={(e) => controls.setThrottle(e.currentTarget.valueAsNumber)} />
+    </label>
+    <button type="button" className="btn amber" disabled={controls.paused} onClick={() => controls.setThrottle(100)}>Full</button>
+    <button type="button" className="btn" disabled={controls.paused} onClick={controls.cutThrottle}>Cut</button>
+  </div>;
 }
 
 export function FlightButton({ label, action, controls, icon, shortcut, burn = false }: {
@@ -72,14 +128,14 @@ export function FlightButton({ label, action, controls, icon, shortcut, burn = f
   </button>;
 }
 
-export function FlightToolbar({ title, status, controls, tools, children }: {
-  title: string; status: string; controls: ReturnType<typeof useFlightControls>; tools?: ReactNode; children: ReactNode;
+export function FlightToolbar({ title, status, controls, tools, children, inline = false }: {
+  title: string; status: string; controls: ReturnType<typeof useFlightControls>; tools?: ReactNode; children: ReactNode; inline?: boolean;
 }) {
   const s = useGame();
   const [help, setHelp] = useState(false);
-  const resume = () => { controls.pause(false); document.querySelector<HTMLElement>('.flight-screen')?.focus({ preventScroll: true }); };
+  const resume = () => { controls.pause(false); if (!inline) document.querySelector<HTMLElement>('.flight-screen')?.focus({ preventScroll: true }); };
   return <>
-    <header className="flight-toolbar panel">
+    <header className={inline ? "inline-flight-toolbar" : "flight-toolbar panel"}>
       <div><span className="meter-label">{title}</span><span className="flight-status">{status}</span></div>
       <div className="row">
         {tools}
@@ -87,11 +143,17 @@ export function FlightToolbar({ title, status, controls, tools, children }: {
         <button className="btn small ghost" onClick={() => { controls.pause(true); setHelp(true); }}>Controls</button>
       </div>
     </header>
-    {controls.paused && !help && <div className="flight-paused panel" role="status"><span>Flight paused</span><button className="btn small primary" onClick={resume}>Ready to fly</button></div>}
+    {controls.paused && !help && <div className={inline ? "inline-flight-paused" : "flight-paused panel"} role="status"><span>Flight paused</span><button className="btn small primary" onClick={resume}>Ready to fly</button></div>}
     {help && <Modal onClose={() => setHelp(false)}>
       <h2>Flight controls</h2>
-      <p className="muted">Hold a control to steer or burn. Touch supports steering and thrust together. A full release stops that input.</p>
-      <dl className="kv"><dt>Steer</dt><dd>← → / A D</dd><dt>Burn</dt><dd>↑ / W / Space</dd><dt>Parachute, during descent</dt><dd>P or its button</dd></dl>
+      <p className="muted">Hold to steer. In powered flight the throttle stays where you set it. Pausing sets manual thrust to idle.</p>
+      <dl className="kv">
+        <dt>Steer</dt><dd>← → / A D</dd>
+        <dt>Throttle in powered flight</dt><dd>Slider or W/S (5% steps)</dd>
+        <dt>Hold full thrust</dt><dd>↑ / Space</dd>
+        <dt>Hold alignment burn</dt><dd>↑ / W / Space</dd>
+        <dt>Parachute, during descent</dt><dd>P or its button</dd>
+      </dl>
       {children}
       <label className="field">Steering sensitivity · {flightSensitivity(s.settings.flightSensitivity).toFixed(1)}×
         <input type="range" min="0.5" max="1.5" step="0.1" value={flightSensitivity(s.settings.flightSensitivity)} onChange={(e) => s.set({ settings: { ...s.settings, flightSensitivity: Number(e.target.value) } })} />

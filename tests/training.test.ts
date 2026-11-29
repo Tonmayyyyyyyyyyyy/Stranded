@@ -39,7 +39,7 @@ describe('Flight School library', () => {
   it('offers chapter recommendations without requiring completion or skipping to unlock play', () => {
     expect(recommendedTraining(1)).toContain('exercise:gravity');
     expect(recommendedTraining(2)).toContain('lesson:flyby');
-    expect(recommendedTraining(9)).toEqual([]);
+    expect(recommendedTraining(9)).toContain('lesson:mars-chemistry');
     expect(EXERCISES.find((m) => m.id === 'planning')).toBeDefined();
   });
 

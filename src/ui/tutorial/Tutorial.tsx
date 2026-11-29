@@ -58,7 +58,12 @@ export function LessonModal({ id, onClose }: { id: LessonId; onClose: () => void
   const L = LESSONS[id];
   const artifact = useRef<DiscoveryArtifact | undefined>(undefined);
   const attempt = useMemo(() => `${id}:${Date.now()}`, [id]);
-  const registerArtifact = useCallback((value?: DiscoveryArtifact) => { artifact.current = value ? { ...value, attempt } : undefined; }, [attempt]);
+  const requiresPractice = ['cruise-navigation', 'course-correction', 'atmospheric-entry', 'max-q', 'landing-latitude', 'ice-prospecting', 'energy-loops', 'mars-chemistry'].includes(id);
+  const [practiceComplete, setPracticeComplete] = useState(false);
+  const registerArtifact = useCallback((value?: DiscoveryArtifact) => {
+    artifact.current = value ? { ...value, attempt } : undefined;
+    if (requiresPractice) setPracticeComplete(!!value);
+  }, [requiresPractice, attempt]);
   useEffect(() => {
     const wasPaused = clock.paused;
     const runId = useGame.getState().runId;
@@ -83,7 +88,7 @@ export function LessonModal({ id, onClose }: { id: LessonId; onClose: () => void
         </div>
         <LessonArtifactContext.Provider value={registerArtifact}><L.C /></LessonArtifactContext.Provider>
         <div className="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
-          <button className="btn primary" onClick={() => { recordTraining(`lesson:${id}`, 'completed', false, artifact.current); onClose(); }}>
+          <button className="btn primary" disabled={requiresPractice && !practiceComplete} onClick={() => { recordTraining(`lesson:${id}`, 'completed', false, artifact.current); onClose(); }}>
             Got it
           </button>
         </div>

@@ -1,5 +1,6 @@
 """Paid evidence/sensor checks and checkpoint-safe budgets at two viewport sizes."""
 from pathlib import Path
+import os
 import shutil
 from playwright.sync_api import sync_playwright
 
@@ -16,7 +17,7 @@ def setup(page, mode='cadet'):
     }''',mode)
 
 def paid(page):
-    return page.get_by_role('region',name='Paid ECHO checks',exact=True)
+    return page.get_by_role('region',name='Crew and ship checks',exact=True)
 
 def menu(page):
     page.get_by_role('button',name='Menu',exact=True).click()
@@ -28,14 +29,14 @@ with sync_playwright() as p:
         page=browser.new_page(viewport={'width':width,'height':height})
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto('http://localhost:5173/',wait_until='networkidle')
+        page.goto(os.environ.get('STRANDED_URL', 'http://127.0.0.1:5173/'),wait_until='networkidle')
         setup(page)
         m=menu(page)
         m.get_by_role('button',name='Save',exact=True).nth(0).click()
         m.get_by_role('button',name='Close',exact=True).click()
         assert '5 remaining' in paid(page).inner_text()
         paid(page).get_by_role('button',name='Review my evidence',exact=True).click()
-        report=paid(page).get_by_role('region',name='Saved ECHO result',exact=True).first
+        report=paid(page).get_by_role('region',name='Saved verification result',exact=True).first
         assert 'matches this average' in report.inner_text()
         assert 'exposed rig in strong wind' in report.inner_text()
         assert 'INSIDE' not in report.inner_text() and 'OUTSIDE' not in report.inner_text()
@@ -48,11 +49,11 @@ with sync_playwright() as p:
         paid(page).get_by_role('button',name='Verify against ship sensors',exact=True).click()
         assert page.evaluate('__game.getState().checksUsed')==2
         assert page.evaluate('__game.getState().penaltyDv')==80
-        report=paid(page).get_by_role('region',name='Saved ECHO result',exact=True).first
+        report=paid(page).get_by_role('region',name='Saved verification result',exact=True).first
         assert 'INSIDE' in report.inner_text() or 'OUTSIDE' in report.inner_text()
         page.reload(wait_until='networkidle')
         assert page.evaluate('__game.getState().verificationHistory.length')==2
-        report=paid(page).get_by_role('region',name='Saved ECHO result',exact=True).first
+        report=paid(page).get_by_role('region',name='Saved verification result',exact=True).first
         value=page.locator('[data-tut="sheet-panel"] input').nth(0)
         value.fill('9.9')
         value.press('Tab')
@@ -76,7 +77,7 @@ with sync_playwright() as p:
         assert page.evaluate('document.documentElement.scrollWidth<=window.innerWidth')
         setup(page,'navigator')
         paid(page).get_by_role('button',name='Review my evidence',exact=True).click()
-        report=paid(page).get_by_role('region',name='Saved ECHO result',exact=True).first
+        report=paid(page).get_by_role('region',name='Saved verification result',exact=True).first
         assert report.get_by_text('Why this matters',exact=True).count()==0
         assert report.get_by_text('How to investigate',exact=True).count()==0
         paid(page).get_by_role('button',name='Verify against ship sensors',exact=True).click()

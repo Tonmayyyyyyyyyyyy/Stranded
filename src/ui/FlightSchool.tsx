@@ -77,7 +77,7 @@ export function FlightSchool({ onClose, recommendedChapter }: { onClose: () => v
           <h3>{g.title}</h3>
           <div className="school-grid">
             {EXERCISES.filter((m) => m.group === g.id).map((m) => card(`exercise:${m.id}`, m.title, m.description, () => startSchoolExercise(m.id), 'Guided exercise'))}
-            {g.lessons.map((id) => card(`lesson:${id}`, LESSONS[id].title, 'Interactive explanation. Close to return, or use “Got it” to record completion.', () => setLesson(id), 'Interactive lesson'))}
+            {g.lessons.map((id) => card(`lesson:${id}`, LESSONS[id].title, id === 'cruise-navigation' ? 'Aim the telescope, compare three timed bearings, and use a planet’s apparent size to estimate range.' : 'Interactive explanation. Close to return, or use “Got it” to record completion.', () => setLesson(id), 'Interactive lesson'))}
             {g.id === 'predictions' && ESTIMATION_DRILLS.map((drill) => card(`estimate:${drill.id}`, drill.title, drill.description, () => { recordTraining(`estimate:${drill.id}`, 'started'); setEstimation(drill.id); }, 'Estimation exercise'))}
             {g.id === 'ascent' && card('flight:ascent', 'Practice ascent', 'Control pitch and thrust, reach parking orbit and inspect your fuel use.', () => startFlightPractice('ascent', difficulty), 'Flight drill')}
             {g.id === 'landing' && card('flight:landing', 'Practice entry and landing', 'Fly the entry corridor, deploy a parachute and control the touchdown.', () => startFlightPractice('landing', difficulty), 'Flight drill')}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY } from '../src/engine/constants';
+import { DAY, HOUR } from '../src/engine/constants';
 import { northSurveyRoute, northSurveyTrip } from '../src/game/northSurvey';
 import { northSite, shadowSolarClock } from '../src/game/shadowObservation';
 import { useGame } from '../src/game/store';
@@ -10,9 +10,11 @@ const initial = useGame.getState();
 
 describe('north survey itinerary', () => {
   it('uses the planned station and shows the first shared noon after the estimated arrival', () => {
-    const route = northSurveyRoute(sys, { ...initial, northTrip: { dist: 0, arriveAt: 0, planKm: 900 } }, DAY);
+    const route = northSurveyRoute(sys, { ...initial, surface: { ...initial.surface, roverBattery: 120_000 },
+      northTrip: { dist: 0, arriveAt: 0, planKm: 900 } }, DAY);
     expect(route.station).toBe(900_000);
-    expect(route.eta).toBe(DAY + 900 / 400 * DAY);
+    expect(route.chargeSeconds).toBe(156 * HOUR);
+    expect(route.eta).toBe(DAY + 900 / 400 * DAY + route.chargeSeconds);
     expect(route.campNoon).toBeGreaterThan(route.eta!);
     expect(route.stationNoon).toBe(route.campNoon);
     const atStation = northSite(sys.site, route.station, sys.home.radius);

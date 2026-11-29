@@ -1,3 +1,4 @@
+import { CREW, crewReviewer } from '../../game/narrativeState';
 import { useMemo, useState } from 'react';
 import type { Estimate, QuantityKey } from '../../engine/chain';
 import { DAY } from '../../engine/constants';
@@ -22,12 +23,12 @@ export function PaidChecks({ quantity, estimate }: { quantity: QuantityKey; esti
     setError(result.ok ? '' : result.reason);
     sfx(result.ok ? kind === 'sensors' ? result.record.good ? 'good' : 'bad' : 'radio' : 'bad');
   };
-  return <section className="stack paid-checks" aria-label="Paid ECHO checks">
-    <hr className="sep" /><b>ECHO paid checks</b>
+  return <section className="stack paid-checks" aria-label="Crew and ship checks">
+    <hr className="sep" /><b>Crew and ship checks</b>
     <div className="muted" style={{ fontSize: 12 }}>Each action costs {VERIFICATION_COST} m/s of flight reserve. Shared allowance: {countText(remaining)} remaining.</div>
     {s.checksUsed > (s.verificationHistory?.length ?? 0) && <div className="faint" style={{ fontSize: 12 }}>Earlier paid checks have no saved result records. Their spent uses still count.</div>}
     <button className="btn small" disabled={!valid || !enoughFuel || remaining <= 0} onClick={() => run('evidence')}>Review my evidence</button>
-    <div className="faint" style={{ fontSize: 12 }}>Uses your kept observations, calculations and recorded conditions. It does not consult hidden truth.</div>
+    <div className="faint" style={{ fontSize: 12 }}>{CREW[crewReviewer(s,quantity)].name} reviews your kept observations, calculations and recorded conditions. This does not consult hidden truth.</div>
     <button className="btn small amber" disabled={!valid || !enoughFuel || remaining <= 0} onClick={() => run('sensors')}>Verify against ship sensors</button>
     <div className="faint" style={{ fontSize: 12 }}>Paid exception: compares your entry with the true value and reports agreement with your error bar, without revealing the exact value.</div>
     {!enoughFuel && <div className="muted" style={{ fontSize: 12 }}>Less than {VERIFICATION_COST} m/s of flight reserve remains.</div>}
@@ -40,8 +41,8 @@ export function PaidChecks({ quantity, estimate }: { quantity: QuantityKey; esti
 function SavedCheck({ record, estimate, stamp }: { record: VerificationRecord; estimate: Estimate; stamp: string }) {
   const mode = useMode();
   const stale = record.value !== estimate.value || record.sigma !== estimate.sigma || record.estimateAt !== estimate.at || (record.kind === 'evidence' && record.evidenceStamp !== stamp);
-  return <section className="panel-inset stack" aria-label="Saved ECHO result">
-    <b>{record.kind === 'sensors' ? 'Ship-sensor verification' : 'Evidence review'}</b>
+  return <section className="panel-inset stack" aria-label="Saved verification result">
+    <b>{record.kind === 'sensors' ? 'Ship-sensor verification' : 'Evidence review'} · {CREW[record.reviewer ?? 'echo'].name}</b>
     <div className="faint" style={{ fontSize: 12 }}>Checked {showQuantity(record.key, record.value, record.sigma)} · expedition day {(record.at / DAY + 1).toFixed(3)}.</div>
     {stale && <div className="callout warn">The entry or supporting records have changed. This saved result describes the earlier snapshot.</div>}
     <ul>{record.facts.map((fact, i) => <li key={i}>{fact}</li>)}</ul>

@@ -25,14 +25,14 @@ export function confirmStellarFix(location: string) {
   sfx('unlock');
   if (!s.settings.freeRoam && !s.tutorial.active && (s.navFix !== location || !s.logs.includes('cache8'))) {
     unlockLog('cache8', false);
-    playLog('cache8');
+    if (s.storyPreference !== 'logs') playLog('cache8');
   }
   return null;
 }
 
 export function jumpFromStellarFix() {
   const s = useGame.getState();
-  if (s.chapter !== 8 || s.phase !== 'play' || s.storyQueue.length) return 'Finish the navigation briefing before jumping.';
+  if (s.chapter !== 8 || s.phase !== 'play' || s.narrative.active) return 'Finish the navigation briefing before jumping.';
   const { system } = currentWorld();
   const { matches } = stellarEvidence(s, system);
   if (!s.navFix || matches.length !== 1 || matches[0].label !== s.navFix || (!s.settings.freeRoam && !s.tutorial.active && !s.logs.includes('cache8'))) {

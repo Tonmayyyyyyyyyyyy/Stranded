@@ -1,3 +1,4 @@
+import type { ObservationSite } from '../engine/flightSites';
 import { DAY } from '../engine/constants';
 import { flareAt } from '../engine/flares';
 import type { StarSystem } from '../engine/types';
@@ -5,7 +6,7 @@ import { isCloudy } from './survival';
 
 export const FLARE_SAMPLE_SECONDS = 15 * 60;
 
-export interface FlareSession {
+export interface FlareSession { observer?: ObservationSite;
   start: number;
   end: number;
   clouds: boolean;
