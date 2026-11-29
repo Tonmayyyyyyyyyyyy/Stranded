@@ -1,3 +1,4 @@
+import { currentObservationSite } from '../../game/sim';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEG, HOUR } from '../../engine/constants';
 import { sfx } from '../../game/audio';
@@ -51,7 +52,7 @@ export function AuroraWatch({ camera, orient, land, phase, close }: {
       setMessage(live.direction ? 'Frame the glow before keeping a view.' : live.reason);
       return;
     }
-    useGame.setState({ auroraPhotos: [photo, ...(current.auroraPhotos ?? []).filter((p) => p.at !== photo.at)].slice(0, 8) });
+    useGame.setState({ auroraPhotos: [{ ...photo, observer: currentObservationSite() }, ...(current.auroraPhotos ?? []).filter((p) => p.at !== photo.at)].slice(0, 8) });
     sfx('shutter');
     setMessage('Aurora photograph kept.');
     show(photo);

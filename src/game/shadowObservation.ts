@@ -1,3 +1,4 @@
+import type { ObservationSite } from '../engine/flightSites';
 import { DEG, TAU } from '../engine/constants';
 import { orbitAngle, planetPos, solarDay } from '../engine/ephemeris';
 import { eclToEq, localFrame, meridianAngle, toHorizontal, topocentric } from '../engine/sky';
@@ -5,7 +6,7 @@ import type { Site, StarSystem } from '../engine/types';
 
 export const SHADOW_STICK = 2;
 export const SHADOW_MAX = 12;
-export interface ShadowReading {
+export interface ShadowReading { observer?: ObservationSite;
   site: 'camp' | 'rover'; at: number; alt: number; dist: number;
   /** Older records remain readable but cannot establish synchronized provenance. */
   capture?: string; position?: Site; solarDay?: number; solarHours?: number;
@@ -69,6 +70,15 @@ export function makeShadowCapture(sys: StarSystem, at: number, baseline: number,
   const camp = shadowView(sys, at, sys.site), rover = shadowView(sys, at, northSite(sys.site, baseline, sys.home.radius));
   if ([camp, rover].some((v) => v.altitude < 15 * DEG || v.altitude > 89.5 * DEG || !Number.isFinite(v.length) || v.length > SHADOW_MAX)) return null;
   return { id, at, baseline, sigmaBaseline, camp, rover } satisfies ShadowCapture;
+}
+
+/** A seasonal geometry estimate for scheduling. Weather is checked at capture. */
+export function nextShadowGeometryWindow(sys: StarSystem, after: number, baseline: number) {
+  if (!shadowAvailable(sys) || baseline <= 0 || baseline > northLimit(sys)) return null;
+  for (let at = nextShadowNoon(sys, after); at !== null && at <= after + sys.home.period; at = nextShadowNoon(sys, at + 60)) {
+    if (makeShadowCapture(sys, at, baseline, 1, 'geometry')) return at;
+  }
+  return null;
 }
 export function markedShadow(c: ShadowCapture, site: 'camp' | 'rover', length: number, sigmaLength: number, refraction?: { k: number; sigmaK: number }): ShadowReading | null {
   if (![length, sigmaLength].every(Number.isFinite) || length <= 0 || length > SHADOW_MAX || sigmaLength <= 0 || (refraction && (![refraction.k, refraction.sigmaK].every(Number.isFinite) || refraction.k < 0 || refraction.k > .85 || refraction.sigmaK <= 0))) return null;

@@ -1,12 +1,14 @@
 // Fly the ascent to parking orbit yourself (or hand it to ECHO at any time).
-// The orbit you are on is drawn live, with apoapsis and periapsis. Fuel you
-// waste compared with ECHO's profile comes out of the ship's Δv budget.
+// The cockpit projects a coast from live telemetry and the launch model.
+// Fuel you waste compared with ECHO's profile comes out of the ship's Δv budget.
 
-import { flightAtmosphere } from '../../engine/atmosphere';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { G } from '../../engine/constants';
-import { apsides, ascentStart, autopilot, autopilotDv, inOrbit, stepAscent, type AscentParams } from '../../engine/ascent';
+import { ASCENT_PRESSURE_LIMIT, ascentAir, ascentParameters, ascentStart, autopilot, autopilotDv, estimateAscentCoast, inOrbit, minimumOrbitAltitude, stepAscent, type AscentOrbitModel } from '../../engine/ascent';
+import { uncertaintyBudget } from '../../engine/chain';
 import { flyTransfer } from '../../game/travelSupplies';
+import { beginDeparture } from '../../game/departureFlight';
+import { parkingOrbit, departureFromAscent } from '../../engine/departure';
 import { setRumble, sfx, stopRumble } from '../../game/audio';
 import { fmt } from '../../game/format';
 import { useMode } from '../../game/modes';
@@ -14,7 +16,7 @@ import { currentWorld } from '../../game/sim';
 import { useGame } from '../../game/store';
 import { drawStarship } from '../../render/ship';
 import { CanvasView } from '../common/CanvasView';
-import { FlightAssistDialog, FlightButton, FlightToolbar, useFlightControls } from '../common/FlightControls';
+import { FlightAssistDialog, FlightButton, FlightThrottle, FlightToolbar, useFlightControls } from '../common/FlightControls';
 import { flightSensitivity } from '../../game/flightInput';
 import { completeManualFlight, manualFlightRequired, markFlightAssisted } from '../../game/piloting';
 import { AttitudeIndicator } from '../common/AttitudeIndicator';
@@ -25,35 +27,57 @@ const SPEED = 20; // simulated seconds per real second
 /** Pitch change while a control is held (rad per simulated second): ~23° per real second. */
 const PITCH_RATE = 0.4 / SPEED;
 
+function coastAltitude(meters: number) {
+  return `${fmt(Math.round(meters / 1000), 0)} km`;
+}
+
 export function Ascent() {
   const s = useGame();
   const { system: sys } = currentWorld();
   const mode = useMode();
-  const pending = s.pendingLaunch!;
-  const params: AscentParams = useMemo(() => {
-    const g = (G * sys.home.mass) / sys.home.radius ** 2;
-    return { mu: G * sys.home.mass, R: sys.home.radius, ...flightAtmosphere(!!sys.features.real), thrust: 2.2 * g, cda: 0.0004, orbitAlt: 200e3 };
-  }, [sys]);
-  const baseline = useMemo(() => autopilotDv(params), [params]);
+  const pending = s.pendingLaunch;
+  const stillAir = useMemo(() => ascentParameters({ mu: G * sys.home.mass, R: sys.home.radius }, !!sys.features.real), [sys]);
+  const params = useMemo(() => ({ ...stillAir, wind: pending?.wind }), [stillAir, pending?.wind]);
+  const baseline = useMemo(() => autopilotDv(stillAir), [stillAir]);
   const st = useRef(ascentStart(params));
-  const controls = useFlightControls(undefined, true);
+  const practice = !!s.settings.flightPractice;
+  const [orbitModel] = useState<AscentOrbitModel | null>(() => {
+    if (practice) return { R: params.R, mu: params.mu };
+    if (pending?.ascentModel) return pending.ascentModel;
+    // Older pending flights saved the worksheet alongside the plan.
+    const mass = uncertaintyBudget(s.sheet, 'M1');
+    const radius = s.sheet.R1;
+    return mass && radius ? { mu: G * mass.value, R: radius.value } : null;
+  });
+  const coastParams = useMemo(() => orbitModel && { ...params, ...orbitModel, rho0: 0 }, [params, orbitModel]);
+  const [auto, setAuto] = useState(false);
+  const [done, setDone] = useState<null | { dv: number; penalty: number; auto: boolean }>(null);
+  const controls = useFlightControls({ initiallyPaused: true, thrustControl: auto || done ? 'off' : 'throttle' });
   const { input } = controls;
   const manualRequired = manualFlightRequired(s);
   const [assistDialog, setAssistDialog] = useState(false);
-  const [auto, setAuto] = useState(false);
   const autoRef = useRef(false);
   autoRef.current = auto;
-  const [hud, setHud] = useState({ h: 0, v: 0, vr: 0, vt: 0, apo: 0, peri: 0, pitch: 90, dv: 0 });
-  const [done, setDone] = useState<null | { dv: number; penalty: number; auto: boolean }>(null);
+  const appliedThrust = useRef(0);
+  const [telemetry, setTelemetry] = useState(st.current);
+  const q = ascentAir(params, telemetry).pressure;
+  const [qTrend, setQTrend] = useState('');
+  const lastQ = useRef(0);
+  const altitude = telemetry.r - params.R;
+  const pitch = telemetry.pitch * 180 / Math.PI;
+  const forecast = orbitModel && estimateAscentCoast(orbitModel, telemetry, altitude);
+  const minimumOrbit = minimumOrbitAltitude(params);
+  const canFlyDeparture = !!(done && pending && !pending.plan.flyby && orbitModel && parkingOrbit(params, departureFromAscent(st.current)));
   const trail = useRef<{ r: number; th: number }[]>([]);
   // Wasted Δv is capped in the forgiving modes.
   const cap = mode.landingAssist ? (mode.rewinds === Infinity ? 300 : mode.rewinds > 0 ? 500 : 800) : Infinity;
 
   useEffect(() => {
     const id = setInterval(() => {
-      const x = st.current;
-      const a = apsides(params, x);
-      setHud({ h: x.r - params.R, v: Math.hypot(x.vr, x.vt), vr: x.vr, vt: x.vt, apo: a.apo - params.R, peri: a.peri - params.R, pitch: (x.pitch * 180) / Math.PI, dv: x.dv });
+      setTelemetry({ ...st.current });
+      const now = ascentAir(params, st.current).pressure;
+      setQTrend(Math.abs(now - lastQ.current) < 100 ? '' : now > lastQ.current ? '↑' : '↓');
+      lastQ.current = now;
     }, 100);
     return () => {
       clearInterval(id);
@@ -75,6 +99,7 @@ export function Ascent() {
   const finish = (usedAuto: boolean) => {
     const x = st.current;
     const penalty = Math.max(-150, Math.min(cap, x.dv - baseline));
+    setTelemetry(x);
     setDone({ dv: x.dv, penalty, auto: usedAuto });
     if (s.settings.flightPractice) recordTraining('flight:ascent', 'completed', usedAuto);
     if (!usedAuto) completeManualFlight('ascent');
@@ -99,13 +124,13 @@ export function Ascent() {
     for (let i = 0; i < n; i++) {
       const u = autoRef.current
         ? autopilot(params, x)
-        : { pitchRate: ((input.current.left ? PITCH_RATE : 0) - (input.current.right ? PITCH_RATE : 0)) * flightSensitivity(s.settings.flightSensitivity), throttle: input.current.thrust ? 1 : 0 };
+        : { pitchRate: ((input.current.left ? PITCH_RATE : 0) - (input.current.right ? PITCH_RATE : 0)) * flightSensitivity(s.settings.flightSensitivity), throttle: controls.throttle };
       x = stepAscent(params, x, u, (dt * SPEED) / n);
+      appliedThrust.current = u.throttle;
       if (inOrbit(params, x)) break;
     }
     st.current = x;
-    const thr = autoRef.current ? autopilot(params, x).throttle : input.current.thrust ? 1 : 0;
-    setRumble(thr * 0.7, 0.3);
+    setRumble(appliedThrust.current * 0.7, 0.3);
     if (trail.current.length === 0 || Math.abs(trail.current[trail.current.length - 1].th - x.th) > 0.002) trail.current.push({ r: x.r, th: x.th });
     if (inOrbit(params, x)) finish(autoRef.current);
     // Falling back, or far over budget: ECHO takes over.
@@ -160,22 +185,25 @@ export function Ascent() {
           ctx.arc(pcx, pcy, (params.R + params.orbitAlt) * scale, 0, Math.PI * 2);
           ctx.stroke();
           ctx.setLineDash([]);
-          // The orbit we are on now (a Kepler ellipse), drawn ahead.
-          const a = apsides(params, x);
-          if (Number.isFinite(a.apo)) {
+          // Place the projected altitudes on the live altitude scale of the scene.
+          const coast = coastParams && estimateAscentCoast(coastParams, x, x.r - params.R);
+          if (coast && coastParams) {
             ctx.strokeStyle = 'rgba(108,196,255,0.7)';
             ctx.lineWidth = 1.5 * dpr;
+            ctx.setLineDash([5 * dpr, 4 * dpr]);
             ctx.beginPath();
-            let px = x;
+            ctx.moveTo(cx, cy);
+            let px = coast.state;
             for (let i = 0; i < 400; i++) {
-              px = stepAscent({ ...params, rho0: 0 }, px, { pitchRate: 0, throttle: 0 }, 8);
-              if (px.r < params.R) break;
-              const X = sx(px.r, px.th);
-              const Y = sy(px.r, px.th);
-              if (i === 0) ctx.moveTo(X, Y);
-              else ctx.lineTo(X, Y);
+              px = stepAscent(coastParams, px, { pitchRate: 0, throttle: 0 }, 4);
+              const height = px.r - coastParams.R;
+              if (!Number.isFinite(height) || !Number.isFinite(px.th)) break;
+              const radius = params.R + height;
+              ctx.lineTo(sx(radius, px.th), sy(radius, px.th));
+              if (height <= 0) break;
             }
             ctx.stroke();
+            ctx.setLineDash([]);
           }
           // Trail.
           ctx.strokeStyle = '#ffc46b';
@@ -185,12 +213,13 @@ export function Ascent() {
           ctx.stroke();
           // Ship: pointing along pitch (above local horizontal, prograde to the right).
           const dir = x.th + Math.PI / 2 - x.pitch; // angle from "up" of the screen
-          const thr = auto ? autopilot(params, x).throttle : input.current.thrust ? 1 : 0;
-          drawStarship(ctx, cx, cy, dir, 30 * dpr, { now: performance.now(), thrust: thr > 0 && !done ? thr : 0, shield: false, light: 1 });
+          const thrust = controls.paused || assistDialog || done ? 0 : appliedThrust.current;
+          drawStarship(ctx, cx, cy, dir, 30 * dpr, { now: performance.now(), thrust, shield: false, light: 1 });
         }}
       />
       {!done && <FlightToolbar title="Ascent · parking orbit" status={s.settings.flightPractice ? 'Practice · unscored' : manualRequired && s.piloting.assisted.length ? 'Assisted · unscored' : auto ? 'ECHO flying' : manualRequired ? 'Manual flight required' : 'Manual flight'} controls={controls}>
-        <p>Pitch is measured above the local horizon: 90° points up, 0° points along it. Raise the high point, coast, then raise the low point into orbit. Fuel beyond ECHO’s reference profile reduces your transfer reserve.</p>
+        <p>Dynamic pressure rises with air-relative speed. The marked load is the ship’s guidance limit. Ease the throttle near the pressure limit, then increase it as the air thins. The peak pressure remains on the instruments.</p>
+        <p>Pitch is measured above the local horizon. At 90° you point up, and at 0° you point along it. The coast estimate assumes zero thrust and drag. Fuel beyond ECHO’s reference profile reduces your transfer reserve.</p>
       </FlightToolbar>}
       {s.settings.flightPractice && !done && <button className="btn small prologue-skip" onClick={leaveFlightPractice}>Exit practice</button>}
       <div className="prologue-echo panel">
@@ -204,46 +233,49 @@ export function Ascent() {
               : `Orbit achieved. You used ${fmt(done.dv / 1000, 2)} km/s; my profile takes ${fmt(baseline / 1000, 2)}.`
             : auto
               ? `ECHO has control.${manualRequired ? ' Your expedition continues as assisted, without a hard-mode score.' : ''}`
-              : 'Climb straight up, then lean east steadily. When the blue line’s high point reaches the green orbit, cut the engine, coast up, and burn flat along the horizon to lift the low point out of the air.'}
+              : 'Climb straight up, then lean east steadily. When the estimated high point reaches the target ring, cut thrust and coast up. Burn along the horizon to raise the low point, then watch for orbit confirmation.'}
         </div>
       </div>
       <div className="prologue-hud panel">
-        <div className="meter-label">Flight instruments</div>
+        <div className="meter-label">Live telemetry</div>
         <dl className="kv">
           <dt>Altitude</dt>
-          <dd>{fmt(hud.h / 1000, 1)} km</dd>
+          <dd>{fmt(altitude / 1000, 1)} km</dd>
           <dt>Speed</dt>
-          <dd>{fmt(hud.v / 1000, 2)} km/s</dd>
-          <dt>Climb rate</dt><dd>{fmt(hud.vr, 0)} m/s</dd>
-          <dt>East speed</dt><dd>{fmt(hud.vt / 1000, 2)} km/s</dd>
-          <dt>High point</dt>
-          <dd>{Number.isFinite(hud.apo) ? `${fmt(hud.apo / 1000, 0)} km` : 'escape'}</dd>
-          <dt>Low point</dt>
-          <dd className={hud.peri > 0.7 * params.orbitAlt ? 'green' : ''}>{fmt(hud.peri / 1000, 0)} km</dd>
+          <dd>{fmt(Math.hypot(telemetry.vr, telemetry.vt) / 1000, 2)} km/s</dd>
+          <dt>Climb rate</dt><dd>{fmt(telemetry.vr, 0)} m/s</dd>
+          <dt>East speed</dt><dd>{fmt(telemetry.vt / 1000, 2)} km/s</dd>
           <dt>Pitch</dt>
-          <dd>{fmt(hud.pitch, 0)}°</dd>
+          <dd>{fmt(pitch, 0)}°</dd>
+          <dt>Air pressure load</dt><dd className={q > ASCENT_PRESSURE_LIMIT ? 'red' : q > ASCENT_PRESSURE_LIMIT * .7 ? 'amber' : ''}>{fmt(q / 1000, 1)} / {ASCENT_PRESSURE_LIMIT / 1000} kPa {qTrend}</dd>
+          <dt>Peak pressure</dt><dd>{fmt((telemetry.peakQ ?? 0) / 1000, 1)} kPa</dd>
           <dt>Δv used</dt>
-          <dd>{fmt(hud.dv / 1000, 2)} km/s</dd>
+          <dd>{fmt(telemetry.dv / 1000, 2)} km/s</dd>
         </dl>
-        <div className="faint" style={{ fontSize: 11, marginTop: 4 }}>
-          Orbit when the low point is above {fmt((0.7 * params.orbitAlt) / 1000, 0)} km. ECHO’s profile: {fmt(baseline / 1000, 2)} km/s.
-        </div>
+        <div className="meter-label">{practice ? 'Practice coast estimate' : 'Worksheet coast estimate'}</div>
+        {forecast ? <dl className="kv">
+          <dt>High point</dt><dd>{forecast.high === Infinity ? 'Unbound' : coastAltitude(forecast.high)}</dd>
+          <dt>Low point</dt><dd>{forecast.low < 0 ? 'Below surface' : coastAltitude(forecast.low)}</dd>
+        </dl> : <p className="ascent-orbit-status">Coast estimate unavailable</p>}
+        <p className="ascent-orbit-status">
+          {done ? 'Parking orbit confirmed' : `${coastAltitude(minimumOrbit)} minimum low point`}
+        </p>
       </div>
-      <AttitudeIndicator angle={90 - hud.pitch} label="Pitch" value={`${fmt(hud.pitch, 0)}°`} />
-      {!done && <div className="flight-legend panel"><span className="green">◎ Target orbit</span><span className="blue">↗ Current coast</span><span className="amber">— Flown path</span></div>}
+      <AttitudeIndicator angle={90 - pitch} label="Pitch" value={`${fmt(pitch, 0)}°`} />
+      {!done && <div className="flight-legend panel"><span className="green">◎ Target orbit</span>{forecast && <span className="blue">⇢ Estimated coast</span>}<span className="amber">— Flown path</span></div>}
       {!done && (
         <div className="prologue-controls">
           <div className="row" style={{ gap: 10 }}>
             <FlightButton label="Pitch up" action="left" icon="↶" shortcut="← A" controls={controls} />
             <FlightButton label="Pitch over" action="right" icon="↷" shortcut="→ D" controls={controls} />
           </div>
-          <div className="row" style={{ gap: 10 }}>
+          <div className="row flight-engine-controls">
             {!auto && (
               <button className="btn flight-assist-button" onClick={() => { if (manualRequired) { controls.pause(true); setAssistDialog(true); } else takeOver(); }}>
                 {manualRequired ? 'Request ECHO rescue' : 'Let ECHO fly'}
               </button>
             )}
-            <FlightButton label="Burn" action="thrust" icon="▲" shortcut="↑ W Space" controls={controls} burn />
+            {!auto && <FlightThrottle controls={controls} />}
           </div>
         </div>
       )}
@@ -258,9 +290,17 @@ export function Ascent() {
                 ? `You beat ECHO’s profile by ${fmt(-done.penalty, 0)} m/s — that fuel is saved for corrections.`
                 : `That cost ${fmt(done.penalty, 0)} m/s more than ECHO’s profile, taken from the fuel for corrections.`}
             </div>
+            {!practice && forecast && <p className="muted">
+              {`Worksheet low point at orbit confirmation was ${coastAltitude(forecast.low)}.`}
+              {forecast.low <= minimumOrbit && ' The worksheet projected a low point below the minimum.'}
+            </p>}
+            {canFlyDeparture && <p className="muted">
+              The orbital departure budget includes a fixed allowance for the reference climb. Your ascent used {fmt(done.dv / 1000, 2)} km/s of that flight budget.
+            </p>}
             <div className="row" style={{ justifyContent: 'flex-end' }}>
-              <button className="btn primary" onClick={proceed}>
-                {s.settings.flightPractice ? 'Finish practice' : 'Departure burn →'}
+              {canFlyDeparture && orbitModel && <button className="btn primary" onClick={() => beginDeparture(st.current, orbitModel, sys, baseline)}>Departure burn →</button>}
+              <button className={canFlyDeparture ? 'btn' : 'btn primary'} onClick={proceed}>
+                {s.settings.flightPractice ? 'Finish practice' : canFlyDeparture ? 'Use standard departure' : 'Departure burn →'}
               </button>
               {s.settings.flightPractice && <button className="btn" onClick={() => startFlightPractice('ascent', s.settings.difficulty)}>Practise again</button>}
             </div>

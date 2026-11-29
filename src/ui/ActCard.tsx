@@ -7,6 +7,7 @@ import { sfx } from '../game/audio';
 import { clock } from '../game/clock';
 import { useGame } from '../game/store';
 import { unlockLog } from '../game/story';
+import { storySafe } from '../game/narrativeState';
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V'];
 
@@ -15,7 +16,8 @@ export function ActCard() {
   const [showLearned, setShowLearned] = useState(false);
   const pending = completedActs(s).find((n) => !s.actsSeen.includes(n));
   const acts = actsFor(s.chapter);
-  const act = pending ? acts.find((a) => a.n === pending)! : null;
+  const ready = storySafe(s, clock.realtime) && !s.storyQueue.length && !s.narrative.active;
+  const act = ready && pending ? acts.find((a) => a.n === pending)! : null;
   const next = act ? acts.find((a) => a.n === act.n + 1) : null;
 
   useEffect(() => {
@@ -36,7 +38,7 @@ export function ActCard() {
   const seen = () => {
     useGame.setState({ actsSeen: [...s.actsSeen, act.n] });
     // Midway through the chapter, ECHO risks a thaw to check the Commander.
-    if (act.n === 3) unlockLog('vale1');
+    if (act.n === 3) unlockLog(`vale${s.chapter}`);
   };
   return (
     <div className="modal-back">

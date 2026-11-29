@@ -1,3 +1,12 @@
+import { CREW, dutyOperator } from '../../game/narrativeState';
+import { ROVER_KWH_PER_EQUIVALENT_M } from '../../engine/resourceFlows';
+import { inStorm } from '../../game/survival';
+import { toast } from '../common/widgets';
+import { clampSurface, coordinateAt, GROUND, groundAt, groundGrade, REGIONAL_SITES, REGION_LIMIT } from '../../engine/surfaceRegion';
+import { roverStep, winchAnchor, type RoverInput, type RoverMotion } from '../../engine/roverMotion';
+import { localRoverSpeed, plannedSurfaceTrip } from '../../game/surfaceTravel';
+import { fieldNote } from '../../game/surfaceMissions';
+import { eventActive, surfaceEvents, SURFACE_EVENT_NAME } from '../../game/surfaceWeather';
 // Drive the rover yourself: side-on over the real terrain of the landing strip.
 // Hold to drive, climbs slow you down, the battery drains with distance (and
 // more on climbs), and game time passes as you go — warp it for long trips.
@@ -7,27 +16,22 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEG, HOUR } from '../../engine/constants';
 import { surfaceGravity } from '../../engine/measure';
 import { starAltitude } from '../../engine/sky';
-import { hasChallenge } from '../../game/challenges';
 import { clock } from '../../game/clock';
 import { FIND_TEXT, collectFind } from '../../game/finds';
 import { fmt } from '../../game/format';
 import { currentWorld, fastForward } from '../../game/sim';
 import { useGame } from '../../game/store';
-import { ROVER_KMH, SCAN_RANGE, roverRange, STRIP, findsFor, terrainFor } from '../../game/surface';
+import { roverRange, STRIP, findsFor, terrainFor, relocateCamp, scanRoute, markSurfaceVisit } from '../../game/surface';
 import { skyColors } from '../../render/color';
 import { drawRover } from '../../render/rover';
 import { drawStarship } from '../../render/ship';
 import { CanvasView } from '../common/CanvasView';
-import { toast } from '../common/widgets';
-import { sfx, setInstrument, stopInstrument } from '../../game/audio';
+import { setInstrument, stopInstrument } from '../../game/audio';
 
 const WARPS = [1, 10, 60, 240];
 const WHEEL_R = 0.35; // m
 
-/** Small bumps on top of the smooth strip profile (m). */
-/** Crawl-gear pull as a share of g: enough to climb the steepest slope on the strip (~45°). */
-const LOW_GEAR = 0.85;
-
+/** Small visual bumps on top of the smooth strip profile (m). */
 const bumps = (x: number) => 0.1 * Math.sin(x / 2.3) + 0.05 * Math.sin(x / 0.9 + 1.3) + 0.22 * Math.sin(x / 7.1 + 0.4);
 
 export function RoverDrive() {
@@ -37,100 +41,164 @@ export function RoverDrive() {
   const finds = useMemo(() => findsFor(sys.seed), [sys]);
   const g = surfaceGravity(sys);
   const campX = s.camp?.x ?? 0;
-  const vmax = (ROVER_KMH * (hasChallenge(s, 'rover') ? 0.5 : 1)) / 3.6;
+  const vmax = localRoverSpeed(s) / 3.6 * ((s.surface.roverImpacts ?? 0) >= 3 ? .7 : 1);
+  const automatic = s.settings.difficulty === 'stargazer' || s.settings.difficulty === 'cadet';
+  const tow = s.surface.tow;
+  const [gear, setGear] = useState<RoverInput['gear']>('auto');
+  const [throttle, setThrottle] = useState(100);
+  const [lamps, setLamps] = useState(true);
+  const [anchor, setAnchor] = useState<number>();
+  const [notice, setNotice] = useState('');
+  const [showRig, setShowRig] = useState(false);
+  const reducedMotion = s.settings.flightReducedMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const [brake, setBrake] = useState(false);
+  const leaving = useRef(false);
   const ground = (x: number) => tr.height(x) + bumps(x);
   // The slope the wheels climb: across the wheelbase, ignoring the small bumps
   // (the rocker-bogie rides over those).
-  const climbSlope = (x: number) => Math.atan((tr.height(x + 1.5) - tr.height(x - 1.5)) / 3);
+  const climbSlope = (x: number) => groundGrade(tr, x);
   const st = useRef({
-    x: Math.max(-STRIP, Math.min(STRIP, s.surface.roverX ?? campX + 12)),
+    x: clampSurface(s.surface.roverX ?? campX + 12),
     v: 0,
     face: 1,
     wheel: 0,
-    battery: s.surface.roverBattery,
+    battery: Math.min(roverRange(s), s.surface.roverBattery),
+    hitch: tow?.hitch ?? 0,
+    impacts: s.surface.roverImpacts ?? 0,
+    stress: 0,
+    obstruction: undefined as RoverMotion['obstruction'],
     dust: [] as { x: number; y: number; vx: number; vy: number; life: number }[],
     sync: 0,
   });
-  const input = useRef({ left: false, right: false });
+  const input = useRef({ left: false, right: false, brake: false });
+  const scannedFrom = useRef(st.current.x);
   const [warp, setWarp] = useState(1);
-  const [hud, setHud] = useState({ x: st.current.x, v: 0, battery: st.current.battery, slope: 0 });
-  const target = s.driveTarget;
+  const [hud, setHud] = useState({ x: st.current.x, v: 0, battery: st.current.battery, slope: 0, hitch: st.current.hitch, impacts: st.current.impacts });
+  const target = tow?.target ?? s.driveTarget;
+  const locality = groundAt(sys.seed, hud.x, tr);
+  const alerts = useMemo(() => surfaceEvents(sys, campX, Math.floor(clock.t / HOUR) * HOUR, hud.x), [sys, campX, Math.floor(clock.t / HOUR), Math.round(hud.x / 20_000)]);
+  const weather = alerts.find(e=>eventActive(e,clock.t,hud.x));
 
   // Keyboard.
   useEffect(() => {
     const set = (e: KeyboardEvent, v: boolean) => {
       const k = e.key.toLowerCase();
+      if (v && (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) return;
       if (k === 'arrowleft' || k === 'a') input.current.left = v;
       else if (k === 'arrowright' || k === 'd') input.current.right = v;
+      else if (k === ' ' && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement)) input.current.brake = v;
       else return;
       e.preventDefault();
     };
     const dn = (e: KeyboardEvent) => set(e, true);
     const up = (e: KeyboardEvent) => set(e, false);
+    const release = () => { input.current = { left: false, right: false, brake: false }; };
+    window.addEventListener('blur', release);
+    document.addEventListener('visibilitychange', release);
     window.addEventListener('keydown', dn);
     window.addEventListener('keyup', up);
     const id = setInterval(() => {
       const S = st.current;
-      setHud({ x: S.x, v: S.v, battery: S.battery, slope: climbSlope(S.x) });
+      setHud({ x: S.x, v: S.v, battery: S.battery, slope: climbSlope(S.x), hitch: S.hitch, impacts: S.impacts });
     }, 120);
     // While driving the clock runs at real time (like at the pendulum); the warp buttons speed it up.
     clock.realtime = true;
     clock.emit();
     // The rover is out of the camp while we drive (it doesn't charge).
-    useGame.setState((g0) => ({ surface: { ...g0.surface, roverX: st.current.x, task: null } }));
+    useGame.setState((g0) => ({ surface: { ...g0.surface, roverX: st.current.x, manualDriving: true } }));
     return () => {
       stopInstrument();
+      window.removeEventListener('blur', release);
+      document.removeEventListener('visibilitychange', release);
       window.removeEventListener('keydown', dn);
       window.removeEventListener('keyup', up);
       clearInterval(id);
       clock.realtime = false;
       clock.emit();
-      // Leaving by the nav bar parks the rover where it is.
-      const S = st.current;
-      const home = Math.abs(S.x - campX) < 200;
-      useGame.setState((q) => ({ surface: { ...q.surface, roverX: home ? null : S.x, roverBattery: S.battery } }));
+      const current = useGame.getState();
+      if (current.runId === s.runId && !leaving.current) save(false);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const save = () => {
+  function save(active: boolean) {
     const S = st.current;
-    const home = Math.abs(S.x - campX) < 200;
-    useGame.setState((g0) => ({ surface: { ...g0.surface, roverX: home ? null : S.x, roverBattery: S.battery } }));
-  };
+    const current = useGame.getState();
+    const home = !current.surface.tow && Math.abs(S.x - campX) < 200;
+    const scanned = scanRoute(current.surface, sys, scannedFrom.current, S.x);
+    scannedFrom.current = S.x;
+    const visiting = markSurfaceVisit(scanned, S.x, clock.t);
+    useGame.setState({ surface: { ...visiting, manualDriving: active, roverX: home && !active ? null : S.x,
+      roverBattery: S.battery, roverImpacts: S.impacts,
+      tow: current.surface.tow && { ...current.surface.tow, hitch: S.hitch } } });
+  }
+
+  function redeploy() {
+    const current = useGame.getState();
+    const session = current.surface.tow;
+    const S = st.current;
+    if (!session || Math.abs(S.v) > .35 || Math.abs(climbSlope(S.x)) > .23) return;
+    leaving.current = true;
+    const camp = relocateCamp(current, sys, S.x);
+    useGame.setState({ ...session.trackers, camp, screen: 'map', driveTarget: null,
+      surface: fieldNote(markSurfaceVisit({ ...current.surface, tow: undefined, manualDriving: false, roverX: null, roverBattery: S.battery,
+        roverImpacts: S.impacts, tows: (current.surface.tows ?? 0) + 1,
+        shipX: current.surface.assembly === 'cradle' ? S.x : current.surface.shipX ?? session.from }, S.x, clock.t),
+      clock.t, 'Camp redeployed', 'Manual tow complete. Trackers and equipment are back in service.') });
+  }
+
+  function delegateTow() {
+    const current = useGame.getState();
+    const session = current.surface.tow;
+    if (!session) return;
+    const S = st.current;
+    const trip = plannedSurfaceTrip(current, sys.seed, tr, S.x, session.target, S.battery, current.surface.assembly === 'cradle' ? 'cradle' : true,
+      current.surface.economy ? { sys, at: clock.t, camp: campX } : undefined);
+    if (trip.reachable === false) return toast(trip.blocked === 'grade' ? 'The tow route exceeds the rig’s traction or braking limit.' : 'The tow needs sunlight or a shorter leg to continue this tow.');
+    leaving.current = true;
+    useGame.setState({ screen: 'map', surface: { ...current.surface, tow: undefined, manualDriving: false, roverX: S.x, roverBattery: S.battery,
+      roverImpacts: S.impacts, task: { kind: 'tow', operator: dutyOperator(current,'tow'), trip, toX: session.target, start: clock.t, done: clock.t + trip.driveSeconds + trip.chargeSeconds + 60,
+        trackers: session.trackers, assembly: current.surface.assembly } } });
+  }
+
+  function latchWinch() {
+    const S = st.current;
+    if (anchor !== undefined) { setAnchor(undefined); return; }
+    if (S.battery < 150 || Math.abs(S.v) > .35) { setNotice('Stop with enough charge to power the winch.'); return; }
+    if (tow && (s.surface.assembly === 'cradle' || S.hitch > .7)) { setNotice('The load exceeds the winch rating. Straighten the habitat or delegate the tow.'); return; }
+    const found = winchAnchor(tr, sys.seed, S.x, S.face);
+    if (found === null) { setNotice('No secure rock anchor within 50 m in this direction.'); return; }
+    setGear('crawl');setAnchor(found);setNotice('Anchor latched. The winch pulls slowly toward the rock.');
+  }
 
   function step(dtReal: number) {
     const S = st.current;
     const u = input.current;
-    const thr = (u.right ? 1 : 0) - (u.left ? 1 : 0);
-    const dtGame = dtReal * warp;
+    const direction = (u.right ? 1 : 0) - (u.left ? 1 : 0);
+    const dtGame = dtReal * (anchor === undefined ? warp : 1);
     if (!(dtGame > 0)) return;
-    const n = Math.max(1, Math.ceil(dtGame / 0.1));
+    if (anchor !== undefined && (Math.abs(anchor - S.x) < .2 || S.battery <= 0)) setAnchor(undefined);
+    const n = Math.max(1, Math.ceil(dtGame / .12));
     const h = dtGame / n;
+    const windy = !!s.surface.economy && s.settings.survival && inStorm(s.seed, Math.floor(clock.t / (24 * HOUR)));
     for (let i = 0; i < n; i++) {
-      const slope = climbSlope(S.x);
-      const canDrive = S.battery > 0 && thr !== 0;
-      const pull = g * Math.sin(slope);
-      let a: number;
-      if (canDrive) {
-        // Motors push a third of g at speed; below a third of top speed they shift
-        // to a crawl gear with enough force for any slope on the strip.
-        const ahead = S.v * thr;
-        a = thr * (ahead < vmax / 3 ? LOW_GEAR * g : 0.35 * g) - pull;
-      } else {
-        // Brakes: they slow the rover and hold it still on any slope on the strip (up to ~48°).
-        const hold = 0.75 * g;
-        a = -pull + Math.max(-hold, Math.min(hold, -S.v / h + pull));
-      }
-      S.v = Math.max(-vmax, Math.min(vmax, S.v + a * h));
-      const dx = S.v * h;
-      const nx = Math.max(-STRIP, Math.min(STRIP, S.x + dx));
-      if (nx !== S.x + dx) S.v = 0; // the end of the mapped strip
-      const moved = Math.abs(nx - S.x);
-      S.x = nx;
-      S.wheel += dx / WHEEL_R;
-      if (thr) S.face = thr;
-      // Battery: one metre of charge per metre, more when climbing.
-      S.battery = Math.max(0, S.battery - moved * (1 + Math.max(0, Math.sin(slope) * dx > 0 ? 4 * Math.abs(Math.sin(slope)) : 0)));
+      const local = groundAt(sys.seed, S.x, tr);
+      const weatherHere = alerts.find(e => eventActive(e,clock.t,S.x));
+      const material = weatherHere?.kind === 'frost' && local === 'plain' ? 'ice'
+        : weatherHere?.kind === 'rockfall' ? 'scree' : local;
+      const before = S.x;
+      const motion = roverStep(S, { throttle: direction * throttle / 100, gear, brake: brake || u.brake, assistance: automatic,
+        trailer: !!tow, cradle: s.surface.assembly === 'cradle', payloadKg: s.surface.economy?.bin, winch: anchor }, material, tr, g, windy ? vmax * .65 : vmax, h);
+      Object.assign(S,motion);
+      S.wheel += (S.x - before) / WHEEL_R;
+      if (direction) S.face = direction;
+    }
+    if (direction && Math.abs(S.x) >= REGION_LIMIT - 121) {
+      const edge = REGIONAL_SITES.find(p => p.kind === 'edge' && Math.sign(p.x) === Math.sign(S.x));
+      if (edge && notice !== edge.description) setNotice(edge.description);
+    }
+    if (S.obstruction) {
+      const next = S.obstruction === 'step' ? 'Rock step exceeds wheel clearance. Stop and check for a winch anchor.' : 'This grade exceeds available grip. Try crawl gear or recover to a safer waypoint.';
+      if (next !== notice) setNotice(next);
     }
     // Dust from the wheels.
     if (Math.abs(S.v) > 1 && Math.random() < 0.6)
@@ -145,25 +213,19 @@ export function RoverDrive() {
     // Game time passes as we drive: the clock runs at real time here, and the
     // warp adds the rest.
     if (warp > 1) fastForward(clock.t + dtReal * (warp - 1));
-    // Scanner: finds within range of the rover.
-    const g0 = useGame.getState();
-    const seen = finds.filter((f) => !g0.surface.found.includes(f.id) && Math.abs(f.x - S.x) < SCAN_RANGE);
-    if (seen.length) {
-      sfx('scan');
-      useGame.setState({ surface: { ...g0.surface, found: [...g0.surface.found, ...seen.map((f) => f.id)] } });
-      for (const f of seen) toast(`Scanner: ${FIND_TEXT[f.kind].name.toLowerCase()} ${fmt(Math.abs(f.x - S.x) / 1000, 1)} km ${f.x > S.x ? 'ahead to the east' : 'to the west'}`);
-    }
     S.sync += dtReal;
-    if (S.sync > 0.5) {
+    if (S.sync > .5) {
       S.sync = 0;
-      useGame.setState((q) => ({ surface: { ...q.surface, roverX: S.x, roverBattery: S.battery } }));
+      save(true);
     }
-    if (S.battery <= 0 && !S.dust.length && thr) toast('Battery flat. Park and bring the rover home from the map.');
+    if (S.battery <= 0 && direction && notice !== 'Battery empty. Park the rover to arrange a charged return.') {
+      setNotice('Battery empty. Park the rover to arrange a charged return.');
+    }
   }
 
   const S = st.current;
   const nearFind = finds.find((f) => s.surface.found.includes(f.id) && !s.surface.collected.includes(f.id) && Math.abs(f.x - S.x) < 25);
-  const sunAltNow = starAltitude(sys, clock.t, sys.site) / DEG;
+  const sunAltNow = starAltitude(sys, clock.t, coordinateAt(sys, campX, st.current.x)) / DEG;
 
   return (
     <div className="screen drive">
@@ -177,7 +239,7 @@ export function RoverDrive() {
           const gy = h * 0.68;
           const X = (x: number) => w / 2 + (x - R.x) / mpp;
           const Y = (z: number) => gy - (z - ground(R.x)) / mpp;
-          const sunAlt = starAltitude(sys, clock.t, sys.site) / DEG;
+          const sunAlt = starAltitude(sys, clock.t, coordinateAt(sys, campX, st.current.x)) / DEG;
           const col = skyColors(sunAlt, !!sys.features.real);
           const sky = ctx.createLinearGradient(0, 0, 0, gy);
           sky.addColorStop(0, `rgb(${col.zenith.join(',')})`);
@@ -216,7 +278,8 @@ export function RoverDrive() {
           ctx.lineTo(w, h);
           ctx.closePath();
           const gg = ctx.createLinearGradient(0, gy - 40 * dpr, 0, h);
-          gg.addColorStop(0, `rgb(${col.ground.map((v) => Math.min(255, v + 20)).join(',')})`);
+          const surface = groundAt(sys.seed,R.x,tr);
+          gg.addColorStop(0, sunAlt > -4 ? GROUND[surface].color : `rgb(${col.ground.map((v) => Math.min(255, v + 20)).join(',')})`);
           gg.addColorStop(1, `rgb(${col.ground.map((v) => Math.round(v * 0.45)).join(',')})`);
           ctx.fillStyle = gg;
           ctx.fill();
@@ -224,9 +287,9 @@ export function RoverDrive() {
           const cell = 4;
           for (let i = Math.floor((R.x - span) / cell); i <= Math.ceil((R.x + span) / cell); i++) {
             const r = Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1);
-            if (r < 0.6) continue;
+            if (r < (surface === 'scree' ? .35 : .64)) continue;
             const wx = i * cell + r * cell;
-            const rr = (0.12 + r * 0.35) / mpp;
+            const rr = (0.12 + r * (surface === 'scree' ? .75 : .35)) / mpp;
             ctx.fillStyle = `rgba(${col.ground.map((v) => Math.round(v * 0.5)).join(',')},0.9)`;
             ctx.beginPath();
             ctx.ellipse(X(wx), Y(ground(wx)) + rr * 0.25, rr, rr * 0.6, 0, Math.PI, 0);
@@ -240,9 +303,10 @@ export function RoverDrive() {
               ctx.fillRect(px, Y(ground(R.x + (px - w / 2) * mpp)) - 1, 3 * dpr + 1, 3 * dpr);
           }
           // Camp (the ship), finds and the target flag.
-          if (Math.abs(campX - R.x) < span) {
+          const ship = s.surface.shipX ?? campX;
+          if (Math.abs(ship - R.x) < span && !(tow && s.surface.assembly === 'cradle')) {
             const shipH = 9 / mpp;
-            drawStarship(ctx, X(campX), Y(ground(campX)) - shipH * 0.47, -4 * DEG, shipH, { now, legs: 1, shield: false, lights: sunAlt < 3, shade: Math.max(0, Math.min(0.85, (6 - sunAlt) / 20)) });
+            drawStarship(ctx, X(ship), Y(ground(ship)) - shipH * 0.47, -4 * DEG, shipH, { now, legs: 1, shield: false, lights: sunAlt < 3, shade: Math.max(0, Math.min(0.85, (6 - sunAlt) / 20)) });
           }
           ctx.textAlign = 'center';
           for (const f of finds) {
@@ -276,7 +340,31 @@ export function RoverDrive() {
           // The rocker-bogie averages the bumps: pitch from the ground under the outer wheels, smoothed.
           const pitch = Math.atan2(ground(R.x + 2) - ground(R.x - 2), 4);
           const size = Math.max(3.0 / mpp, 46 * dpr);
-          drawRover(ctx, w / 2, Y(ground(R.x)), size, { now, wheel: R.wheel * R.face, pitch: R.face > 0 ? pitch : -pitch, flip: R.face < 0, lights: sunAlt < 0 });
+          if (tow) {
+            const x = X(R.x - R.face * 5), y = Y(ground(R.x - R.face * 5));
+            ctx.strokeStyle='#a4c6dc';ctx.beginPath();ctx.moveTo(w/2,y-6*dpr);ctx.lineTo(x,y-6*dpr);ctx.stroke();
+            if (s.surface.assembly === 'cradle') drawStarship(ctx,x,y-size*.55,0,size*1.23,{now,legs:0,shield:false,light:1});
+            else {
+              ctx.fillStyle='#1a2130';ctx.beginPath();ctx.arc(x-size*.29,y,7*dpr,0,2*Math.PI);ctx.arc(x+size*.29,y,7*dpr,0,2*Math.PI);ctx.fill();
+              ctx.fillStyle='#b28e69';ctx.fillRect(x-size*.42,y-size*.54,size*.84,size*.5);
+              ctx.fillStyle='#3f687d';ctx.fillRect(x+size*.12,y-size*.44,size*.21,size*.16);
+            }
+          }
+          if (anchor !== undefined) {
+            ctx.strokeStyle='#eed094';ctx.lineWidth=dpr;ctx.beginPath();ctx.moveTo(w/2,Y(ground(R.x))-4*dpr);ctx.lineTo(X(anchor),Y(ground(anchor)));ctx.stroke();
+          }
+          if (weather?.kind === 'dust' && !reducedMotion) {
+            const x = X(weather.x), y=Y(ground(weather.x));
+            const a=ctx.createRadialGradient(x,y-120*dpr,0,x,y-95*dpr,145*dpr);
+            a.addColorStop(0,'rgba(223,167,110,.25)');a.addColorStop(1,'rgba(223,167,110,0)');
+            ctx.fillStyle=a;ctx.fillRect(x-150*dpr,y-260*dpr,300*dpr,260*dpr);
+          }
+          if (lamps && sunAlt < 4) {
+            const beam = ctx.createRadialGradient(w/2+R.face*4*dpr,gy-8*dpr,0,w/2+R.face*59*dpr,gy,85*dpr);
+            beam.addColorStop(0,'rgba(232,237,204,.26)');beam.addColorStop(1,'rgba(232,237,204,0)');
+            ctx.fillStyle=beam;ctx.fillRect(w/2-145*dpr,gy-90*dpr,290*dpr,180*dpr);
+          }
+          drawRover(ctx, w / 2, Y(ground(R.x)), size, { now, wheel: R.wheel * R.face, pitch: R.face > 0 ? pitch : -pitch, flip: R.face < 0, lights: lamps });
           // Mini-map of the whole strip.
           const mx0 = 16 * dpr;
           const mx1 = w - 16 * dpr;
@@ -316,11 +404,13 @@ export function RoverDrive() {
           <dd>
             {fmt(Math.abs(hud.v) * 3.6, 1)} km/h{Math.abs(hud.slope) > 15 * DEG && Math.abs(hud.v) > 0.05 && Math.abs(hud.v) < vmax / 3 + 0.05 ? ' · crawl gear' : ''}
           </dd>
+          <dt>Terrain</dt><dd>{GROUND[locality].name}</dd>
+          {tow && <><dt>Hitch load</dt><dd className={hud.hitch > 1 ? 'amber' : ''}>{hud.hitch > 1 ? 'Compression limit' : hud.hitch > .45 ? 'High' : 'Steady'}</dd></>}
           <dt>Slope</dt>
           <dd className={Math.abs(hud.slope) > 12 * DEG ? 'amber' : ''}>{fmt(hud.slope / DEG, 0)}°</dd>
           <dt>Battery</dt>
           <dd className={hud.battery < Math.abs(hud.x - campX) * 1.2 ? 'red' : ''}>
-            {fmt(hud.battery / 1000, 1)} / {fmt(roverRange(s) / 1000, 0)} km
+            {s.surface.economy ? `${fmt(hud.battery * ROVER_KWH_PER_EQUIVALENT_M, 2)} / ${fmt(roverRange(s) * ROVER_KWH_PER_EQUIVALENT_M, 1)} kWh` : `${fmt(hud.battery / 1000, 1)} / ${fmt(roverRange(s) / 1000, 0)} km`}
           </dd>
           <dt>From camp</dt>
           <dd>{fmt((hud.x - campX) / 1000, 2)} km</dd>
@@ -333,8 +423,13 @@ export function RoverDrive() {
           <dt>{sunAltNow > 0 ? '☀️ Day' : '🌙 Night'}</dt>
           <dd>{fmt(clock.t / (24 * HOUR), 1)} d</dd>
         </dl>
+        {notice && <p className="amber" role="status">{notice}</p>}
+        {weather && <p className="muted">{SURFACE_EVENT_NAME[weather.kind]}</p>}
+        {!automatic && s.settings.difficulty === 'navigator' && (locality !== 'plain' || Math.abs(hud.slope) > .3) &&
+          <p className="amber">Traction warning. Use crawl gear and ease the throttle.</p>}
+        {hud.impacts >= 3 && <p className="amber">Rover speed reduced by suspension damage. Repair at camp.</p>}
         {hud.battery <= 0 ? (
-          <div className="red" style={{ fontSize: 12 }}>Battery flat. Leave the drive and bring the rover home from the map: its solar wing trickles it back.</div>
+          <div className="red" style={{ fontSize: 12 }}>Battery flat. Park and open field equipment for the fuel cell, or let the solar wing recharge in daylight.</div>
         ) : (
           hud.battery < Math.abs(hud.x - campX) * 1.2 && <div className="red" style={{ fontSize: 12 }}>Turn back soon: the charge left barely covers the way home.</div>
         )}
@@ -352,9 +447,18 @@ export function RoverDrive() {
           </button>
         </div>
       )}
+      {showRig && <section className="panel panel-pad stack drive-rig" aria-label="Rover handling">
+        <label className="field">Rover throttle · {throttle}%<input aria-label="Rover throttle" type="range" min="0" max="100" step="5" value={throttle} onChange={e=>setThrottle(e.target.valueAsNumber)} /></label>
+        <label className="field">Gear<select className="input" value={gear} onChange={e=>setGear(e.target.value as RoverInput['gear'])}>
+          <option value="auto">Automatic</option><option value="crawl">Crawl</option><option value="high">High</option></select></label>
+        <div className="row surface-wrap"><button className="btn small" aria-pressed={lamps} onClick={()=>setLamps(!lamps)}>Headlights</button>
+          <button className="btn small" aria-pressed={anchor !== undefined} onClick={latchWinch}>{anchor === undefined ? 'Deploy winch' : 'Release winch'}</button></div>
+        {tow && <div className="row surface-wrap"><button className="btn small primary" disabled={Math.abs(hud.v) > .35 || Math.abs(hud.slope) > .23} onClick={redeploy}>Redeploy camp here</button><button className="btn small" onClick={delegateTow}>Let {CREW[dutyOperator(s,'tow')].name} tow the rest</button></div>}
+      </section>}
       <div className="drive-controls">
-        <HoldBtn label="◀" on={(v) => (input.current.left = v)} />
-        <HoldBtn label="▶" on={(v) => (input.current.right = v)} />
+        <HoldBtn label="◀" name="Drive left" on={(v) => (input.current.left = v)} />
+        <button className="btn small drive-brake" aria-pressed={brake} onClick={()=>setBrake(!brake)}>Brake hold</button>
+        <HoldBtn label="▶" name="Drive right" on={(v) => (input.current.right = v)} />
       </div>
       <div className="drive-top">
         <div className="drive-warp panel">
@@ -365,10 +469,11 @@ export function RoverDrive() {
             </button>
           ))}
         </div>
+        <button className="btn small" aria-expanded={showRig} onClick={()=>setShowRig(!showRig)}>{tow ? 'Tow controls' : 'Rover controls'}</button>
         <button
           className="btn small"
           onClick={() => {
-            save();
+            save(false);
             useGame.setState({ screen: 'map' });
           }}
         >
@@ -382,10 +487,13 @@ export function RoverDrive() {
   );
 }
 
-function HoldBtn({ label, on }: { label: string; on: (v: boolean) => void }) {
+function HoldBtn({ label, name, on }: { label: string; name: string; on: (v: boolean) => void }) {
   return (
     <button
-      className="btn icon-big"
+      className="btn icon-big" aria-label={name}
+      onKeyDown={e=>{ if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); on(true); } }}
+      onKeyUp={e=>{ if (e.key === ' ' || e.key === 'Enter') {e.preventDefault(); on(false);}}}
+      onBlur={()=>on(false)}
       onPointerDown={(e) => {
         (e.target as Element).setPointerCapture?.(e.pointerId);
         on(true);

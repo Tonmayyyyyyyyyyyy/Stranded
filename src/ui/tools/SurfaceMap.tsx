@@ -1,9 +1,21 @@
+import { CREW, dutyOperator } from '../../game/narrativeState';
+import { allocateHopFuel, hopFuelUse, hopThrustScale, reserveDebit } from '../../engine/hopFuel';
+import { ROVER_MASS_KG, ROVER_RIG } from '../../engine/roverMotion';
+import { economyHaul, rawRemaining } from '../../game/economy';
+import { HOP_DRY_KG, MAIN_DRY_KG, ROVER_KWH_PER_EQUIVALENT_M } from '../../engine/resourceFlows';
+import { clampSurface, GROUND, groundAt, REGIONAL_SITES, REGION_WIDTH } from '../../engine/surfaceRegion';
+import { hopPads, regionalHop, REGIONAL_HOP_START } from '../../engine/regionalHop';
+import { plannedSurfaceTrip, roverReserved, type RoverTrip } from '../../game/surfaceTravel';
+import { fieldNote, packedTrackers, tracksToPack } from '../../game/surfaceMissions';
+import { surfaceEvents, SURFACE_EVENT_NAME } from '../../game/surfaceWeather';
+import { FieldLog, IceFieldPanel, SurfaceSitePanel } from './SurfaceField';
+import { NightFix } from './NightFix';
 // The landing area: drive the rover to finds, move the camp (tow it, or hop
 // the ship) and turn ice into rocket propellant. Every action costs time, and
 // hops cost fuel — from the hop tank in the easy modes, launch fuel in Legend.
 
 import { useMemo, useRef, useState } from 'react';
-import { HOUR } from '../../engine/constants';
+import { G, HOUR } from '../../engine/constants';
 import { surfaceGravity } from '../../engine/measure';
 import { sfx } from '../../game/audio';
 import { clock } from '../../game/clock';
@@ -13,14 +25,12 @@ import { currentWorld } from '../../game/sim';
 import { useGame, type GameState } from '../../game/store';
 import { FIND_TEXT, collectFind } from '../../game/finds';
 import {
-  ICE_LOAD_DV,
-  ROVER_KMH,
   roverRange,
   STRIP,
   SURFACE_RULES,
-  TOW_KMH,
   findsFor,
-  safePad,
+  depositsFor,
+  remainingIce,
   spareFuel,
   terrainFor,
 } from '../../game/surface';
@@ -29,7 +39,6 @@ import { drawStarship } from '../../render/ship';
 import { drawRover } from '../../render/rover';
 import { flightAtmosphere } from '../../engine/atmosphere';
 import { hopBudget, hopEstimate, hopParams } from '../../engine/hop';
-import { hasChallenge } from '../../game/challenges';
 import { ToolHeader } from '../common/sheetBits';
 import { toast, useGameTime } from '../common/widgets';
 import { northSurveyLimitKm, northSurveyRoute, northSurveyTrip } from '../../game/northSurvey';
@@ -40,8 +49,10 @@ function roverAway(state: Pick<GameState, 'northTrip' | 'rover'>, now: number) {
   return northSurveyTrip(state.northTrip, now).away || state.rover.dist > 0 || state.rover.target > 0 || state.rover.arriveAt > now;
 }
 
+const taskProgress = { drive: 'Rover underway', tow: 'Packed camp in transit', haul: 'Ice haul underway', process: 'Processing ice', mine: 'Extracting ice' };
+
 export function SurfaceMap() {
-  const { system: sys } = currentWorld();
+  const { system: sys, catalog } = currentWorld();
   const s = useGame();
   const t = useGameTime(4);
   const mode = useMode();
@@ -49,6 +60,12 @@ export function SurfaceMap() {
   const tr = useMemo(() => terrainFor(sys), [sys]);
   const finds = useMemo(() => findsFor(sys.seed), [sys]);
   const [target, setTarget] = useState<number | null>(null);
+  const [nightFix, showNightFix] = useState(false);
+  const [haulRepeats, setHaulRepeats] = useState(1);
+  const [crossfeed, setCrossfeed] = useState(false);
+  const [carryRover, setCarryRover] = useState(false);
+  const [padChoice, setPadChoice] = useState<number>();
+  const [assembly, setAssembly] = useState<'habitat' | 'cradle'>(s.surface.assembly ?? 'habitat');
   const view = useRef({
     cx: s.camp?.x ?? 0,
     span: 30e3,
@@ -59,18 +76,34 @@ export function SurfaceMap() {
   const sf = s.surface;
   const campX = s.camp?.x ?? 0;
   const roverX = sf.roverX ?? campX;
-  const kmh = ROVER_KMH * (hasChallenge(s, 'rover') ? 0.5 : 1);
+  const charge = Math.min(roverRange(s), sf.roverBattery);
+  const shipX = sf.shipX ?? campX;
+  const airborne = !!sf.tow;
+  const knownDeposits = useMemo(() => depositsFor(sys), [sys]);
+  const known = knownDeposits.filter(d => d.id === 'starter' || sf.scanned?.includes(d.id));
+  const targetedDeposit = target === null ? undefined : known.find(d => Math.abs(d.x - target) < d.width / 2 + 900);
+  const deposit = targetedDeposit ?? known.find(d => Math.abs(d.x - roverX) < d.width / 2) ?? known.find(d => d.id === 'starter');
+  const site = target === null ? undefined : REGIONAL_SITES.find(d => Math.abs(d.x - target) < 1250);
+  const planAt = Math.floor(t / HOUR) * HOUR;
+  const context = sf.economy ? { sys, at: planAt, camp: campX } : undefined;
+  const weather = useMemo(() => surfaceEvents(sys, campX, Math.floor(t / HOUR) * HOUR, target ?? campX), [sys, campX, Math.floor(t / HOUR), Math.round((target ?? campX) / 20_000)]);
+  const driveQuote = useMemo(() => target === null ? null : plannedSurfaceTrip(s, sys.seed, tr, roverX, target, charge, false, context), [target, tr, s.settings, s.survival, sys, roverX, charge, planAt, !!sf.economy]);
+  const returnQuote = useMemo(() => target === null || !context || !driveQuote || driveQuote.reachable === false ? null :
+    plannedSurfaceTrip(s, sys.seed, tr, target, campX, driveQuote.finalCharge, false,
+      { ...context, at: planAt + driveQuote.driveSeconds + driveQuote.chargeSeconds }),
+    [target, !!context, driveQuote, planAt, sys, tr, campX, s.settings, s.survival.upgrades, sf.economy?.bin]);
+  const towQuote = useMemo(() => target === null ? null : plannedSurfaceTrip(s, sys.seed, tr, campX, target, charge, assembly === 'cradle' ? 'cradle' : true, context), [target, tr, s.settings, s.survival, sys, campX, charge, assembly, planAt, !!sf.economy]);
   const busy = !!sf.task && sf.task.done > t;
   const g = surfaceGravity(sys);
   const hopTank = sf.hopTank < 0 ? rules.hopTank : sf.hopTank;
   const iceCap = rules.isruCap * spareFuel(sys);
-  const nearIce = (s.camp?.iceKm ?? 99) < 1;
   const atFind = finds.find((f) => sf.found.includes(f.id) && !sf.collected.includes(f.id) && Math.abs(f.x - roverX) < 300);
 
   // Ice goes to the hop tank in modes where only ice refills it; otherwise to launch fuel (capped).
   const iceToHop = rules.hopRefill === 'ice' && hopTank < rules.hopTank;
   const iceCapped = !iceToHop && sf.fuelMade >= iceCap;
-  const haulCharge = 2 * (s.camp?.iceKm ?? 0) * 1000;
+  const iceAtCamp = !!deposit && Math.abs(deposit.x - campX) <= deposit.width / 2;
+  const iceAtRover = !!deposit && Math.abs(deposit.x - roverX) <= deposit.width / 2;
   // The other rover job (the long trips north and east) uses the same rover.
   const longTrip = roverAway(s, t);
   const northAway = northSurveyTrip(s.northTrip, t).away;
@@ -80,86 +113,131 @@ export function SurfaceMap() {
   /** Where to draw the rover now: moving along during a drive or haul. */
   const roverShownAt = (now: number): number | null => {
     const task = sf.task;
-    if (task && task.done > now && (task.kind === 'drive' || task.kind === 'haul')) {
+    if (task && task.done > now && ['drive', 'haul', 'tow'].includes(task.kind)) {
       const from = sf.roverX ?? campX;
-      const to = task.kind === 'drive' ? (task.toX ?? campX) : null;
+      const to = task.kind === 'haul' ? null : task.toX ?? campX;
       const start = task.start ?? now;
       const f = Math.max(0, Math.min(1, (now - start) / Math.max(1, task.done - start)));
-      if (to !== null) return from + (to - from) * f;
+      if (to !== null) return (task.trip?.from ?? from) + (to - (task.trip?.from ?? from)) * f;
       // A haul: out to the ice and back.
-      const ice = tr.features.find((q) => q.kind === 'ice')!;
-      const iceX = campX < ice.x0 ? ice.x0 : campX > ice.x1 ? ice.x1 : campX;
+      const iceX = task.toX ?? knownDeposits[0].x;
       return campX + (iceX - campX) * (1 - Math.abs(1 - 2 * f));
     }
     return sf.roverX;
   };
 
-  const startTask = (kind: 'drive' | 'tow' | 'haul' | 'process', hours: number, toX?: number) => {
-    if (kind !== 'process' && roverAway(useGame.getState(), clock.t)) return;
-    useGame.setState({ surface: { ...sf, hopTank, task: { kind, toX, start: clock.t, done: clock.t + hours * HOUR } } });
-    sfx('click');
-  };
-
-  const drive = () => {
-    if (target === null) return;
-    if (roverAway(useGame.getState(), clock.t)) return toast('The rover is away on the long trip (shadow stick or parallax). Bring it back first.');
-    const dist = Math.abs(target - roverX);
-    const backHome = Math.abs(target - campX);
-    if (dist + backHome > sf.roverBattery && Math.abs(target - campX) > 200) return toast('Not enough charge to get there and back. Recharge at camp first.');
-    startTask('drive', dist / 1000 / kmh, target);
-    toast(`Rover driving ${fmt(dist / 1000, 1)} km (${fmt(dist / 1000 / kmh, 1)} h)`);
-  };
-
-  const tow = () => {
-    const dist = Math.abs(roverX - campX);
-    startTask('tow', dist / 1000 / TOW_KMH);
-    toast(`Towing the camp ${fmt(dist / 1000, 1)} km — about ${fmt(dist / 1000 / TOW_KMH / 24, 1)} days`);
-  };
-
-  // A hop as the ship really flies it: the fuel a good pilot uses, and the tank load for flying it by hand.
-  const hopInfo = useMemo(() => {
-    if (target === null) return null;
-    const p = hopParams(g, mode.landingAssist, flightAtmosphere(!!sys.features.real));
-    const d = Math.abs(target - campX);
-    const estimate = hopEstimate(p, d);
-    return { est: estimate.cost, seconds: estimate.seconds, budget: hopBudget(p, d) };
-  }, [target, campX, g, mode.landingAssist, sys.features.real]);
-
-  const hop = () => {
-    if (target === null || !hopInfo) return;
-    const { est, budget } = hopInfo;
-    const fromLaunch = Math.max(0, budget - hopTank);
-    // Ask only when even a decent flight may dip into the launch fuel.
-    const likely = hopTank < 1.5 * est;
-    if (
-      fromLaunch > 0 &&
-      likely &&
-      !confirm(
-        `Flown well, this hop takes about ${fmt(est, 0)} m/s. ${hopTank > 0 ? `The hop tank has ${fmt(hopTank, 0)} m/s; anything` : 'Anything'} more you burn comes out of the launch fuel (up to ${fmt(fromLaunch, 0)} m/s). Go?`,
-      )
-    )
-      return;
-    if (sf.roverX !== null) toast('The rover stays where it is parked. Drive it to the new camp, or bring it home from the map.');
-    // Land on the nearest ground flat enough for the legs.
-    const pad = safePad(tr, target);
-    if (Math.abs(pad - target) > 20) toast(`ECHO marked a flat pad ${fmt(Math.abs(pad - target), 0)} m from your spot.`);
+  function queue(kind: NonNullable<GameState['surface']['task']>['kind'], duration: number, details: Omit<NonNullable<GameState['surface']['task']>, 'kind' | 'start' | 'done'> = {}) {
+    const current = useGame.getState();
+    if (details.trip?.reachable === false || current.surface.task || current.surface.tow || duration <= 0 || (kind !== 'process' && roverReserved(current, clock.t))) return;
+    const trackers = kind === 'tow' ? tracksToPack(current) : undefined;
     useGame.setState({
-      surface: { ...sf, hopTank },
-      hop: { toX: pad, cost: est, fromX: campX, budget },
+      ...(trackers && packedTrackers),
+      surface: { ...current.surface, hopTank, shipX: kind === 'tow' ? shipX : current.surface.shipX,
+        task: { kind, operator: dutyOperator(current, kind === 'tow' ? 'tow' : 'geology'), start: clock.t, done: clock.t + duration, ...details, ...(trackers && { trackers }) } },
+    });
+    sfx('click');
+  }
+
+  const tripSeconds = (trip: RoverTrip) => trip.driveSeconds + trip.chargeSeconds;
+  const tripDescription = (trip: RoverTrip) => trip.reachable === false ? trip.blocked === 'grade' ?
+    `Traction or braking limit near ${fmt((trip.stopX ?? 0) / 1000, 1)} km on the transect` :
+    `Insufficient sunlight at the stop near ${fmt((trip.stopX ?? 0) / 1000, 1)} km` :
+    `${fmt(tripSeconds(trip) / HOUR, 1)} h · ${sf.economy ? `${fmt(trip.energy * ROVER_KWH_PER_EQUIVALENT_M, 1)} kWh` : `${fmt(trip.energy / 1000, 1)} km-equivalent charge`}${trip.chargeSeconds ? ` · includes ${fmt(trip.chargeSeconds / HOUR, 1)} h charging` : ''}${trip.detourMetres ? ` · ${fmt(trip.detourMetres / 1000, 1)} km of extra switchbacks` : ''}`;
+  function drive() {
+    if (target === null || !driveQuote) return;
+    queue('drive', tripSeconds(driveQuote), { trip: driveQuote, toX: target });
+  }
+
+  function bringHome() {
+    const quote = plannedSurfaceTrip(s, sys.seed, tr, roverX, campX, charge, false, context);
+    if (quote.reachable === false) return toast(quote.blocked === 'grade' ? 'The return crosses a grade the rover cannot drive or brake on.' : 'Check field equipment for carried fuel-cell charge, or wait if daylight is forecast.');
+    queue('drive', tripSeconds(quote), { trip: quote, toX: campX });
+  }
+
+  function tow(manual: boolean) {
+    if (target === null || !towQuote || !manual && towQuote.reachable === false || Math.abs(target - campX) < 200) return;
+    if (sf.roverX !== null && Math.abs(roverX - campX) >= 200) {
+      bringHome();
+      return toast('Rover returning to camp to hitch the load.');
+    }
+    if (roverReserved(s, clock.t) || sf.task) return;
+    if (shipX !== campX && assembly === 'cradle') return toast('Rejoin the ship before loading the cradle.');
+    if (manual) {
+      useGame.setState({ ...packedTrackers, screen: 'drive', driveTarget: target,
+        surface: { ...sf, roverX: campX, assembly, shipX, tow: { from: campX, target, trackers: tracksToPack(s) } } });
+      return;
+    }
+    queue('tow', tripSeconds(towQuote) + .5 * HOUR, { trip: towQuote, toX: target, assembly });
+  }
+
+  const pads = useMemo(() => target === null ? [] : hopPads(tr, target, clampSurface), [target, tr]);
+  const pad = pads.find(p => p === padChoice) ?? pads[0];
+  const hopMass = HOP_DRY_KG + (carryRover ? ROVER_MASS_KG + (sf.economy?.bin ?? 0) : 0);
+  const hopInfo = useMemo(() => {
+    if (pad === undefined) return null;
+    const atmosphere = flightAtmosphere(!!sys.features.real);
+    const p = hopParams(g, mode.landingAssist, atmosphere);
+    const delta = pad - campX;
+    if (Math.abs(delta) < 500) return null;
+    if (Math.abs(delta) >= REGIONAL_HOP_START) {
+      const regional = regionalHop(sys.home.radius, G * sys.home.mass, delta, atmosphere.rho0);
+      if (!regional) return null;
+      return { est: regional.burn, seconds: regional.coast + 75, budget: regional.burn, regional };
+    }
+    const config = { ...p, thrust: p.thrust * hopThrustScale(hopMass) };
+    const estimate = hopEstimate(config, Math.abs(delta));
+    if (!Number.isFinite(estimate.cost)) return null;
+    return { est: estimate.cost, seconds: estimate.seconds, budget: hopBudget(config, Math.abs(delta)), regional: undefined };
+  }, [pad, campX, hopMass, g, mode.landingAssist, sys.home.mass, sys.home.radius, sys.features.real]);
+  const launchReserve = Math.max(0, sys.fuelDv - s.penaltyDv);
+  const allocation = hopInfo && allocateHopFuel(hopTank, launchReserve, crossfeed, hopMass, hopInfo.budget);
+  const hopAvailable = !!hopInfo && !!allocation && allocation.budget + 1e-6 >= hopInfo.est;
+  function hop() {
+    if (!hopInfo || !allocation || pad === undefined || !hopAvailable || sf.task || roverReserved(s, clock.t)) return;
+    if (Math.abs(shipX - campX) >= 200) return toast('Rejoin the ship and habitat before relocation.');
+    if (carryRover && sf.roverX !== null && Math.abs(roverX - campX) >= 200) return toast('Bring the rover to camp before loading it.');
+    useGame.setState({ ...packedTrackers,
+      surface: { ...sf, hopTank, shipX },
+      hop: { toX: pad, cost: hopInfo.est, fromX: campX, budget: allocation.budget, regional: hopInfo.regional,
+        fuelLoad: allocation.load, carriedRover: carryRover, trackers: tracksToPack(s) },
       phase: 'hop',
     });
     sfx('launch');
-  };
+  }
 
-  // With too little charge the rover still gets home: it waits for its solar wing on the way (about 1 h per km short).
-  const bringHome = () => {
-    const dist = Math.abs(roverX - campX);
-    const short = Math.max(0, dist - sf.roverBattery);
-    startTask('drive', dist / 1000 / kmh + short / 1000, campX);
-  };
+  const haul = deposit ? (() => {
+    const out = plannedSurfaceTrip(s, sys.seed, tr, campX, deposit.x, charge);
+    const back = plannedSurfaceTrip(s, sys.seed, tr, deposit.x, campX, out.finalCharge);
+    return { ...out, from: campX, to: campX, driveSeconds: out.driveSeconds + back.driveSeconds,
+      chargeSeconds: out.chargeSeconds + back.chargeSeconds, finalCharge: back.finalCharge, energy: out.energy + back.energy };
+  })() : undefined;
+  const automatedHaul = useMemo(() => sf.economy && deposit && sf.roverX === null && !busy && !longTrip ?
+    economyHaul(s, sys, deposit, planAt, haulRepeats) : null,
+    [sf.economy?.water, sf.economy?.bin, sf.deposits, sf.surveyed, sf.roverX, deposit, busy, longTrip, charge, sys, planAt, haulRepeats]);
+  function mine(haulFromCamp: boolean) {
+    if (!deposit || remainingIce(sf, deposit) <= 0) return;
+    if (sf.economy && haulFromCamp) {
+      const current = useGame.getState();
+      if (current.surface.task || roverReserved(current, clock.t) || current.surface.roverX !== null) return;
+      const task = economyHaul(current, sys, deposit, clock.t, haulRepeats);
+      if (!task) return toast('The route needs a surveyed seam, an empty rover bin, water storage and charge.');
+      useGame.setState({ surface: { ...current.surface, task } });
+      return;
+    }
+    if (haulFromCamp && haul) queue('haul', tripSeconds(haul) + 2 * HOUR, { trip: haul, toX: deposit.x, deposit: deposit.id });
+    else queue('mine', (deposit.exposed ? 1 : 2) * HOUR, { deposit: deposit.id });
+  }
+
+  function select(x: number, center = false) {
+    const next = clampSurface(x);
+    setTarget(next);
+    setPadChoice(undefined);
+    setCrossfeed(false);
+    if (center && view.current.span < REGION_WIDTH * .8) view.current.cx = next;
+  }
 
   const driveManually = () => {
-    if (roverAway(useGame.getState(), clock.t)) return;
+    if (roverAway(useGame.getState(), clock.t) || sf.task) return;
     useGame.setState({ driveTarget: target, screen: 'drive' });
   };
 
@@ -185,7 +263,7 @@ export function SurfaceMap() {
             if (v.pts.has(e.pointerId)) v.pts.set(e.pointerId, e.clientX);
             if (v.pinch && v.pts.size >= 2) {
               const [a, b] = [...v.pts.values()];
-              v.span = Math.max(4e3, Math.min(80e3, (v.pinch.span * v.pinch.d) / Math.max(10, Math.abs(a - b))));
+              v.span = Math.max(4e3, Math.min(REGION_WIDTH * 1.04, (v.pinch.span * v.pinch.d) / Math.max(10, Math.abs(a - b))));
               return;
             }
             const d = v.drag;
@@ -214,15 +292,15 @@ export function SurfaceMap() {
               const c = e.currentTarget;
               const p = canvasPoint(e);
               const x = view.current.cx + ((p.x - c.width / 2) / c.width) * view.current.span;
-              setTarget(Math.max(-STRIP, Math.min(STRIP, x)));
+              select(x);
             }
           }}
-          onWheel={(e) => (view.current.span = Math.max(4e3, Math.min(80e3, view.current.span * (e.deltaY > 0 ? 1.15 : 0.87))))}
+          onWheel={(e) => (view.current.span = Math.max(4e3, Math.min(REGION_WIDTH * 1.04, view.current.span * (e.deltaY > 0 ? 1.15 : 0.87))))}
           draw={({ ctx, w, h, dpr, now }) => {
             const span = view.current.span;
             const cx = view.current.cx;
             const X = (x: number) => w / 2 + ((x - cx) / span) * w;
-            const hmax = 2500;
+            const hmax = span > 64e3 ? 3600 : 2500;
             const base = h * 0.78;
             const Y = (z: number) => base - (z / hmax) * h * 0.4;
             const sky = ctx.createLinearGradient(0, 0, 0, h);
@@ -241,10 +319,11 @@ export function SurfaceMap() {
             gr.addColorStop(1, '#2c241a');
             ctx.fillStyle = gr;
             ctx.fill();
-            // Feature zones.
+            // Site detail is shown only when there is room for the labels.
             ctx.font = `${11 * dpr}px Inter`;
             ctx.textAlign = 'center';
-            for (const f of tr.features) {
+            ctx.lineWidth = dpr;
+            for (const f of span < 80e3 ? tr.features : []) {
               const col = f.kind === 'ice' ? '#bfe6ff' : f.kind === 'hill' ? '#ffc46b' : '#5be3a4';
               ctx.fillStyle = col;
               ctx.globalAlpha = 0.18;
@@ -252,8 +331,45 @@ export function SurfaceMap() {
               ctx.globalAlpha = 1;
               ctx.fillText(f.kind === 'ice' ? 'Ice field' : f.kind === 'hill' ? 'Hill foot' : 'Flat plain', (X(f.x0) + X(f.x1)) / 2, Y(2300));
             }
-            ctx.fillStyle = '#ffc46b';
-            ctx.fillText('⛰ summit', X(tr.hillX), Y(tr.height(tr.hillX)) - 8 * dpr);
+            if (span < 80e3) {
+              ctx.fillStyle = '#ffc46b';
+              ctx.fillText('Summit', X(tr.hillX), Y(tr.height(tr.hillX)) - 10 * dpr);
+            }
+            const rail = base + 24 * dpr;
+            for (let px = 0; px < w; px += 4 * dpr) {
+              const position = cx + (px - w / 2) / w * span;
+              if (Math.abs(position) > STRIP) continue;
+              ctx.fillStyle = GROUND[groundAt(sys.seed, position, tr)].color;
+              ctx.fillRect(px, rail, 4 * dpr, 4 * dpr);
+            }
+            const labels: { x: number; y: number; width: number }[] = [];
+            for (const mark of REGIONAL_SITES) {
+              const px = X(mark.x);
+              if (px < 0 || px > w) continue;
+              const y = Y(tr.height(mark.x));
+              ctx.strokeStyle = mark.kind === 'edge' ? '#ffa969' : '#a6d9f7';
+              ctx.fillStyle = ctx.strokeStyle;
+              const label = mark.label;
+              const width = ctx.measureText(label).width + 12 * dpr;
+              const x = Math.max(width / 2, Math.min(w - width / 2, px));
+              let labelY = y - 36 * dpr;
+              while (labels.some(other => Math.abs(other.y - labelY) < 16 * dpr && Math.abs(other.x - x) < (other.width + width) / 2)) {
+                labelY -= 17 * dpr;
+              }
+              labels.push({ x, y: labelY, width });
+              ctx.beginPath();ctx.moveTo(px,y);ctx.lineTo(px,labelY+7*dpr);ctx.stroke();
+              ctx.fillText(label,x,labelY);
+            }
+            for (const d of known) {
+              const dx = X(d.x);
+              ctx.fillStyle = remainingIce(sf,d) > 0 ? '#bfe6ff' : '#596580';
+              ctx.fillRect(dx-2*dpr,Y(tr.height(d.x))-11*dpr,4*dpr,8*dpr);
+            }
+            for (const event of weather) {
+              if (event.at > t || event.end <= t) continue;
+              ctx.fillStyle = event.kind === 'frost' ? '#88c9fa39' : '#e9a57135';
+              ctx.fillRect(X(event.x-event.width),0,X(event.x+event.width)-X(event.x-event.width),base);
+            }
             // Finds the scanner has seen.
             for (const f of finds) {
               if (!sf.found.includes(f.id)) continue;
@@ -264,20 +380,20 @@ export function SurfaceMap() {
               ctx.globalAlpha = 1;
             }
             // Camp and rover.
-            drawStarship(ctx, X(campX), Y(tr.height(campX)) - 13 * dpr, 0, 28 * dpr, { now, legs: 1, shield: false, light: 1 });
+            drawStarship(ctx, X(shipX), Y(tr.height(shipX)) - 13 * dpr, 0, 28 * dpr, { now, legs: 1, shield: false, light: 1 });
+            if (shipX !== campX) {
+              const x = X(campX), y = Y(tr.height(campX));
+              ctx.fillStyle = '#e2b586';ctx.fillRect(x-10*dpr,y-12*dpr,20*dpr,12*dpr);
+              ctx.fillText('Habitat',x,y-17*dpr);
+            }
             const rx = roverShownAt(t);
             if (rx !== null) drawRover(ctx, X(rx), Y(tr.height(rx)), 30 * dpr, { now, lights: true, flip: busy && (sf.task!.toX ?? campX) < (sf.roverX ?? campX) });
-            // Where the rover can reach and still get back to camp on this charge.
-            const r0 = sf.roverX ?? campX;
-            const lo = Math.min(r0, campX);
-            const hi = Math.max(r0, campX);
-            const spare = (sf.roverBattery - (hi - lo)) / 2;
-            if (spare > 0) {
-              ctx.strokeStyle = 'rgba(108,196,255,0.4)';
+            if (target !== null && !busy) {
+              ctx.strokeStyle = driveQuote?.chargeSeconds ? 'rgba(255,196,107,0.65)' : 'rgba(108,196,255,0.7)';
               ctx.setLineDash([4 * dpr, 4 * dpr]);
               ctx.beginPath();
-              ctx.moveTo(X(lo - spare), base + 14 * dpr);
-              ctx.lineTo(X(hi + spare), base + 14 * dpr);
+              ctx.moveTo(X(roverX), base + 14 * dpr);
+              ctx.lineTo(X(target), base + 14 * dpr);
               ctx.stroke();
               ctx.setLineDash([]);
             }
@@ -310,112 +426,95 @@ export function SurfaceMap() {
           <button className="btn primary" onClick={() => s.go('gnomon')}>Open shadow instrument</button>
           <NorthSurveyReadout route={survey} now={t} />
         </section> : <>
-        <div className="panel panel-pad stack">
+        <section className="panel panel-pad stack surface-card" aria-label="Regional surface map">
+          <div className="row surface-wrap"><button className="btn small" onClick={() => { view.current.cx = 0; view.current.span = REGION_WIDTH * 1.04; }}>Fit region</button>
+            <button className="btn small" onClick={() => { view.current.cx = campX; view.current.span = 30_000; }}>Center on camp</button>
+            <button className="btn small" aria-expanded={nightFix} onClick={() => showNightFix(!nightFix)}>Night navigation</button></div>
+          {tr.starterTrack && <p className="muted">A graded service track links the recommended landing plain and the exposed starter seam.</p>}
+          <details><summary>Choose a regional site</summary>
+            <div className="surface-site-list">{REGIONAL_SITES.map(mark =>
+              <button className="btn small" key={mark.id} onClick={() => select(mark.x, true)}>{mark.label}</button>)}</div></details>
+          <label className="field">Survey coordinate (km north of landing basin)<input className="input" type="number" min="-500" max="500" step=".1"
+            value={target === null ? '' : Math.round(target / 100) / 10} onChange={e => { if (Number.isFinite(e.target.valueAsNumber)) select(e.target.valueAsNumber * 1000,true); else setTarget(null); }} /></label>
           <dl className="kv">
-            <dt>Camp</dt>
-            <dd>
-              {s.camp?.site ?? '—'} · hill {fmt(s.camp?.hillKm ?? 0, 1)} km · ice {fmt(s.camp?.iceKm ?? 0, 1)} km
-            </dd>
-            <dt>Rover</dt>
-            <dd>{northAway ? 'on the north survey' : longTrip ? 'with the parallax camera' : sf.roverX === null ? 'at camp' : `${fmt((sf.roverX - campX) / 1000, 1)} km from camp`}</dd>
-            <dt>Rover charge</dt>
-            <dd>
-              {fmt(sf.roverBattery / 1000, 0)} / {fmt(roverRange(s) / 1000, 0)} km
-            </dd>
-            {rules.hopTank > 0 && (
-              <>
-                <dt>Hop tank</dt>
-                <dd>
-                  {fmt(hopTank, 0)} / {rules.hopTank} m/s
-                  <div className="faint">{rules.hopRefill === 'nightly' ? 'Refills when the expedition day changes.' : rules.hopRefill === 'slow' ? 'Regains one third of capacity when the expedition day changes.' : 'Refill with processed ice.'}</div>
-                </dd>
-              </>
-            )}
+            <dt>Habitat</dt><dd>{fmt(campX/1000,1)} km · hill {fmt(s.camp?.hillKm ?? 0,1)} km away</dd>
+            <dt>Ship</dt><dd>{shipX === campX ? 'at the habitat' : `${fmt((shipX-campX)/1000,1)} km from habitat`}</dd>
+            <dt>Rover</dt><dd>{airborne ? 'hitched to the camp' : northAway ? 'on the north survey' : longTrip ? 'with the parallax camera' : sf.roverX === null ? 'at camp' : `${fmt((sf.roverX-campX)/1000,1)} km from camp`}</dd>
+            <dt>Charge</dt><dd>{sf.economy ? `${fmt(charge * ROVER_KWH_PER_EQUIVALENT_M, 2)} / ${fmt(roverRange(s) * ROVER_KWH_PER_EQUIVALENT_M, 2)} kWh` :
+              `${fmt(charge/1000,0)} / ${fmt(roverRange(s)/1000,0)} km-equivalent`}</dd>
+            <dt>Hop tank</dt><dd>{fmt(hopTank,0)} / {rules.hopTank} m/s</dd>
           </dl>
-          {busy && <div className="amber" style={{ fontSize: 13 }}>Busy: {sf.task!.kind} — done in {fmt((sf.task!.done - t) / HOUR, 1)} h. Warp time.</div>}
-          {target !== null && (
-            <div className="stack" style={{ gap: 6 }}>
-              <b style={{ fontSize: 13 }}>Chosen spot: {fmt((target - campX) / 1000, 1)} km from camp</b>
-              <button
-                className="btn primary"
-                disabled={busy || longTrip}
-                onClick={driveManually}
-              >
-                🕹 Drive the rover there yourself
-              </button>
-              <button className="btn" disabled={busy || longTrip} onClick={drive}>
-                🚙 Let it drive itself ({fmt(Math.abs(target - roverX) / 1000 / kmh, 1)} h)
-              </button>
-              <button className="btn" style={{ whiteSpace: 'normal', height: 'auto' }} disabled={busy || Math.abs(target - campX) < 500} onClick={hop}>
-                🚀 Hop the ship there (≈{fmt(hopInfo?.est ?? 0, 0)} m/s flown well{rules.hopTank > 0 ? ', hop tank first' : ', launch fuel'})
-              </button>
-              {!!hopInfo?.seconds && <div className="faint">About {fmt(hopInfo.seconds / 60, 1)} minutes of expedition time if flown well.</div>}
-            </div>
-          )}
-          {!busy && (
-            <button className="btn" disabled={longTrip} onClick={driveManually}>
-              🕹 Take the rover for a drive
-            </button>
-          )}
-          {sf.roverX !== null && !busy && (
-            <button className="btn" disabled={longTrip} onClick={tow}>
-              ⛺ Tow the camp to the rover (~{fmt(Math.abs(roverX - campX) / 1000 / TOW_KMH / 24, 1)} days, no fuel)
-            </button>
-          )}
-          {sf.roverX !== null && !busy && (
-            <button className="btn ghost" disabled={longTrip} onClick={bringHome}>
-              Bring the rover home{sf.roverBattery < Math.abs(roverX - campX) ? ' (battery low: it waits for the sun on the way)' : ''}
-            </button>
-          )}
-          {atFind && (
-            <div className="callout tip" style={{ margin: 0 }}>
-              <b>
-                {FIND_TEXT[atFind.kind].icon} {FIND_TEXT[atFind.kind].name}
-              </b>
-              <div style={{ fontSize: 13 }}>{FIND_TEXT[atFind.kind].text}</div>
-              <button className="btn small" style={{ marginTop: 6 }} onClick={() => collect(atFind)}>
-                Collect
-              </button>
-            </div>
-          )}
-          {mode.coaching && <div className="hint">The rover’s scanner reveals finds within 1.5 km of its path. Moving the camp next to the hill shortens every climb; next to the ice, the fuel plant needs no hauling.</div>}
-        </div>
-        <div className="panel panel-pad stack">
-          <b>Fuel from ice</b>
-          <div className="muted" style={{ fontSize: 13 }}>
-            Split water ice with solar power into hydrogen and oxygen — real rocket propellant. Each load gives {ICE_LOAD_DV} m/s and takes {rules.isruDays} day
-            {rules.isruDays > 1 ? 's' : ''}. This system’s ice can add at most {fmt(iceCap, 0)} m/s.
-          </div>
-          <dl className="kv">
-            <dt>Made so far</dt>
-            <dd>{fmt(sf.fuelMade, 0)} m/s</dd>
-            <dt>Loads waiting</dt>
-            <dd>{nearIce ? 'camp is at the ice' : sf.iceLoads}</dd>
-          </dl>
-          {!nearIce && (
-            <button
-              className="btn"
-              disabled={busy || sf.roverX !== null || longTrip || sf.roverBattery < haulCharge}
-              onClick={() => startTask('haul', (2 * (s.camp?.iceKm ?? 0)) / kmh + 2)}
-            >
-              Haul a load of ice with the rover ({fmt((2 * (s.camp?.iceKm ?? 0)) / kmh + 2, 1)} h)
-            </button>
-          )}
-          {!nearIce && sf.roverX === null && !busy && sf.roverBattery < haulCharge && (
-            <div className="faint" style={{ fontSize: 12 }}>
-              Not enough charge for the round trip ({fmt(haulCharge / 1000, 1)} km). Let the rover charge at camp.
-            </div>
-          )}
-          <button className="btn primary" disabled={busy || iceCapped || (!nearIce && sf.iceLoads < 1)} onClick={() => startTask('process', rules.isruDays * 24)}>
-            Process a load ({rules.isruDays} day{rules.isruDays > 1 ? 's' : ''}{iceToHop ? ', into the hop tank' : ''})
-          </button>
-          {iceCapped && (
-            <div className="faint" style={{ fontSize: 12 }}>
-              The launch tanks hold all the ice fuel this mission allows{rules.hopRefill === 'ice' ? '; ice will go to the hop tank once it has room' : ''}.
-            </div>
-          )}
-          <div className="faint" style={{ fontSize: 12 }}>Life support keeps running while you work — that is the real price of fuel.</div>
-        </div>
+          {(sf.roverImpacts ?? 0) >= 3 && sf.roverX === null && !busy && !longTrip && <button className="btn small" disabled={s.settings.survival && s.survival.parts < 1}
+            onClick={() => { const current = useGame.getState(); if (current.settings.survival && current.survival.parts < 1) return;
+              useGame.setState({surface:{...current.surface,roverImpacts:0},survival:{...current.survival,parts:current.survival.parts-(current.settings.survival?1:0)}}); }}>Repair rover suspension{s.settings.survival ? ' · 1 spare part' : ''}</button>}
+          {busy && <div className="amber" role="status">{taskProgress[sf.task!.kind]} · {fmt((sf.task!.done-t)/HOUR,1)} h left. Use Next event to advance to completion.</div>}
+          {sf.economy && <button className="btn small" onClick={() => s.go('resources')}>Open camp resources</button>}
+          {sf.task && (sf.task.repeat ?? 0) > 1 && <button className="btn small" onClick={() => {
+            const current = useGame.getState();
+            if (current.surface.task) useGame.setState({ surface: { ...current.surface, task: { ...current.surface.task, repeat: 1 } } });
+          }}>Finish this haul and stop</button>}
+          {airborne ? <button className="btn primary" onClick={() => useGame.setState({screen:'drive',driveTarget:sf.tow!.target})}>Resume manual tow</button> : <>
+            {target !== null && driveQuote && <div className="stack">
+              <strong>Selected point · {fmt(Math.abs(target-campX)/1000,1)} km {target >= campX ? 'north' : 'south'}</strong>
+              <p className="muted">{tripDescription(driveQuote)}. Rock and ledges cover about {fmt(driveQuote.rock*100,0)}% of the surveyed route. Check Surface conditions for temporary hazards.</p>
+              {returnQuote && <p className={returnQuote.reachable === false ? 'amber' : 'muted'}>Return from this waypoint · {tripDescription(returnQuote)}.</p>}
+              <div className="row surface-wrap">
+                <button className="btn primary small" disabled={busy || longTrip} onClick={driveManually}>Drive rover yourself</button>
+                <button className="btn small" disabled={busy || longTrip || driveQuote.reachable === false || !tripSeconds(driveQuote)} onClick={drive}>Auto-drive rover</button>
+                <button className="btn small" onClick={() => { view.current.cx = target; view.current.span = 30_000; }}>Zoom to waypoint</button>
+              </div>
+            </div>}
+            {target === null && <button className="btn small" disabled={busy || longTrip} onClick={driveManually}>Take the rover for a drive</button>}
+            {sf.roverX !== null && <button className="btn small" disabled={busy || longTrip} onClick={bringHome}>Bring the rover home</button>}
+          </>}
+          {atFind && <div className="callout tip"><strong>{FIND_TEXT[atFind.kind].name}</strong><p>{FIND_TEXT[atFind.kind].text}</p><button className="btn small" onClick={() => collect(atFind)}>Collect</button></div>}
+        </section>
+        {site && <SurfaceSitePanel sys={sys} site={site} at={t} nearby={!busy && !longTrip && (Math.min(Math.abs(site.x-roverX),Math.abs(site.x-campX)) < 750)} />}
+        {nightFix && <NightFix sys={sys} catalog={catalog} at={t} camp={campX} x={roverX} onKeep={latitude => {
+          const now = useGame.getState();
+          useGame.setState({surface:fieldNote(now.surface,clock.t,'Star fix kept',`Measured latitude ${fmt(Math.abs(latitude),1)}° ${latitude >= 0 ? 'north' : 'south'} at the rover.`)});
+        }} />}
+        {target !== null && !airborne && <section className="panel panel-pad stack surface-card" aria-label="Camp relocation">
+          <details><summary>Tow and redeploy camp</summary>
+            <label className="field">Tow configuration<select className="input" value={assembly} onChange={e => setAssembly(e.target.value as typeof assembly)}>
+              <option value="habitat">Detachable habitat</option><option value="cradle">Whole-ship cradle</option>
+            </select></label>
+            <p>{assembly === 'habitat' ? 'The powered habitat trailer leaves the ship at this site.' : 'The powered cradle moves the ship and habitat together.'}
+              {' '}{fmt(ROVER_RIG[assembly].trailerKg / 1000, 1)} t towed mass, with independent trailer brakes.</p>
+            {towQuote && <p className="muted">{tripDescription(towQuote)} for this load. Packing adds 30 min to an automatic tow.</p>}
+            <p>Panels and plant packed · {Object.values(tracksToPack(s)).filter(Boolean).length} trackers suspended in transit · redeploy together.</p>
+            <div className="row surface-wrap"><button className="btn small" disabled={busy || longTrip || towQuote?.reachable === false || Math.abs(target-campX)<200} onClick={()=>tow(false)}>Pack and auto-tow · {CREW[dutyOperator(s,'tow')].name}</button>
+              <button className="btn small" disabled={busy || longTrip || Math.abs(target-campX)<200 || charge<2000} onClick={()=>tow(true)}>Pack and tow manually</button></div>
+            {shipX !== campX && <button className="btn small" onClick={() => select(shipX,true)}>Set waypoint at the ship</button>}
+          </details>
+          <details><summary>Fly a surface hop</summary>
+            {pads.length ? <div className="row surface-wrap">{pads.map((x,i) => <button className={`btn small ${pad === x ? 'primary' : ''}`} key={x} aria-pressed={pad === x} onClick={()=>setPadChoice(x)}>Pad {i+1} · {fmt(Math.abs(x-target),0)} m offset</button>)}</div> : <p>The scan found no safe pads near this point.</p>}
+            <p className="muted">Sortie reference mass {fmt(hopMass / 1000, 2)} t before propellant. The main launch reserve uses its own mission rating.</p>
+            <label className="row"><input type="checkbox" checked={carryRover} onChange={e=>setCarryRover(e.target.checked)} /> Carry rover aboard</label>
+            <label className="row"><input type="checkbox" checked={crossfeed} onChange={e=>setCrossfeed(e.target.checked)} /> Open launch-fuel cross-feed</label>
+            {hopInfo && <p>{fmt(hopInfo.est,0)} m/s estimated{hopAvailable && allocation ? ` · ${fmt(hopFuelUse(allocation.load, hopInfo.est).kg, 1)} kg propellant` : ''} · {fmt(hopInfo.seconds/60,1)} min{hopInfo.regional ? ` · ballistic coast tops out ${fmt(hopInfo.regional.apex/1000,1)} km above the surface` : ''}. {crossfeed && allocation ? `Up to ${fmt(allocation.load.launchKg, 1)} kg from launch stock (${fmt(reserveDebit(launchReserve, MAIN_DRY_KG, allocation.load.launchKg), 0)} m/s of launch reserve).` : 'The hop tank supplies this flight.'}</p>}
+            {hopInfo && !hopAvailable && <p className="amber">The permitted tanks are short for this hop. Process ice, choose a closer pad, or authorize cross-feed.</p>}
+            <button className="btn primary small" disabled={busy || longTrip || !hopAvailable} onClick={hop}>{hopInfo?.regional ? 'Open regional hop flight' : 'Fly to selected pad'}</button>
+          </details>
+        </section>}
+        {deposit && <IceFieldPanel sys={sys} deposit={deposit} roverHere={iceAtRover && !longTrip && !airborne} campHere={iceAtCamp} busy={busy || airborne}
+          onMine={()=>mine(false)} onHaul={sf.economy ? automatedHaul && rawRemaining(s, deposit) > 0 ? () => mine(true) : undefined :
+            !iceAtCamp && !iceAtRover && !longTrip && sf.roverX === null && haul ? ()=>mine(true) : undefined}
+          repeats={haulRepeats} changeRepeats={setHaulRepeats}
+          haulInfo={automatedHaul ? `First haul · ${fmt(automatedHaul.raw,0)} kg raw material · ${fmt((automatedHaul.done - automatedHaul.start) / HOUR,1)} h including extraction.` :
+            !sf.economy && !iceAtCamp && !iceAtRover && haul ? `Round trip from camp · ${tripDescription(haul)}` : undefined} />}
+        {!sf.economy && <section className="panel panel-pad stack surface-card" aria-label="Surface fuel processing">
+          <h3>Fuel from ice</h3>
+          <p>Recover water from each load and split it into hydrogen and oxygen using the plant. Dirt in the sample reduces the yield.</p>
+          <dl className="kv"><dt>Loads waiting</dt><dd>{sf.iceLoads}</dd><dt>Launch fuel made</dt><dd>{fmt(sf.fuelMade,0)} / {fmt(Math.max(0,iceCap),0)} m/s</dd></dl>
+          <button className="btn small primary" disabled={busy || airborne || iceCapped || sf.iceLoads < 1} onClick={()=>queue('process',rules.isruDays*24*HOUR)}>Process a load · {rules.isruDays} {rules.isruDays === 1 ? 'day' : 'days'}{iceToHop ? ' · hop tank' : ''}</button>
+        </section>}
+        <details className="panel panel-pad surface-card"><summary>Surface conditions</summary>
+          {weather.length ? <ul className="surface-goals">{weather.slice(0,6).map(event => <li key={event.id}>
+            <strong>{SURFACE_EVENT_NAME[event.kind]}</strong><span>{event.at <= t ? 'Active' : `In ${fmt((event.at-t)/HOUR,1)} h`} · around {fmt(event.x/1000,1)} km</span>
+          </li>)}</ul> : <p>No local surface events forecast.</p>}
+        </details>
+        <FieldLog />
         </>}
       </div>
     </div>

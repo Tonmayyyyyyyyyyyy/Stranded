@@ -42,9 +42,9 @@ export function pacingContext(s: GameState) {
   if (s.tutorial.active || s.settings.freeRoam || s.settings.flightPractice || s.schoolOpen || s.phase === 'title' ||
     (s.phase === 'results' && s.debriefSeen)) return null;
   if (s.phase === 'intro' || s.phase === 'prologue') return { act: 'Opening' as const, activity: s.phase === 'intro' ? 'Briefing' : 'Opening landing' };
-  if (s.phase === 'ascent' || s.phase === 'flight' || s.phase === 'landing') return {
+  if (s.phase === 'ascent' || s.phase === 'departure' || s.phase === 'flight' || s.phase === 'landing') return {
     act: 'Flight' as const,
-    activity: s.phase === 'ascent' ? 'Ascent controls' : s.phase === 'landing' ? 'Destination landing' : 'Transfer view',
+    activity: s.phase === 'ascent' ? 'Ascent controls' : s.phase === 'departure' ? 'Departure burn' : s.phase === 'landing' ? 'Destination landing' : 'Transfer view',
   };
   const pending = s.phase === 'play' && completedActs(s).find((n) => !s.actsSeen.includes(n));
   const act = PACING_ACTS[pending || currentAct(s).n];

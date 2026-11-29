@@ -10,11 +10,11 @@ export const INTRO: { title: string; text: string }[] = [
   },
   {
     title: 'Systems report',
-    text: 'Hull: holding. Long-range radio: gone. Star catalogue and most of my memory: corrupted. Fuel: one fixed load. Fold drive: needs parts — and a calibration of this system before it can jump anywhere.',
+    text: 'Hull: holding. Long-range radio: gone. Star catalogue and most of my memory: corrupted. Fuel: a limited launch reserve. Fold drive: needs parts — and a calibration of this system before it can jump anywhere.',
   },
   {
     title: 'Commander Vale',
-    text: 'Four crew in cryo. Commander Vale’s pod is failing; it draws on the same life support as you. That is our clock. It is not a generous one.',
+    text: 'Four crew are in cryo. Vale’s pod is damaged, and the crew still needs oxygen, food, and working life support. Check the supply estimate as you plan the expedition.',
   },
   {
     title: 'A pulse on the radio',

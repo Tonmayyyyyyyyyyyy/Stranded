@@ -4,12 +4,12 @@ import { useGame } from './store';
 import { chapterOf } from './campaign';
 
 export const TRAINING_GROUPS = [
-  { id: 'instruments', title: 'Instruments', lessons: ['measure', 'pendulum', 'horizon', 'twinkle', 'year', 'parallax', 'distance-scale', 'angular', 'moon'] },
+  { id: 'instruments', title: 'Instruments', lessons: ['measure', 'ice-prospecting', 'energy-loops', 'pendulum', 'horizon', 'twinkle', 'year', 'parallax', 'distance-scale', 'angular', 'moon'] },
   { id: 'predictions', title: 'Predictions and uncertainty', lessons: ['estimate', 'honesty', 'propagation'] },
-  { id: 'navigation', title: 'Navigation and planning', lessons: ['mass', 'retrograde', 'synodic', 'kepler', 'deltav', 'hohmann'] },
-  { id: 'ascent', title: 'Ascent', lessons: [] },
-  { id: 'landing', title: 'Entry and landing', lessons: [] },
-  { id: 'advanced', title: 'Advanced chapter techniques', lessons: ['flyby', 'refraction', 'inner', 'ellipse', 'locked', 'slingshot', 'stellar'] },
+  { id: 'navigation', title: 'Navigation and planning', lessons: ['mass', 'retrograde', 'synodic', 'kepler', 'deltav', 'hohmann', 'cruise-navigation', 'course-correction', 'landing-latitude'] },
+  { id: 'ascent', title: 'Ascent', lessons: ['max-q'] },
+  { id: 'landing', title: 'Entry and landing', lessons: ['atmospheric-entry'] },
+  { id: 'advanced', title: 'Advanced chapter techniques', lessons: ['mars-chemistry', 'flyby', 'refraction', 'inner', 'ellipse', 'locked', 'slingshot', 'stellar'] },
 ] as const satisfies readonly { id: string; title: string; lessons: readonly LessonId[] }[];
 export type TrainingGroup = typeof TRAINING_GROUPS[number]['id'];
 
@@ -43,8 +43,8 @@ export function recordTraining(id: string, status: TrainingProgress['status'], a
 
 /** Recommendations are optional; all lessons and exercises remain open. */
 export function recommendedTraining(chapter: number) {
-  const basics = chapter === 1 ? ['lesson:measure', 'exercise:gravity', 'exercise:radius', 'lesson:estimate', 'exercise:planning'] : [];
-  return [...basics, ...chapterOf(chapter).lessons.map((id) => `lesson:${id}`)];
+  const basics = chapter === 1 ? ['lesson:measure', 'exercise:gravity', 'exercise:radius', 'lesson:estimate', 'exercise:planning', 'lesson:cruise-navigation'] : [];
+  return [...basics, ...(chapter === 9 ? ['lesson:mars-chemistry'] : []), ...chapterOf(chapter).lessons.map((id) => `lesson:${id}`)];
 }
 
 export function recordSchoolMilestone(id: string, assisted = false) {

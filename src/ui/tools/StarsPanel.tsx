@@ -1,3 +1,4 @@
+import { currentObservationSite } from '../../game/sim';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ARCSEC, DAY, HOUR } from '../../engine/constants';
 import { nearStarsOf, parallaxOffset } from '../../engine/nearstars';
@@ -50,7 +51,7 @@ export function StarsPanel({ selected, choose, point }: { selected: number; choo
     if (current.starPar.some(o => o.i === selected && Math.floor(o.at / DAY) === Math.floor(now / DAY))) return toast('This star already has a position for today.');
     const noise = (Math.random() + Math.random() + Math.random() - 1.5) * .02 * ARCSEC * live.seeing;
     const v = Math.round((parallaxOffset(sys, st, now) + noise) / (.001 * ARCSEC)) * .001 * ARCSEC;
-    current.set({ starPar: [...current.starPar, { i: selected, at: now, v, source: 'tracker',
+    current.set({ starPar: [...current.starPar, { i: selected, at: now, v, observer: currentObservationSite(), source: 'tracker',
       environment: { instrument: 'telescope', at: now, rawValue: v, seeing: { factor: live.seeing, frozen: false } } }] });
     setMessage('');
     point(selected);

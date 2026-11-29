@@ -1,3 +1,4 @@
+import { currentObservationSite } from '../../game/sim';
 import { useEffect, useRef, useState } from 'react';
 import { DAY, HOUR } from '../../engine/constants';
 import { phaseCaption } from '../../engine/planetPhase';
@@ -42,7 +43,7 @@ export function PhaseWatch({ read, onFrame, onClose }: { read: (at: number) => P
     const { sighting } = read(clock.t);
     if (!sighting) return;
     const previous = s.phaseSightings ?? [];
-    const kept = { ...sighting, note: note.trim() };
+    const kept = { ...sighting, observer: currentObservationSite(), note: note.trim() };
     s.set({ phaseSightings: [...previous.filter((p) => p.at !== kept.at), kept].sort((a, b) => a.at - b.at).slice(-8) });
     setMessage('Telescope view kept.'); setNote('');
     sfx('shutter');

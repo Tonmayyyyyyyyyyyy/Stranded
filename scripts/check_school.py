@@ -22,7 +22,7 @@ with sync_playwright() as p:
         page.evaluate('''()=>{__game.getState().newGame(91,{difficulty:'navigator',sound:false,survival:false,formulas:true});__clock.t=123;__clock.paused=true;__game.setState({phase:'title',savedT:123,sheet:{g:{value:9.81,sigma:.2}}})}''')
         page.get_by_role('button', name='Flight School', exact=False).click()
         lib = library(page)
-        assert lib.locator('[data-training]').count() == 49
+        assert lib.locator('[data-training]').count() == 57
         assert lib.get_by_role('combobox', name='Skill group', exact=True).locator('option').count() == 7
         assert lib.get_by_role('button', name='Open · The distances of the stars', exact=True).is_enabled()
         stellar = lib.locator('[data-training="lesson:stellar"]')
@@ -99,7 +99,7 @@ with sync_playwright() as p:
         page.get_by_role('button', name='Campaign', exact=False).click()
         page.get_by_role('button', name='1 First Light', exact=False).click()
         page.get_by_role('button', name='Train first · recommended modules', exact=True).click()
-        assert library(page).get_by_text('Recommended', exact=True).count() == 5
+        assert library(page).get_by_text('Recommended', exact=True).count() == 6
         close_library(page)
         assert page.get_by_role('button', name='Start chapter 1', exact=True).is_enabled()
         # Open the library from a live expedition and return with its clock/data intact.
@@ -144,4 +144,4 @@ with sync_playwright() as p:
         assert not errors, errors
         page.close()
     browser.close()
-print('PASS 49-module library, filters/search, skip/view/complete/repeat, guided exercise and assisted completion, chapter recommendations, optional campaign start, safe return to title/live expedition at phone/desktop widths')
+print('PASS 57-module library, filters/search, skip/view/complete/repeat, guided exercise and assisted completion, chapter recommendations, optional campaign start, safe return to title/live expedition at phone/desktop widths')

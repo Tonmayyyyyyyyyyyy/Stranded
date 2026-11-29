@@ -1,3 +1,4 @@
+import { currentObservationSite } from '../../game/sim';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DAY, HOUR } from '../../engine/constants';
 import { sfx } from '../../game/audio';
@@ -62,7 +63,7 @@ export function FlareMonitor({ onClose }: { onClose: () => void }) {
     if (state.phase !== 'play' || (previous && previous.end > start)) return;
     const end = start + duration * DAY;
     if (end >= lifeSupportEnd(state, system)) { setMessage('Choose a shorter session within your remaining supplies.'); return; }
-    state.set({ flareSessions: [...state.flareSessions, { start, end, clouds: state.settings.survival }] });
+    state.set({ flareSessions: [...state.flareSessions, { start, end, observer: currentObservationSite(), clouds: state.settings.survival }] });
     setShowSession('latest'); setMessage(''); sfx('log');
   }
 

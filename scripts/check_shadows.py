@@ -43,7 +43,7 @@ with sync_playwright() as p:
         page.evaluate("__game.getState().newGame(91,{difficulty:'navigator',sound:false,survival:false,formulas:false});__clock.t=123;__clock.paused=true;__game.setState({phase:'title',savedT:123,sheet:{g:{value:9.81,sigma:.2}},training:{},schoolRewards:{patches:{},cards:{},milestones:{}}})")
         page.get_by_role('button',name='Flight School',exact=False).click()
         library=page.get_by_role('region',name='Flight School library',exact=True)
-        assert library.locator('[data-training]').count()==49
+        assert library.locator('[data-training]').count()==57
         library.locator('[data-training="exercise:shadows"]').get_by_role('button',name=re.compile('^Open')).click()
         page.wait_for_function('__game.getState().schoolSession?.id==="shadows"')
         expect(page.locator('.lesson-modal')).to_be_visible()

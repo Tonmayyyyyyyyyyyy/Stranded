@@ -1,3 +1,4 @@
+import { currentObservationSite } from '../../game/sim';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DAY, HOUR } from '../../engine/constants';
 import { sfx } from '../../game/audio';
@@ -85,7 +86,7 @@ export function OccultationWatch({ read, onCentre, onWiden, onClose }: { read: (
         setNotice('A watch covering this passage is already in your log.');
         return;
       }
-      useGame.setState({ occultations: [...existing, record].sort((a, b) => a.visible - b.visible) });
+      useGame.setState({ occultations: [...existing, { ...record, observer: currentObservationSite() }].sort((a, b) => a.visible - b.visible) });
       setDraft(null);
       setLastVisible(at);
       setNotice('Occultation kept in your watch log.');

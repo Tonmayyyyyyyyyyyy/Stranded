@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react';
+import { Crew } from './Crew';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { clock } from '../game/clock';
+import { economyFor } from '../game/economy';
 import { checkMissions } from '../game/sim';
 import { ECHO } from '../game/echo';
 import { modeOf } from '../game/modes';
@@ -20,11 +23,14 @@ import { ActCard } from './ActCard';
 import { ProbeBay } from './tools/ProbeBay';
 import { RoverDrive } from './tools/RoverDrive';
 import { SurfaceMap } from './tools/SurfaceMap';
+import { toast } from './common/widgets';
+import { ResourceWorkshop } from './tools/ResourceWorkshop';
 import { Gnomon } from './tools/Gnomon';
 import { isCadetExpedition } from '../game/cadetGuidance';
 
 const NAV: { screen: Screen; label: string; ico: string }[] = [
   { screen: 'hub', label: 'Camp', ico: '⛺' },
+  { screen: 'crew', label: 'Crew', ico: '◇' },
   { screen: 'observatory', label: 'Sky', ico: '🔭' },
   { screen: 'sheet', label: 'Sheet', ico: '✦' },
   { screen: 'launch', label: 'Launch', ico: '🚀' },
@@ -35,9 +41,27 @@ export function Game() {
   const screen = useGame((s) => s.screen);
   const go = useGame((s) => s.go);
   const tutorial = useGame((s) => s.tutorial.active);
+  const freeRoam = useGame(s => !!s.settings.freeRoam);
+  const resourceNotice = useGame(s => s.surface.economy?.notice);
+  const deliveredNotice = useRef(resourceNotice?.at);
+  const economyReady = useGame(s => !!s.surface.economy);
+  const legacyTask = useGame(s => s.surface.task);
   const stellar = useGame(s => s.chapter === 8);
   const [openStars, setOpenStars] = useState(false);
   const [launchWindow, setLaunchWindow] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    const s = useGame.getState();
+    if (economyReady || tutorial || s.schoolSession || legacyTask) return;
+    useGame.setState({ surface: { ...s.surface, economy: economyFor(s, clock.t), iceLoads: 0, iceQueue: [] } });
+  }, [economyReady, tutorial, legacyTask]);
+
+  useEffect(() => {
+    if (resourceNotice && deliveredNotice.current !== resourceNotice.at) {
+      deliveredNotice.current = resourceNotice.at;
+      toast(resourceNotice.detail);
+    }
+  }, [resourceNotice]);
 
   useEffect(() => {
     const g = useGame.getState();
@@ -48,6 +72,7 @@ export function Game() {
   return (
     <div className="screen">
       {screen === 'hub' && <Hub />}
+      {screen === 'crew' && <Crew />}
       {screen === 'pendulum' && <Pendulum />}
       {screen === 'hill' && <Hill />}
       {screen === 'observatory' && <Observatory startOnStars={openStars} />}
@@ -56,6 +81,7 @@ export function Game() {
       {screen === 'launch' && (stellar ? <FoldNavigation openStars={() => { setOpenStars(true); go('observatory'); }} />
         : <Launch launchWindow={launchWindow} clearLaunchWindow={setLaunchWindow} />)}
       {screen === 'workshop' && <Workshop />}
+      {screen === 'resources' && <ResourceWorkshop />}
       {screen === 'codex' && <Codex />}
       {screen === 'probe' && <ProbeBay />}
       {screen === 'map' && <SurfaceMap />}
@@ -64,14 +90,14 @@ export function Game() {
       <Hud onLaunchWindow={(at) => { setLaunchWindow(at); go('launch'); }} />
       {screen === 'hub' && !tutorial && <MissionPanel />}
       <nav className="nav panel" data-tut="nav">
-        {NAV.map((n) => (
+        {NAV.filter(n => n.screen !== 'crew' || !tutorial && !freeRoam).map((n) => (
           <button key={n.screen} data-tut={`nav-${n.label.toLowerCase()}`} className={`btn ghost ${screen === n.screen ? 'active' : ''}`} onClick={() => { if (n.screen === 'observatory') setOpenStars(stellar); go(n.screen); }}>
             <span className="ico">{n.ico}</span>
             {stellar && n.screen === 'launch' ? 'Fold' : n.label}
           </button>
         ))}
       </nav>
-      {!tutorial && <Echo />}
+      {!tutorial && screen !== 'crew' && screen !== 'codex' && <Echo />}
       <ActCard />
     </div>
   );

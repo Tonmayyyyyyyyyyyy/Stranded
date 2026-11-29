@@ -4,8 +4,19 @@ export type FlightAction = 'left' | 'right' | 'thrust';
 export function createFlightInput() {
   const sources: Record<FlightAction, Set<string>> = { left: new Set(), right: new Set(), thrust: new Set() };
   const held = { left: false, right: false, thrust: false };
+  let throttleSetting = 0;
   return {
     held,
+    get throttleSetting() { return throttleSetting; },
+    get throttle() { return held.thrust ? 1 : throttleSetting / 100; },
+    setThrottle(percent: number) {
+      if (Number.isFinite(percent)) throttleSetting = Math.round(Math.max(0, Math.min(100, percent)));
+    },
+    cutThrottle() {
+      throttleSetting = 0;
+      sources.thrust.clear();
+      held.thrust = false;
+    },
     set(action: FlightAction, source: string, on: boolean) {
       if (on) sources[action].add(source);
       else sources[action].delete(source);
@@ -15,6 +26,7 @@ export function createFlightInput() {
       return changed;
     },
     clear() {
+      throttleSetting = 0;
       for (const action of ['left', 'right', 'thrust'] as const) {
         sources[action].clear();
         held[action] = false;

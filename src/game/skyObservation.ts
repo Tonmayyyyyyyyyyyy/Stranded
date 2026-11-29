@@ -1,3 +1,4 @@
+import type { ObservationSite } from '../engine/flightSites';
 import { DAY, DEG, TAU } from '../engine/constants';
 import { localFrame, toHorizontal, topocentric, type CatalogStar } from '../engine/sky';
 import type { StarSystem } from '../engine/types';
@@ -16,6 +17,7 @@ export interface SkyLight {
   variation: 'steadier' | 'slight variation' | 'stronger variation'; tint: string;
 }
 export interface SkySighting {
+  observer?: ObservationSite;
   id: string; key: string; code: string; at: number;
   lon: number; lat: number; step: number; instrument: 'wide' | 'scope'; note: string;
   /** Angular aiming allowance (degrees) for a centred moving-light sighting. */
@@ -33,7 +35,7 @@ export function skyDirection(sys: StarSystem, catalog: CatalogStar[], ref: SkyRe
   if (ref.kind === 'relay') return unit(relayTopocentric(sys, at, sys.site));
   return unit(topocentric(sys, ref.kind === 'giant' ? 'giant' : ref.kind, at, sys.site));
 }
-export const skyline = (land: Landscape, az: number) => Math.max(0, ...land.ridges.map((ridge) => ridge.alt(az)));
+export const skyline = (land: Landscape, az: number) => Math.max(land.horizon ?? 0, ...land.ridges.map((ridge) => ridge.alt(az)));
 
 /** Uses the same daylight limit, skyline and field projection as the wide view. */
 export function visibleSkyLights(sys: StarSystem, catalog: CatalogStar[], at: number, camera: Camera, land: Landscape, obscured = false): SkyLight[] {

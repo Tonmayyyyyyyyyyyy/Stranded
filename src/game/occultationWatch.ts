@@ -1,9 +1,10 @@
+import type { ObservationSite } from '../engine/flightSites';
 import { DAY, HOUR } from '../engine/constants';
 import type { TimedValue } from './store';
 
 export type MoonImage = 'visible' | 'fading' | 'dark';
 export interface MoonFrame { at: number; image: MoonImage }
-export interface OccultationRecord {
+export interface OccultationRecord { observer?: ObservationSite;
   visible: number;
   hidden: number;
   stillHidden: number;

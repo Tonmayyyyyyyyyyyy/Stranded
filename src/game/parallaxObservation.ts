@@ -1,3 +1,4 @@
+import type { ObservationSite } from '../engine/flightSites';
 import { ARCSEC } from '../engine/constants';
 import { angleBetween, cross, norm, sub, unit, type Vec3 } from '../engine/vec';
 
@@ -5,6 +6,7 @@ import { angleBetween, cross, norm, sub, unit, type Vec3 } from '../engine/vec';
 export interface CameraMark { x: number; y: number }
 export type JumpDirection = 'left' | 'right' | 'up' | 'down' | 'unresolved';
 export interface ParallaxPair {
+  observers?: { A: ObservationSite; B: ObservationSite };
   id: string; at: number; dirA: Vec3; dirB: Vec3; radius: number;
   baseline: number; projectedBaseline: number; seeing: number; roverDistance: number;
   marks: { A: CameraMark | null; B: CameraMark | null }; viewedB: boolean;
@@ -13,6 +15,7 @@ export interface ParallaxPair {
 export interface ParallaxComparison { dx: number; dy: number; shift: number; direction: JumpDirection }
 export interface ParallaxInvestigationRecord { captureId: string; at: number; projectedBaseline: number; prediction: JumpDirection; comparison: ParallaxComparison }
 export interface ParallaxReading {
+  observers?: ParallaxPair['observers'];
   captureId: string; baseline: number; projectedBaseline: number; shift: number;
   markA: CameraMark; markB: CameraMark;
 }

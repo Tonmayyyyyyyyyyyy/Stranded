@@ -1,3 +1,10 @@
+import { CrewOutcome, Homecoming } from './CrewOutcome';
+import { StoryInvestigations } from '../StoryInvestigations';
+import { EvidenceBoard } from '../Crew';
+import { ArrivalFirstLook } from './ArrivalFirstLook';
+import { ARRIVAL_NAME } from './ArrivalRoutes';
+import { norm, sub } from '../../engine/vec';
+import { TransferKey, TransferMap } from './TransferMap';
 import { PacingReportButton } from '../common/PacingReport';
 import { ArchiveButton } from '../tools/ArchiveButton';
 import { SolarSystemReference } from './SolarSystemReference';
@@ -70,17 +77,6 @@ function outcomeMessage(kind: string, inCruise: boolean) {
   return kind === 'expired' && inCruise ? { ...info, text: 'Ship supplies ran out during the coast.' } : info;
 }
 
-function EchoQuote({ text }: { text: string }) {
-  return (
-    <div className="muted" style={{ fontStyle: 'italic', fontSize: 14, margin: '10px auto 0', maxWidth: 560 }}>
-      <span className="mono blue" style={{ fontStyle: 'normal', fontSize: 11, letterSpacing: '0.14em', marginRight: 6 }}>
-        ECHO
-      </span>
-      “{text}”
-    </div>
-  );
-}
-
 /**
  * After a failed flight, modes with rewinds offer one before the debrief: the
  * debrief shows the true values, so seeing it ends the chance to rewind.
@@ -90,6 +86,7 @@ export function Results() {
   const mode = modeOf(s.settings.difficulty);
   const kind = s.foldJump ? 'success' : s.outcome?.result.outcome ?? 'expired';
   const canRewind = !s.settings.freeRoam && !s.tutorial.active && kind !== 'success' && (kind !== 'expired' || !!s.outcome?.cruise) && !s.debriefSeen && s.rewindsUsed < mode.rewinds && hasPrelaunch();
+  if (kind === 'success' && s.chapter === 9 && !s.settings.freeRoam && !s.tutorial.active && !s.narrative.events.includes('home-debrief')) return <Homecoming onDebrief={() => { const g=useGame.getState(); useGame.setState({ narrative: { ...g.narrative, events:[...g.narrative.events,'home-debrief'] } }); }} />;
   if (!canRewind) return <Debrief />;
   const info = outcomeMessage(kind, !!s.outcome?.cruise);
   const left = mode.rewinds - s.rewindsUsed;
@@ -102,7 +99,7 @@ export function Results() {
             {info.title}
           </h1>
           <div className="muted">{named(info.text)}</div>
-          <EchoQuote text={named(info.echo)} />
+          <CrewOutcome kind={kind} />
           <p style={{ margin: '8px 0 0', fontSize: 14 }}>
             ECHO kept the ship’s state from just before launch. You can go back to the launch planner, re-check your numbers and take more
             measurements — the clock goes back too.
@@ -132,7 +129,7 @@ function Debrief() {
   const scoredForecasts = s.predictions.filter((p) => !p.fieldTrial && p.result);
   const fieldComparisons = s.predictions.filter((p) => p.fieldTrial && p.result).length;
   const mode = modeOf(s.settings.difficulty);
-  const { system: sys } = currentWorld();
+  const { system: sys, catalog } = currentWorld();
   const outcome = s.outcome;
   const fold = s.foldJump;
   const kind = fold ? 'success' : outcome?.result.outcome ?? 'expired';
@@ -141,7 +138,9 @@ function Debrief() {
     echo: 'I can place Mira’s final chart now. I remember where it leads.' } : waitingForFold ? {
     title: 'Supplies exhausted', cls: 'red', text: 'Camp supplies ran out before the Kestrel could jump.',
     echo: 'I’ve saved the survey. The ship is switching to emergency power.',
-  } : outcomeMessage(kind, !!outcome?.cruise);
+  } : kind === 'success' && s.arrival && s.arrival.landing !== 'skipped'
+    ? { title: 'Landed safely', cls: 'green', text: 'You reached the destination and touched down.', echo: 'We’re down. Take a look outside, Navigator. We made it.' }
+    : outcomeMessage(kind, !!outcome?.cruise);
   const sheet: Primaries = outcome?.sheet ?? s.sheet;
   const variant = variantOf(sys.features);
   const truth = truthValues(sys, sheet, probeTruth(s));
@@ -158,6 +157,7 @@ function Debrief() {
   const grade = gradeRun({ measurementPoints, fuelLeftFraction, daysLeftFraction, hintsUsed: s.hintsUsed, success: kind === 'success', penalty: s.rewindsUsed * mode.rewindPenalty - landingBonus(s.arrival) - (scored ? sharpEyePoints(s) : 0), predictionPoints: predictionPoints(s), multiplier: challengeBonus(s) });
   const [copied, setCopied] = useState(false);
   const [eclipseOpen, setEclipseOpen] = useState(false);
+  const [firstLook, setFirstLook] = useState(false);
   const eclipseButton = useRef<HTMLButtonElement>(null);
   const affected = affectedReadings(s);
 
@@ -165,7 +165,8 @@ function Debrief() {
   // replacing it with the truth and flying the same departure again.
   const budget = useMemo(() => {
     if (!outcome) return [];
-    const base = outcome.result.correctionCost;
+    const base = outcome.navigation?.burn ? simulateLaunch(sys, outcome.plan).correctionCost : (outcome.departure ? outcome.departure.plannedCorrection : outcome.result.correctionCost);
+    if (base === null) return [];
     const out: { k: QuantityKey; saved: number }[] = [];
     for (const k of keysFor(variant)) {
       if (!sheet[k]) continue;
@@ -186,7 +187,10 @@ function Debrief() {
     if (!s.debriefSeen && !s.settings.freeRoam) useGame.setState({ debriefSeen: true });
     const g0 = useGame.getState();
     // Reaching the beacon: the Halcyon cache and the chapter's journal pages.
-    if (kind === 'success') chapterOf(g0.chapter).successLogs.forEach((id) => unlockLog(id));
+    if (kind === 'success') {
+      chapterOf(g0.chapter).successLogs.forEach((id) => unlockLog(id));
+      unlockLog(`mira-note-${g0.chapter}`, false);
+    }
     if (kind === 'success' && CHAPTER_CODEX[g0.chapter]) g0.unlock('codex', CHAPTER_CODEX[g0.chapter]);
     // Anomalies met in this run get their Codex cards.
     for (const r of affectedReadings(g0)) g0.unlock('codex', r.key === 'g' ? 'windAnom' : 'humidAnom');
@@ -213,6 +217,7 @@ function Debrief() {
         assisted: assistedFlight(g) || undefined,
         sharpEyePolicy: SHARP_EYE_POLICY,
         camp: g.camp,
+        landingPrecision: g.arrival?.precision,
         predictions: { made: g.predictions.filter((p) => !p.fieldTrial && p.result).length, inside: g.predictions.filter((p) => !p.fieldTrial && p.result && p.result.z <= 1).length },
         rows: rows.filter((r) => r.e && r.sc).map((r) => ({ k: r.k, value: r.e!.value, sigma: r.e!.sigma, truth: truth[r.k], z: r.sc!.z })),
       };
@@ -245,6 +250,7 @@ function Debrief() {
   return (
     <div className="screen scroll" style={{ background: 'radial-gradient(ellipse at 50% 0%, #10204a 0%, #05070f 65%)' }}>
       <div style={{ maxWidth: 960, margin: '0 auto', padding: 'calc(24px + var(--safe-top)) 14px 40px' }} className="stack">
+        {kind === 'success' && !s.settings.freeRoam && !s.tutorial.active && <details className="panel panel-pad"><summary>Investigate the recovered Halcyon records</summary><StoryInvestigations key={`${s.runId}-${s.chapter}`} /><EvidenceBoard /></details>}
         <div className="panel panel-pad" style={{ textAlign: 'center' }} data-tut="results-grade">
           <div className="meter-label">
             {s.settings.freeRoam ? 'Free Roam · not scored · ' : assisted ? 'Assisted journey · unscored · ' : 'Mission debrief · '}
@@ -258,8 +264,19 @@ function Debrief() {
             {fmt(outcome.cruise.elapsed / DAY, 1)} days traveled · {fmt(outcome.cruise.airLeft, 1)} days of air left
             {outcome.cruise.foodLeft !== undefined && ` · ${fmt(outcome.cruise.foodLeft, 1)} days of food left`}
           </div>}
+          {s.arrival?.coordinate && s.arrival.at !== undefined && <div className="row" style={{ justifyContent: 'center', margin: '12px 0' }}>
+            <button className="btn primary" onClick={() => setFirstLook(true)}>First look from the landing site</button>
+          </div>}
+          {firstLook && s.arrival?.coordinate && s.arrival.at !== undefined && <ArrivalFirstLook sys={sys} catalog={catalog}
+            site={s.arrival.coordinate} at={s.arrival.at} logs={s.logs} names={s.names} onClose={() => setFirstLook(false)} />}
+          {outcome?.result.path?.length ? <details className="transfer-debrief">
+            <summary>Review the flown trajectory</summary>
+            <TransferMap outcome={outcome} sys={sys} at={(outcome.cruise?.departedAt ?? outcome.plan.departTime) + (outcome.cruise?.elapsed ?? outcome.plan.tof)} flown />
+            <TransferKey outcome={outcome} flown />
+            {outcome.result.correctedMiss !== undefined && <p className="muted">Uncorrected closest approach {fmt(outcome.result.missUncorrected / 1000, 0)} km · corrected {fmt(outcome.result.correctedMiss / 1000, 0)} km.</p>}
+          </details> : null}
           {assisted && <div className="callout tip" style={{ textAlign: 'left' }}>This journey used ECHO flight assistance or did not complete the required manual phases. Your measurements and story progress are preserved. No hard-mode score, grade, achievement or challenge unlock is awarded.</div>}
-          {!s.tutorial.active && (!s.settings.freeRoam || s.settings.freeRoamGuidance) && <EchoQuote text={named(info.echo)} />}
+          {!s.tutorial.active && (!s.settings.freeRoam || s.settings.freeRoamGuidance) && <CrewOutcome kind={kind} />}
           <div className="row" style={{ justifyContent: 'center', gap: 28, marginTop: 14 }}>
             {scored && <div>
               <div style={{ fontFamily: 'var(--display)', fontSize: 64, fontWeight: 700, lineHeight: 1 }} className={grade.letter === 'F' ? 'red' : 'blue'}>
@@ -279,6 +296,16 @@ function Debrief() {
                 <dd>{outcome ? `${fmt(outcome.result.fuelLeft / 1000, 3)} km/s` : '—'}</dd>
                 <dt>Course corrections</dt>
                 <dd>{outcome ? `${fmt(outcome.result.correctionCost, 0)} m/s` : '—'}</dd>
+                {outcome?.navigation?.burn && <>
+                  <dt>Correction pilot</dt><dd>{{ manual: 'Navigator', echo: 'ECHO', none: 'Coasted' }[outcome.navigation.burn.pilot]}</dd>
+                  <dt>Correction execution error</dt><dd>{fmt(norm(sub(outcome.navigation.burn.delivered.vector, outcome.navigation.burn.requested.vector)), 1)} m/s</dd>
+                  <dt>Correction planned / spent</dt><dd>{fmt(outcome.navigation.burn.requested.spent, 1)} / {fmt(outcome.result.correctionCost, 1)} m/s</dd>
+                </>}
+                {!!outcome?.navigation?.observations.length && outcome.navigation.fix && <>
+                  <dt>Optical sightings</dt><dd>{outcome.navigation.observations.length} logged</dd>
+                  <dt>Estimated uncorrected separation at planned arrival</dt>
+                  <dd>{fmt(outcome.navigation.fix.arrivalSeparation / 1000, 0)} km</dd>
+                </>}
               </>}
               {scored && <><dt>Hints used</dt><dd>{s.hintsUsed}</dd></>}
               {scoredForecasts.length > 0 && (
@@ -298,6 +325,11 @@ function Debrief() {
                   </dd>
                 </>
               )}
+              {outcome?.approach && <>
+                <dt>Arrival approach</dt><dd>{ARRIVAL_NAME[outcome.approach.route.kind]}</dd>
+                {outcome.approach.peakPressure !== undefined && <><dt>Peak entry pressure</dt><dd>{fmt(outcome.approach.peakPressure / 1000, 1)} kPa</dd></>}
+              </>}
+              {s.arrival?.precision !== undefined && <><dt>Precision landing medal</dt><dd>{fmt(s.arrival.precision, 0)} m from pad{scored && ' · +8 base pts'}</dd></>}
               {s.arrival && s.arrival.landing !== 'skipped' && (
                 <>
                   <dt>Landing</dt>
@@ -341,10 +373,28 @@ function Debrief() {
           </div>
         </div>
 
+        {outcome?.departure && <section className="panel panel-pad stack" aria-label="Departure burn review">
+          <b>Departure burn</b>
+          <dl className="kv">
+            <dt>Reference climb allowance</dt><dd>{fmt(outcome.departure.climbAllowance, 0)} m/s</dd>
+            <dt>Flown ascent</dt><dd>{fmt(outcome.departure.ascentDv, 0)} m/s</dd>
+            <dt>Planned orbital burn</dt><dd>{outcome.departure.plannedDv === null ? '—' : `${fmt(outcome.departure.plannedDv, 0)} m/s`}</dd>
+            <dt>Flown orbital burns</dt><dd>{fmt(outcome.departure.flownDv, 0)} m/s{outcome.departure.echoed ? ' · ECHO participated' : ''}</dd>
+            {outcome.departure.ignitionOffset !== null && <>
+              <dt>First ignition</dt><dd>{Math.abs(outcome.departure.ignitionOffset) < .5 ? 'On cue' : `${fmt(Math.abs(outcome.departure.ignitionOffset), 0)} s ${outcome.departure.ignitionOffset > 0 ? 'late' : 'early'}`}</dd>
+            </>}
+            {outcome.departure.escapeError !== null && <><dt>Escape velocity difference</dt><dd>{fmt(outcome.departure.escapeError, 0)} m/s</dd></>}
+            {outcome.departure.plannedCorrection !== null && <>
+              <dt>Correction with planned escape</dt><dd>{fmt(outcome.departure.plannedCorrection, 0)} m/s</dd>
+              <dt>Correction after flown escape</dt><dd>{fmt(outcome.result.correctionCost, 0)} m/s</dd>
+            </>}
+          </dl>
+          {outcome.departure.plannedCorrection !== null && <div className="muted">The planned escape comparison uses the same worksheet and its intended departure. The flown result includes the executed burn and departure time.</div>}
+        </section>}
         {budget.length > 0 && (
           <div className="panel panel-pad stack" data-tut="results-budget">
             <h2 style={{ fontSize: 18 }}>Where your fuel went</h2>
-            <div className="muted" style={{ fontSize: 13 }}>Correction fuel saved if that one measurement had been perfect:</div>
+            <div className="muted" style={{ fontSize: 13 }}>{outcome?.departure ? 'Correction fuel saved with the planned escape if that one measurement had been perfect.' : 'In the automatic-correction model, fuel saved if that one measurement had been perfect:'}</div>
             {budget.every((b) => b.saved < 0.5) && <div className="faint" style={{ fontSize: 13 }}>No single measurement cost a whole m/s: the corrections were small all round.</div>}
             {budget.filter((b) => b.saved >= 0.5).slice(0, 6).map((b) => (
               <div key={b.k} className="row" style={{ gap: 10 }}>
@@ -430,7 +480,7 @@ function Debrief() {
             <div className="muted">Look through the destination beacon’s camera for the moon’s next daytime passage.</div>
             <button ref={eclipseButton} className="btn small" onClick={() => setEclipseOpen(true)}>Open beacon eclipse watch</button>
             {eclipseOpen && <BeaconEclipseWatch system={sys}
-              arrivalAt={outcome.plan.departTime + (outcome.cruise?.elapsed ?? outcome.plan.tof)} close={() => { setEclipseOpen(false); requestAnimationFrame(() => eclipseButton.current?.focus()); }} />}
+              arrivalAt={s.arrival?.at ?? (outcome.cruise?.departedAt ?? outcome.plan.departTime) + (outcome.cruise?.elapsed ?? outcome.plan.tof)} close={() => { setEclipseOpen(false); requestAnimationFrame(() => eclipseButton.current?.focus()); }} />}
           </section>
         )}
 
@@ -452,9 +502,9 @@ function Debrief() {
 }
 
 /** A good landing at the beacon is worth a little: the peak of the run. */
-function landingBonus(a: { landing: string } | null) {
+function landingBonus(a: { landing: string; precision?: number } | null) {
   if (!a) return 0;
-  return a.landing === 'clean' ? 60 : a.landing === 'rough' ? 20 : 0;
+  return a.landing === 'clean' ? 60 + (a.precision === undefined ? 0 : 8) : a.landing === 'rough' ? 20 : 0;
 }
 
 /** Use the player's (or chapter 9's real) name for the blue planet in debrief text. */

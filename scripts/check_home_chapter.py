@@ -1,5 +1,6 @@
 """Exercise Chapter 9 through Mars flight, Earth transit tracking and the debrief."""
 from pathlib import Path
+import os
 import re
 import shutil
 
@@ -21,8 +22,8 @@ SURVEY = """async () => {
   window.__homeTransits = { targets, DAY };
   __clock.t = Math.max(0, targets[0] - 2 * DAY);
   __clock.paused = true;
-  __game.setState({phase:'play', screen:'observatory', identified:true,
-    missionsDone:['parallax','disk'], actsSeen:[1,2,4,5], storyQueue:[], echo:[]});
+  __game.setState({phase:'play', screen:'observatory', identified:true, narrative:{...__game.getState().narrative,active:null},
+    storyPreference:'logs', missionsDone:['parallax','disk'], actsSeen:[1,2,4,5], storyQueue:[], echo:[]});
   __clock.emit();
 }"""
 
@@ -57,7 +58,7 @@ def test_home(page, width, height):
     page.set_default_timeout(20000)
     faults = []
     page.on('pageerror', lambda e: faults.append(str(e)))
-    page.goto('http://127.0.0.1:5181/', wait_until='domcontentloaded')
+    page.goto(os.environ.get('STRANDED_URL', 'http://127.0.0.1:5173/'), wait_until='domcontentloaded')
     page.wait_for_function('Boolean(window.__game && window.__prologue) || window.__game?.getState().phase === "title"')
     page.evaluate(START)
     expect(page.get_by_text('Mars arrival', exact=True)).to_be_visible()
@@ -84,19 +85,19 @@ def test_home(page, width, height):
     page.wait_for_function("__prologue.sim.current.d.chute === 'open'")
     if width == 1440:
         page.get_by_role('button', name='Resume flight', exact=True).click()
-        # Scripted throttle uses the same path as the Burn control. The fixture
+        # Scripted throttle uses the same path as the throttle slider. The fixture
         # puts the ship over flat terrain so this specifically measures braking.
         landing = page.evaluate("""() => new Promise(resolve => {
           const p=__prologue, timeout=performance.now()+90000;
           const pulse=setInterval(()=>{
             const s=p.sim.current;
             if(s.stage==='landed' || performance.now()>timeout) {
-              clearInterval(pulse); p.input.current.thrust=false;
-              resolve({result:s.result, fuel:s.d.fuel}); return;
+              clearInterval(pulse); p.controls.cutThrottle();
+              resolve({result:s.result, fuel:s.d.fuel, vertical:s.d.vy, lateral:s.d.vx, tilt:s.d.th, rescued:s.rescued}); return;
             }
             const h=Math.max(0,s.d.y-p.terrain.height(s.d.x));
             const limit=Math.min(85,Math.sqrt(2*(p.params.thrust-p.params.g)*h*.6+9));
-            p.input.current.thrust=(-s.d.vy>limit);
+            p.controls.setThrottle(-s.d.vy>limit ? 100 : 0);
           }, 16);
         })""")
         assert landing['result']['touch'] == 'clean', landing
@@ -112,6 +113,8 @@ def test_home(page, width, height):
     expect(page.get_by_role('img', name='Solar-camera transit readings')).to_be_visible()
     page.get_by_role('button', name='Fit latest transit').click()
     page.get_by_role('button', name='Log this transit').click()
+    expect(page.get_by_text('Act III complete', exact=False)).to_have_count(0)
+    page.locator('[data-tut=nav-camp]').click()
     expect(page.get_by_role('heading', name='Earth', exact=True)).to_be_visible()
     expect(page.get_by_text('Act III complete', exact=False)).to_be_visible()
     assert page.evaluate("__game.getState().missionsDone.includes('transit') && __game.getState().oppPicks.length === 1")
@@ -121,7 +124,8 @@ def test_home(page, width, height):
     page.wait_for_function('__prologue.params.rho0 === 1.217 && __prologue.params.scaleH === 8500')
     page.get_by_role('button', name='Skip', exact=True).click()
     page.wait_for_function("__game.getState().phase === 'results' && __game.getState().campaign[9]?.done")
-    page.evaluate('__game.setState({storyQueue:[]})')
+    expect(page.get_by_role('heading', name='A sky with names')).to_be_visible()
+    page.get_by_role('button', name='Open the mission debrief').click()
     ref = page.get_by_role('region', name='Mars and Earth reference comparison')
     expect(ref.get_by_text('inside your range', exact=False).first).to_be_visible()
     expect(ref.get_by_text('outside your range', exact=False).first).to_be_visible()
@@ -142,6 +146,8 @@ def test_home(page, width, height):
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=shutil.which('chromium'))
     for width, height in [(390, 844), (844, 390), (1440, 900)]:
+        if os.environ.get('TEST_WIDTH') and width != int(os.environ['TEST_WIDTH']):
+            continue
         page = browser.new_page(viewport={'width': width, 'height': height}, reduced_motion='reduce')
         test_home(page, width, height)
         page.close()

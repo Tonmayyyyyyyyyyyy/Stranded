@@ -1,3 +1,4 @@
+import { siteLocation } from '../engine/flightSites';
 import { selectedDistanceReading } from './distanceScale';
 import { conditionUncertainty } from './measurementEnvironment';
 import { projectedBaseline } from './parallaxObservation';
@@ -137,7 +138,7 @@ export function doStarLog() {
   const sys = sysNow();
   const previous = useGame.getState().starObs.at(-1);
   if (previous && clock.t - previous.at < .5 * DAY) return;
-  useGame.setState((s) => ({ starObs: [...s.starObs, { at: clock.t, v: starLongitude(sys, clock.t, sys.site) + rng.normal(0, 0.02 * DEG), source: 'echo' }] }));
+  useGame.setState((s) => ({ starObs: [...s.starObs, { at: clock.t, observer: s.camp?.coordinate ?? siteLocation(sys, 'home', sys.site, 'camp'), v: starLongitude(sys, clock.t, sys.site) + rng.normal(0, 0.02 * DEG), source: 'echo' }] }));
 }
 
 export function doOpposition(index: number) {

@@ -1,3 +1,4 @@
+import { currentObservationSite } from '../../game/sim';
 import { useEffect, useRef, useState } from 'react';
 import { DAY, HOUR } from '../../engine/constants';
 import { sfx } from '../../game/audio';
@@ -49,7 +50,7 @@ export function EclipseWatch({ read, centre, widen, close }:
     const s = useGame.getState(), at = clock.t, live = read(at);
     if (s.phase !== 'play' || clock.rate > 60 || !live.image) return;
     const existing = s.eclipseSightings ?? [];
-    const recorded = { at, image: live.image, note: note.trim() };
+    const recorded = { at, observer: currentObservationSite(), image: live.image, note: note.trim() };
     useGame.setState({ eclipseSightings: [...existing.filter((r) => r.at !== at), recorded].sort((a, b) => a.at - b.at) });
     setMessage(existing.some((r) => r.at === at) ? 'Sighting updated.' : 'Moon sighting kept.');
     setNote('');

@@ -7,13 +7,15 @@ import { dirFromAltAz, type Projector } from './projection';
 import { drawStarship } from './ship';
 import { drawRover } from './rover';
 
-export type StationKind = 'ship' | 'observatory' | 'pendulum' | 'rover' | 'hill' | 'workshop' | 'probe' | 'gnomon';
+export type StationKind = 'ship' | 'observatory' | 'pendulum' | 'rover' | 'hill' | 'workshop' | 'solar' | 'probe' | 'gnomon';
 
 export interface Station {
   kind: StationKind;
   az: number;
   alt: number; // base altitude angle on the ground
   size: number; // angular height (rad)
+  panelAngle?: number;
+  dust?: number;
 }
 
 export function drawStation(ctx: CanvasRenderingContext2D, P: Projector, st: Station, ground: RGB, sunAlt: number, now: number) {
@@ -80,6 +82,28 @@ export function drawStation(ctx: CanvasRenderingContext2D, P: Projector, st: Sta
     case 'rover': {
       const k = Math.max(0, Math.min(1, (6 - sunAlt) / 18));
       drawRover(ctx, x, y, s * 0.95, { now, lights: sunAlt < 0, shade: 0.12 + 0.7 * k, wheel: 0 });
+      break;
+    }
+    case 'solar': {
+      ctx.translate(x, y);
+      for (const offset of [-.33, .33]) {
+        ctx.beginPath();
+        ctx.moveTo(offset * s, 0);
+        ctx.lineTo(offset * s, -.45 * s);
+        ctx.stroke();
+        ctx.save();
+        ctx.translate(offset * s, -.45 * s);
+        const angle = st.panelAngle ?? Math.max(0, sunAlt) * DEG;
+        ctx.rotate((angle - 40 * DEG) * .65);
+        ctx.fillStyle = css(mix(night ? [15, 27, 43] : [45, 83, 124], ground, (st.dust ?? 0) * .7));
+        ctx.fillRect(-.29 * s, -.16 * s, .58 * s, .32 * s);
+        ctx.strokeRect(-.29 * s, -.16 * s, .58 * s, .32 * s);
+        ctx.beginPath();
+        ctx.moveTo(0, -.16 * s); ctx.lineTo(0, .16 * s);
+        ctx.moveTo(-.29 * s, 0); ctx.lineTo(.29 * s, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
       break;
     }
     case 'workshop': {

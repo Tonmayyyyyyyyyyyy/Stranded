@@ -1,3 +1,4 @@
+import type { ObservationSite } from '../engine/flightSites';
 import { DEG } from '../engine/constants';
 import { liveMeteorTrail, METEOR_LOOKBACK, meteorActivity, meteorsBetween, meteorTrail, type MeteorTrail } from '../engine/meteors';
 import { localFrame, starAltitude } from '../engine/sky';
@@ -13,7 +14,7 @@ import type { GameState } from './store';
 export const METEOR_EXPOSURE = 90;
 export const METEOR_PHOTO_LIMIT = 8;
 type Observer = Pick<GameState, 'seed' | 'settings'>;
-export interface MeteorPhoto {
+export interface MeteorPhoto { observer?: ObservationSite;
   at: number;
   camera: Camera;
   trails: MeteorTrail[];

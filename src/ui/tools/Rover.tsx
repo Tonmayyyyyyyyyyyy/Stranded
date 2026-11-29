@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { remoteRoverTrip } from '../../game/surfaceTravel';
+import { siteLocation } from '../../engine/flightSites';
+import { useMemo, useEffect, useRef, useState } from 'react';
 import { ARCSEC, DAY, DEG } from '../../engine/constants';
 import { parallaxSite } from '../../engine/measure';
 import { localFrame, observerPos, toHorizontal, topocentric } from '../../engine/sky';
@@ -11,7 +13,7 @@ import { currentWorld } from '../../game/sim';
 import { useGame } from '../../game/store';
 import { acknowledgeObservation } from '../../game/measurementFeedback';
 import { seeingFactor } from '../../game/challenges';
-import { completeOuting, roverSpeed } from '../../game/roverOuting';
+import { completeOuting } from '../../game/roverOuting';
 import { SavedOuting } from './RoverOuting';
 import { hhmm, localSolarHours } from '../../game/time';
 import { drawScope, scopeProjector } from '../../render/telescope';
@@ -28,8 +30,10 @@ export function Rover() {
   const { system: sys } = currentWorld();
   const s = useGame();
   const t = useGameTime(5);
-  const speed = roverSpeed(s);
   const [target, setTarget] = useState(Math.max(1000, Math.round(s.rover.target / 1e5) * 100 || 3000));
+  const plannedHour = Math.floor(t / 3600) * 3600;
+  const previewTrip = useMemo(() => remoteRoverTrip(s,s.rover.dist,target*1000,{sys, at: plannedHour, heading: 'parallax'}),
+    [sys, s.rover.dist, target, plannedHour, s.surface.roverBattery, !!s.surface.economy, s.settings, s.survival.upgrades]);
   const cap = s.parallaxPair ?? null;
   const [frame, setFrame] = useState<'A' | 'B'>('A');
   const [blink, setBlink] = useState(false), [blinkMs, setBlinkMs] = useState(700);
@@ -82,13 +86,18 @@ export function Rover() {
   const canImage = !setupReason && campView.ok && roverView.ok;
 
   const drive = () => {
-    if (s.northTrip.dist > 0 || s.northTrip.arriveAt > clock.t) return toast('The rover is out north at the shadow stick. Bring it back first.');
-    if (target > 0 && (s.surface.roverX !== null || (s.surface.task && s.surface.task.done > clock.t && s.surface.task.kind !== 'process')))
+    const current = useGame.getState();
+    if (current.rover.arriveAt > clock.t) return;
+    if (current.northTrip.dist > 0 || current.northTrip.arriveAt > clock.t) return toast('The rover is out north at the shadow stick. Bring it back first.');
+    if (current.surface.tow || current.surface.manualDriving || current.surface.roverX !== null || (current.surface.task && current.surface.task.done > clock.t && current.surface.task.kind !== 'process'))
       return toast('The rover is out on the surface map. Bring it home first.');
-    const dist = Math.abs(target * 1000 - s.rover.dist);
-    s.set({ rover: { dist: s.rover.dist, target: target * 1000, departAt: clock.t, arriveAt: clock.t + (dist / speed) * DAY } });
+    const route = remoteRoverTrip(current, current.rover.dist, target * 1000, { sys, at: clock.t, heading: 'parallax' });
+    if (route.reachable === false) return toast('The field wing cannot charge along that route. Choose a shorter baseline or a sunlit departure.');
+    const seconds = route.driveSeconds + route.chargeSeconds;
+    if (!seconds) return;
+    s.set({ rover: { dist: current.rover.dist, target: target * 1000, departAt: clock.t, arriveAt: clock.t + seconds, trip: route } });
     sfx('radio');
-    toast(`Rover underway: ${fmt(dist / speed, 1)} days`);
+    toast(`Rover underway · ${fmt(seconds / DAY, 1)} days${route.chargeSeconds ? ' including charging stops' : ''}`);
   };
 
   const capture = () => {
@@ -105,6 +114,7 @@ export function Rover() {
     const outing = completeOuting(current.roverOuting, tt, current.rover.dist);
     current.set({ roverOuting: outing ?? null, parallaxPair: {
       id, at: tt,
+      observers: { A: siteLocation(system, 'home', system.site, current.camp?.coordinate?.id ?? 'camp'), B: siteLocation(system, 'home', liveSite, 'parallax rover') },
       dirA: unit(vA),
       dirB: unit(vB),
       radius: Math.asin((system.giant ?? system.target).radius / norm(vA)),
@@ -227,8 +237,8 @@ export function Rover() {
           </div>
           <input aria-label="Rover route distance in kilometres" type="range" min={500} max={6000} step={100} value={target} onChange={(e) => setTarget(Number(e.target.value))} disabled={driving} />
           <div className="row between">
-            <span className="muted" style={{ fontSize: 13 }}>Send to {target} km {heading} · {fmt(Math.abs(target * 1000 - s.rover.dist) / speed, 1)} days</span>
-            <button className="btn primary small" disabled={driving || target * 1000 === s.rover.dist} onClick={drive}>
+            <span className="muted" style={{ fontSize: 13 }}>Send to {target} km {heading} · {previewTrip.reachable === false ? 'insufficient sunlight for charging' : `${fmt((previewTrip.driveSeconds + previewTrip.chargeSeconds) / DAY, 1)} days`}</span>
+            <button className="btn primary small" disabled={driving || target * 1000 === s.rover.dist || previewTrip.reachable === false} onClick={drive}>
               Drive
             </button>
           </div>
@@ -295,7 +305,7 @@ export function Rover() {
                   if (!measured || !marks.A || !marks.B) return;
                   const reading = { key: 'dPar' as const, value: measured.distance, at: cap.at,
                     note: `day ${fmt(cap.at / DAY, 3)} · B⊥ ${fmt(cap.projectedBaseline / 1000, 1)} km · frozen pair`,
-                    parallax: { captureId: cap.id, baseline: cap.baseline, projectedBaseline: cap.projectedBaseline, shift: measured.shift, markA: { ...marks.A }, markB: { ...marks.B } },
+                    parallax: { observers: cap.observers, captureId: cap.id, baseline: cap.baseline, projectedBaseline: cap.projectedBaseline, shift: measured.shift, markA: { ...marks.A }, markB: { ...marks.B } },
                     environment: { instrument: 'telescope' as const, at: cap.at, rawValue: measured.distance, seeing: { factor: cap.seeing, frozen: true } } };
                   const prior = s.readings.find((r) => r.parallax?.captureId === cap.id);
                   if (prior) {

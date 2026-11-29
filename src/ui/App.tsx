@@ -1,3 +1,4 @@
+import { RegionalHop } from './launch/RegionalHop';
 import { SchoolRewardFeedback } from './SchoolRewards';
 import { useEffect } from 'react';
 import { flushPacing, pacingInput, tickPacing } from '../game/pacingRecorder';
@@ -13,6 +14,7 @@ import { Game } from './Game';
 import { Intro } from './Intro';
 import { Prologue } from './Prologue';
 import { Ascent } from './launch/Ascent';
+import { Departure } from './launch/Departure';
 import { StoryHost } from './StoryScene';
 import { Results } from './launch/Results';
 import { FoldTransit } from './launch/FoldNavigation';
@@ -37,6 +39,7 @@ if (import.meta.env.DEV) {
 }
 
 export default function App() {
+  const regionalHop = useGame(s => !!s.hop?.regional);
   const phase = useGame((s) => s.phase);
   const runId = useGame((s) => s.runId);
   const tutorial = useGame((s) => s.tutorial.active);
@@ -96,10 +99,11 @@ export default function App() {
       {phase === 'intro' && <Intro />}
       {phase === 'play' && <Game key={runId} />}
       {phase === 'ascent' && <Ascent key={`${runId}-ascent`} />}
+      {phase === 'departure' && <Departure key={`${runId}-departure`} />}
       {phase === 'flight' && <Flight />}
       {phase === 'fold' && <FoldTransit key={runId} />}
       {phase === 'landing' && <Prologue key={`${runId}-landing`} arrival />}
-      {phase === 'hop' && <Prologue key={`${runId}-hop`} hop />}
+      {phase === 'hop' && (regionalHop ? <RegionalHop key={`${runId}-regional-hop`} /> : <Prologue key={`${runId}-hop`} hop />)}
       {phase === 'results' && <Results />}
       {tutorial && <Tutorial />}
       {school && <FlightSchool recommendedChapter={school.chapter} onClose={() => useGame.setState({ schoolOpen: null })} />}

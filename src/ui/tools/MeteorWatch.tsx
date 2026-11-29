@@ -1,3 +1,4 @@
+import { currentObservationSite } from '../../game/sim';
 import { useEffect, useRef, useState } from 'react';
 import { HOUR } from '../../engine/constants';
 import { sfx } from '../../game/audio';
@@ -59,7 +60,7 @@ export function MeteorWatch({ camera, land, pan, zoom, close }: {
     sfx('shutter');
     if (!photo) { setMessage('Exposure finished. No clear streaks crossed this frame.'); return; }
     const existing = useGame.getState().meteorPhotos ?? [];
-    useGame.setState({ meteorPhotos: [photo, ...existing.filter((entry) => entry.at !== photo.at)].slice(0, METEOR_PHOTO_LIMIT) });
+    useGame.setState({ meteorPhotos: [{ ...photo, observer: currentObservationSite() }, ...existing.filter((entry) => entry.at !== photo.at)].slice(0, METEOR_PHOTO_LIMIT) });
     setMessage('Meteor photo kept.');
     showPhoto(photo);
   }
