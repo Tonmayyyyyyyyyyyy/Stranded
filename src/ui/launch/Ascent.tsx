@@ -1,3 +1,5 @@
+import { HandlingSummary } from '../common/HandlingSummary';
+import { recordHandling } from '../../game/handlingRecords';
 // Fly the ascent to parking orbit yourself (or hand it to ECHO at any time).
 // The cockpit projects a coast from live telemetry and the launch model.
 // Fuel you waste compared with ECHO's profile comes out of the ship's Δv budget.
@@ -101,6 +103,9 @@ export function Ascent() {
     const penalty = Math.max(-150, Math.min(cap, x.dv - baseline));
     setTelemetry(x);
     setDone({ dv: x.dv, penalty, auto: usedAuto });
+    recordHandling('ascent',`${s.runId}:ascent:${pending?.plan.departTime??0}`,100-Math.max(0,x.dv-baseline)/20-Math.max(0,(x.peakQ??0)/ASCENT_PRESSURE_LIMIT-1)*30,usedAuto,
+      `Orbit reached · ${x.dv.toFixed(0)} m/s flown · ${(x.dv-baseline).toFixed(0)} m/s relative to reference · peak pressure ${((x.peakQ??0)/1000).toFixed(1)} kPa.`,
+      'Keep the pressure below the marked limit and avoid climbing too steeply after clearing the dense air.',{params,baseline});
     if (s.settings.flightPractice) recordTraining('flight:ascent', 'completed', usedAuto);
     if (!usedAuto) completeManualFlight('ascent');
     stopRumble();
@@ -284,6 +289,7 @@ export function Ascent() {
         <div className="title-wrap">
           <div className="intro-card panel">
             <div className="meter-label">Parking orbit</div>
+            <HandlingSummary kind="ascent"/>
             <h2>{done.penalty <= 50 ? 'A clean ascent' : done.penalty <= 400 ? 'In orbit' : 'In orbit — the hard way'}</h2>
             <div style={{ margin: '6px 0 12px' }}>
               {done.penalty <= 0

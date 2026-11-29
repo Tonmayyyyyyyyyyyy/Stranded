@@ -59,13 +59,17 @@ export function matchingPlaces(places: CataloguePlace[], orbit: Interval, parall
   });
 }
 
-export function stellarEvidence(s: Pick<GameState, 'sheet' | 'starPar'>, sys: StarSystem) {
+export function stellarEvidence(s: Pick<GameState, 'sheet' | 'starPar'> & { settings?: GameState['settings'] }, sys: StarSystem) {
   const { P1 } = s.sheet;
   const a1 = deriveAll(s.sheet, 'stars').a1;
   const orbit: Interval | null = a1 && a1.value > 0 && Number.isFinite(a1.sigma) && a1.sigma >= 0
     ? [Math.max(0, a1.value - RANGE_SIGMAS * a1.sigma), a1.value + RANGE_SIGMAS * a1.sigma] : null;
-  const stars = STELLAR_KEYS.map((_, i) => {
-    const data = stellarFit(stellarEpochs(s.starPar, i), P1);
+  const stars = STELLAR_KEYS.map((key, i) => {
+    const epochs = stellarEpochs(s.starPar,i), span=(epochs.at(-1)?.t??0)-(epochs[0]?.t??0);
+    const own=s.sheet[key];
+    const manual=!!s.settings?.challenges?.includes('handFit');
+    const valid=own && Number.isFinite(own.value) && own.value>0 && Number.isFinite(own.sigma) && own.sigma>0 && P1 && P1.value>0 && epochs.length>=MIN_EPOCHS && span>=MIN_ORBIT_COVERAGE*P1.value;
+    const data = manual ? {epochs,span,fit:valid ? {parallax:own.value,sigma:own.sigma,pm:0,model:()=>0} : null} : stellarFit(epochs,P1);
     const { fit } = data;
     const range: Interval | null = fit && fit.parallax > 0 && fit.parallax + RANGE_SIGMAS * fit.sigma < Math.PI / 2
       ? [Math.max(0, fit.parallax - RANGE_SIGMAS * fit.sigma), fit.parallax + RANGE_SIGMAS * fit.sigma] : null;

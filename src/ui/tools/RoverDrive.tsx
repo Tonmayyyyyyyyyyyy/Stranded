@@ -1,3 +1,4 @@
+import { recordHandling } from '../../game/handlingRecords';
 import { CREW, dutyOperator } from '../../game/narrativeState';
 import { ROVER_KWH_PER_EQUIVALENT_M } from '../../engine/resourceFlows';
 import { inStorm } from '../../game/survival';
@@ -70,6 +71,14 @@ export function RoverDrive() {
     dust: [] as { x: number; y: number; vx: number; vy: number; life: number }[],
     sync: 0,
   });
+  const driveRecord=useRef({at:clock.t,from:st.current.x,battery:st.current.battery,impacts:st.current.impacts,distance:0,energy:0,maxHitch:0});
+  function handling(towing=false) {
+    const r=driveRecord.current,S=st.current;if(r.distance<100)return;
+    const knocks=Math.max(0,S.impacts-r.impacts),quality=100-knocks*25-r.maxHitch*30;
+    recordHandling(towing?'tow':'rover',`${s.runId}:drive:${r.at}:${r.from}`,quality,automatic,
+      `${r.distance.toFixed(0)} m travelled · ${(r.energy*ROVER_KWH_PER_EQUIVALENT_M).toFixed(2)} kWh drive work · ${knocks} impacts · peak hitch ${r.maxHitch.toFixed(2)}.`,
+      'Reduce speed before rough ground and keep the tow aligned; use the route estimate to plan charging.',{from:r.from,to:Math.round(S.x),at:r.at,payload:s.surface.economy?.bin??0,assembly:s.surface.assembly,battery:r.battery});
+  }
   const input = useRef({ left: false, right: false, brake: false });
   const scannedFrom = useRef(st.current.x);
   const [warp, setWarp] = useState(1);
@@ -116,7 +125,7 @@ export function RoverDrive() {
       clock.realtime = false;
       clock.emit();
       const current = useGame.getState();
-      if (current.runId === s.runId && !leaving.current) save(false);
+      if (current.runId === s.runId && !leaving.current) { handling(!!tow); save(false); }
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -137,6 +146,7 @@ export function RoverDrive() {
     const session = current.surface.tow;
     const S = st.current;
     if (!session || Math.abs(S.v) > .35 || Math.abs(climbSlope(S.x)) > .23) return;
+    handling(true);
     leaving.current = true;
     const camp = relocateCamp(current, sys, S.x);
     useGame.setState({ ...session.trackers, camp, screen: 'map', driveTarget: null,
@@ -188,6 +198,9 @@ export function RoverDrive() {
       const before = S.x;
       const motion = roverStep(S, { throttle: direction * throttle / 100, gear, brake: brake || u.brake, assistance: automatic,
         trailer: !!tow, cradle: s.surface.assembly === 'cradle', payloadKg: s.surface.economy?.bin, winch: anchor }, material, tr, g, windy ? vmax * .65 : vmax, h);
+      driveRecord.current.distance+=Math.abs(motion.x-S.x);
+      driveRecord.current.energy+=Math.max(0,S.battery-motion.battery);
+      driveRecord.current.maxHitch=Math.max(driveRecord.current.maxHitch,Math.abs(motion.hitch));
       Object.assign(S,motion);
       S.wheel += (S.x - before) / WHEEL_R;
       if (direction) S.face = direction;
@@ -473,6 +486,7 @@ export function RoverDrive() {
         <button
           className="btn small"
           onClick={() => {
+            handling(!!tow);
             save(false);
             useGame.setState({ screen: 'map' });
           }}

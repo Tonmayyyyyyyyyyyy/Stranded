@@ -1,4 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
+import { useGame } from '../../game/store';
+import { savePhotoAsset, downloadBlob } from '../../game/recordAssets';
 import { DEG } from '../../engine/constants';
 import { skyAtDestination, type ObservationSite } from '../../engine/flightSites';
 import type { StarSystem } from '../../engine/types';
@@ -28,13 +30,18 @@ export function ArrivalFirstLook({ sys, catalog, site, at, logs, names, onClose 
   const namesByBody = { home: names.home ?? 'The departure planet', target: names.target ?? 'the destination', star: names.star ?? 'The star' };
   function capture() {
     const canvas = photo.current?.querySelector('canvas');
-    canvas?.toBlob(blob => {
-      if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = `stranded-arrival-${sys.seed}.png`; a.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setStatus('Arrival photo saved.');
+    canvas?.toBlob(async blob => {
+      if (!blob) { setStatus('The camera could not encode this frame. Please try again.'); return; }
+      downloadBlob(blob, `stranded-arrival-${sys.seed}.png`);
+      const g=useGame.getState(), id=`${g.runId}:arrival:${Date.now()}`;
+      try {
+        await savePhotoAsset(id,blob);
+        const current=useGame.getState();
+        const photoRecord={id,at,title:`First look from ${namesByBody.target}`,location};
+        if(current.runId===g.runId)useGame.setState({memories:{...current.memories,photos:[...current.memories.photos,photoRecord]}});
+        useGame.setState({atlas:useGame.getState().atlas.map(c=>c.id===g.runId&&c.record?{...c,record:{...c.record,photos:[...c.record.photos,photoRecord]}}:c)});
+        setStatus('Photograph downloaded and kept in your Navigator’s Journal on this device.');
+      } catch { setStatus('Photograph downloaded. Browser storage could not keep a journal copy; retain the downloaded image.'); }
     }, 'image/png');
   }
   const location = `${fmt(Math.abs(site.lat / DEG), 2)}° ${site.lat < 0 ? 'S' : 'N'} · ${fmt(Math.abs(site.lon / DEG), 2)}° ${site.lon < 0 ? 'W' : 'E'}`;

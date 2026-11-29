@@ -3,7 +3,7 @@ import { CREW } from '../../game/narrativeState';
 /** One illustrated visual language, with distinct silhouettes, clothing and posture.
  * Mira is represented by her physical journal, never by a living portrait. */
 export function CrewPortrait({ who, size = 64 }: { who: Speaker; size?: number }) {
-  const color = who in CREW ? CREW[who as keyof typeof CREW].color : '#c6a4d8';
+  const color = who==='echo'?'var(--personal-accent, #8fc8ec)':who in CREW ? CREW[who as keyof typeof CREW].color : '#c6a4d8';
   const person = ['vale','ada','tomas','june'].includes(who);
   const skin = who === 'ada' ? '#965e48' : who === 'tomas' ? '#c28e6b' : who === 'june' ? '#c79877' : '#b7876a';
   return <svg className={`crew-portrait portrait-${who}`} width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={person ? `${CREW[who as keyof typeof CREW].name} portrait` : who === 'mira' ? 'Mira’s archived notebook with a stitched bird' : 'ECHO signal display'}>

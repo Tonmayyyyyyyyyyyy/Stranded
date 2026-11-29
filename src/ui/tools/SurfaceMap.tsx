@@ -1,3 +1,4 @@
+import { HandlingSummary } from '../common/HandlingSummary';
 import { CREW, dutyOperator } from '../../game/narrativeState';
 import { allocateHopFuel, hopFuelUse, hopThrustScale, reserveDebit } from '../../engine/hopFuel';
 import { ROVER_MASS_KG, ROVER_RIG } from '../../engine/roverMotion';
@@ -415,6 +416,7 @@ export function SurfaceMap() {
         />}
       </div>
       <div className="tool-side">
+        <HandlingSummary/>
         <ToolHeader title="Surface map" sub={survey ? 'Follow the rover along the camp meridian.' : 'Drag to pan, scroll or pinch to zoom, tap to choose a spot.'} />
         {canSurvey && <div className="panel panel-pad row surface-map-views" role="group" aria-label="Surface map view">
           <button className={`btn small ${!survey ? 'primary' : ''}`} aria-pressed={!survey} onClick={() => s.set({ surfaceMapView: 'camp' })}>Camp strip</button>

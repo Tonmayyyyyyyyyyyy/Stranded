@@ -183,7 +183,8 @@ export function useMode() {
 export const currentMode = () => effectiveMode(useGame.getState().settings);
 
 export function effectiveMode(settings: import('./store').Settings): ModeRules {
-  const rules = modeOf(settings.difficulty);
+  const base = modeOf(settings.difficulty);
+  const rules = settings.challenges?.includes('noSanity') ? { ...base, sanity: false } : base;
   return settings.freeRoam
     ? { ...rules, coaching: !!settings.freeRoamGuidance, missions: settings.freeRoamGuidance ? 'coach' : 'off' }
     : rules;

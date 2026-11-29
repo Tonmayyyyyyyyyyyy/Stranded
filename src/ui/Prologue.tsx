@@ -1,3 +1,4 @@
+import { hopContext, landingQuality, recordHandling } from '../game/handlingRecords';
 import { hopThrustScale } from '../engine/hopFuel';
 import { finishSurfaceHop, hopFuelSpent } from '../game/surfaceHop';
 import type { HopSnapshot } from '../game/surfaceMissions';
@@ -205,7 +206,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   const gaveControl = useRef(restoredHop?.echoed ?? false);
   const trace = useRef<HopSnapshot['trace']>(restoredHop?.trace ?? []);
   const hopGhost = s.surface.hopHistory?.filter(record => record.precision !== undefined && record.trace.length > 2 &&
-    Math.abs(record.from - hopFrom) < 400 && Math.abs(record.to - hopTo) < 400).sort((a,b)=>(a.precision!-b.precision!)||a.spent-b.spent)[0];
+    record.context === hopContext(s,clock.t) && Math.abs(record.from - hopFrom) < 1 && Math.abs(record.to - hopTo) < 1).sort((a,b)=>(a.precision!-b.precision!)||a.spent-b.spent)[0];
   const hopProfile = useMemo(() => hop ? hopEstimate(params, Math.abs(hopTo - hopFrom)) : null, [params, hop, hopTo, hopFrom]);
   const hopStartedAt = useRef<number | null>(restoredHop?.start ?? null);
   const sim = useRef<Sim>({
@@ -364,6 +365,12 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   const finish = (camp: CampInfo) => {
     stopRumble();
     if (s.settings.flightPractice) { leaveFlightPractice(); return; }
+    if (!hop && camp.landing !== 'skipped') {
+      const d=sim.current.d, miss=arrival&&s.outcome?.approach?.pad?Math.abs(camp.x-s.outcome.approach.pad.x):undefined;
+      recordHandling('landing',`${s.runId}:landing:${arrival?'destination':'opening'}`,landingQuality(d.vy,d.vx,miss),gaveControl.current||sim.current.rescued||camp.landing==='rescued',
+        `Vertical ${Math.abs(d.vy).toFixed(2)} m/s · sideways ${Math.abs(d.vx).toFixed(2)} m/s${miss===undefined?'':` · pad error ${miss.toFixed(1)} m`} · ${camp.landing}.`,
+        'Cancel sideways drift early, then settle slowly inside the pad marking.',{arrival,chapter:s.chapter,params,pad:arrival?s.outcome?.approach?.pad:camp.site,entry:route?.start});
+    }
     if (arrival) {
       if (camp.landing === 'rescued' || camp.landing === 'skipped') markFlightAssisted('landing');
       else completeManualFlight('landing');

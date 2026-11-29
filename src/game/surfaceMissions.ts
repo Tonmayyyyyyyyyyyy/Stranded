@@ -37,6 +37,7 @@ export interface HopSnapshot {
 }
 
 export interface HopRecord {
+  context?: string;
   from: number;
   to: number;
   end: number;

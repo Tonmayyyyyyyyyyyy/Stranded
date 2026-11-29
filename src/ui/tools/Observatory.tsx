@@ -1,3 +1,4 @@
+import { automaticFitsAllowed } from '../../game/challenges';
 import { coordinateAt, REGIONAL_SITES } from '../../engine/surfaceRegion';
 import { siteLocation } from '../../engine/flightSites';
 import { terrainFor } from '../../game/surface';
@@ -1353,13 +1354,15 @@ function MoonPrediction({ pts, fit }: { pts: { x: number; y: number }[]; fit: { 
  */
 function TransitPanel({ onPoint, onTracker }: { onPoint: () => void; onTracker: () => void }) {
   const s = useGame();
+  const manual=!automaticFitsAllowed(s);
+  const [manualMid,setManualMid]=useState<number|null>(null);
   const t = useGameTime(2);
   const { system: sys } = currentWorld();
   const [band, setBand] = useState<[number, number] | null>(null);
   const pts = s.sunLog.map((o) => ({ x: o.at / DAY, y: o.v / ARCSEC }));
   const used = band ? pts.filter((p) => p.x >= band[0] && p.x <= band[1]) : [];
   const oneEvent = used.length >= 3 && used.at(-1)!.x - used[0].x <= 3;
-  const fit = oneEvent ? linearFit(used.map((p) => p.x), used.map((p) => p.y)) : null;
+  const fit = oneEvent && !manual ? linearFit(used.map((p) => p.x), used.map((p) => p.y)) : null;
   const cross = fit && fit.slope !== 0 ? -fit.intercept / fit.slope : NaN;
   const mid = Number.isFinite(cross) && cross >= used[0].x - 1 && cross <= used.at(-1)!.x + 1 ? cross : null;
   // Uncertainty of the zero crossing from the line's scatter (simple propagation).
@@ -1402,6 +1405,7 @@ function TransitPanel({ onPoint, onTracker }: { onPoint: () => void; onTracker: 
         <>
           <Chart
             ariaLabel="Solar-camera transit readings"
+            cursor={manual?manualMid:null} onCursor={manual?setManualMid:undefined}
             series={[
               { pts, color: '#ffc46b', kind: 'dots', faded: (p) => !!band && (p.x < band[0] || p.x > band[1]) },
               ...(fit && used.length ? [{ pts: [used[0].x, used[used.length - 1].x, mid ?? used[0].x].sort((a, b) => a - b).map((x) => ({ x, y: fit.intercept + fit.slope * x })), color: 'rgba(108,196,255,0.8)', kind: 'line' as const }] : []),
@@ -1414,9 +1418,9 @@ function TransitPanel({ onPoint, onTracker }: { onPoint: () => void; onTracker: 
             yFmt={(y) => y.toFixed(0)}
           />
           <div className="faint" style={{ fontSize: 12 }}>Drag across one transit’s logs. The line’s zero crossing is mid-transit.</div>
-          <button className="btn small" onClick={() => { const last = pts.at(-1)!.x; setBand([last - 3, last]); }}>Fit latest transit</button>
+          {manual?<><p>Fit by hand: click the chart at your estimated zero crossing. No line or midpoint is fitted automatically. Use your surrounding sightings to justify the date and its uncertainty.</p><button className="btn small" disabled={manualMid===null} onClick={()=>{if(manualMid!==null){s.set({oppPicks:[...s.oppPicks,manualMid*DAY]});setManualMid(null);}}}>Log hand-estimated transit{manualMid===null?'':` · day ${fmt(manualMid,3)}`}</button></>:<button className="btn small" onClick={() => { const last = pts.at(-1)!.x; setBand([last - 3, last]); }}>Fit latest transit</button>}
           {band && used.length < 3 && <div className="muted route-comparison-note">A fit needs at least three readings from one transit.</div>}
-          {used.length >= 3 && mid === null && <div className="amber route-comparison-note">Select readings around one solar crossing for a usable fit.</div>}
+          {!manual && mode.sanity && used.length >= 3 && mid === null && <div className="amber route-comparison-note">Select readings around one solar crossing for a usable fit.</div>}
         </>
       )}
       {mid !== null && (

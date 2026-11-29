@@ -1,3 +1,6 @@
+import { Adventures } from './Adventures';
+import { readExpeditionLink } from '../game/shareExpedition';
+import { preserveExpedition } from '../game/expeditionRecords';
 import { canRecordPacing } from '../game/pacing';
 import { PacingReportButton } from './common/PacingReport';
 import { useMemo, useRef, useState } from 'react';
@@ -22,13 +25,18 @@ import { AudioSettings } from './common/AudioSettings';
 function okToReplace() {
   const g = useGame.getState();
   const inProgress = g.savedT > 0 && !g.debriefSeen;
-  return !inProgress || confirm('Start something new? The expedition in progress will be lost.');
+  if (!inProgress) return true;
+  if (!confirm('Keep a field record in your Atlas and start a new expedition? The current playable save will be replaced.')) return false;
+  preserveExpedition();
+  return true;
 }
 
 import { ArchiveButton } from './tools/ArchiveButton';
 
 export function Title() {
   const s = useGame();
+  const [adventures,setAdventures]=useState(false);
+  const [shared,setShared]=useState(()=>readExpeditionLink(location.search));
   const [setup, setSetup] = useState(false);
   const [how, setHow] = useState(false);
   const [atlas, setAtlas] = useState(false);
@@ -68,6 +76,7 @@ export function Title() {
           a course to the blue planet before the air runs out.
         </p>
         <div className="menu">
+          <button className="btn big" onClick={()=>setAdventures(true)}>Crew adventures · nine short journeys</button>
           <p className="muted" style={{ fontSize: 12, margin: 0 }}>
             Campaign: scored story · Expedition: scored single system
             <br />
@@ -105,6 +114,8 @@ export function Title() {
         </div>
       </div>
 
+      {adventures&&<Adventures onClose={()=>setAdventures(false)}/>}
+      {shared&&<Modal onClose={()=>setShared(null)}><h2>A shared expedition</h2><p>System {shared.identity.seed} · chapter {shared.identity.chapter} · {shared.identity.mode}. Rules {shared.identity.rules}, scoring {shared.identity.scoring}.</p><p>Modifiers: {shared.identity.challenges.join(', ')||'none'} · survival {shared.identity.survival?'on':'off'}. Sender’s assistance: {shared.identity.assisted?'assisted':'standard'}. Your assistance is recorded from your own flight.</p><p>No numerical answers or story discoveries are included.</p>{!shared.compatible&&<p className="callout warn">This setup uses a different engine/scoring version. It cannot be reproduced by this build.</p>}{!chapterUnlocked(s,shared.identity.chapter)&&<p>Complete the preceding campaign chapters to unlock this system.</p>}{shared.identity.challenges.length>0&&!challengesUnlocked(s)&&<p>Unlock Astronomer modifiers before launching this setup.</p>}<button className="btn primary" disabled={!shared.compatible||!chapterUnlocked(s,shared.identity.chapter)||shared.identity.challenges.length>0&&!challengesUnlocked(s)} onClick={()=>{if(okToReplace()){startRun(shared.identity.seed,{...s.settings,difficulty:shared.identity.mode,survival:shared.identity.survival,challenges:shared.identity.challenges,freeRoam:false,showTruth:false,campaignRun:false,flightPractice:undefined},shared.identity.chapter);setShared(null);}}}>Launch this setup</button></Modal>}
       {setup && (
         <Modal onClose={() => setSetup(false)}>
           <h2>Single expedition</h2>
@@ -153,7 +164,7 @@ export function Title() {
       {campaign && <CampaignModal settings={settings} setSettings={setSettings} onClose={() => setCampaign(false)} />}
 
       {atlas && (
-        <Modal onClose={() => setAtlas(false)}>
+        <Modal onClose={() => setAtlas(false)} className="atlas-modal">
           <div className="stack">
             <CalibrationPanel />
             <AtlasGrid />
@@ -357,7 +368,7 @@ function CampaignModal({
               const prog = s.campaign[c.n];
               const best = prog
                 ? Object.entries(prog.best)
-                    .map(([m, b]) => `${MODES[m as keyof typeof MODES]?.name ?? m} ${b!.grade}`)
+                    .map(([m, b]) => `${MODES[m as keyof typeof MODES]?.name ?? m} ${b!.grade}${b!.context?` (rules ${b!.context.split(':')[3]})`:' (legacy)'}`)
                     .join(' · ')
                 : '';
               return (
@@ -375,7 +386,7 @@ function CampaignModal({
                     </span>
                     {best && (
                       <span className="faint" style={{ display: 'block', fontSize: 11 }}>
-                        Best: {best}
+                        Setup bests: {best}
                       </span>
                     )}
                   </span>

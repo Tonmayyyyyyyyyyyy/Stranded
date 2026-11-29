@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { DEG } from '../../engine/constants';
 import { clock } from '../../game/clock';
-import { connectStars, sketchStars, SKETCH_LIMIT, type ConstellationSketch, type SketchField, type SketchLink } from '../../game/constellationSketch';
+import { connectStars, observedSketch, sketchTint, sketchStars, SKETCH_LIMIT, type ConstellationSketch, type SketchField, type SketchLink } from '../../game/constellationSketch';
 import { opticalWeather } from '../../game/observing';
-import { currentWorld } from '../../game/sim';
+import { currentObservationSite, currentWorld } from '../../game/sim';
 import { visibleSkyLights } from '../../game/skyObservation';
 import { useGame } from '../../game/store';
 import { dayNumber } from '../../game/time';
@@ -25,7 +25,7 @@ function SketchChart({ field, links, picked, onPick }: {
       {links.map(([a, b]) => stars[a] && stars[b] && <line key={`${a}:${b}`}
         x1={stars[a].x * WIDTH} y1={stars[a].y * HEIGHT}
         x2={stars[b].x * WIDTH} y2={stars[b].y * HEIGHT} />)}
-      {!onPick && stars.map((star, index) => <circle key={index} cx={star.x * WIDTH} cy={star.y * HEIGHT} r={2} />)}
+      {!onPick && stars.map((star, index) => <circle key={index} cx={star.x * WIDTH} cy={star.y * HEIGHT} r={2} fill={sketchTint(star.tint)} />)}
     </svg>
     {onPick && stars.map((star, index) => <button key={index} type="button" className="sketch-star"
       style={{ left: `${100 * star.x}%`, top: `${100 * star.y}%` }}
@@ -35,6 +35,7 @@ function SketchChart({ field, links, picked, onPick }: {
 
 export function ConstellationSketchpad() {
   const saved = useGame(s => s.constellationSketches);
+  const [recognition,setRecognition]=useState<{name:string;field:SketchField;links:SketchLink[]}[]>([]);
   const { system, catalog } = currentWorld();
   const land = useMemo(() => makeLandscape(system.seed, system.hillHeight), [system.seed, system.hillHeight]);
   const [view, setView] = useState(2);
@@ -55,7 +56,8 @@ export function ConstellationSketchpad() {
       setNotice(weather.cloudy ? 'Clouds cover the field.' : weather.flare ? 'Flare glare covers the field.' : 'Too few bright stars here. Try another direction or a darker sky.');
       return;
     }
-    setField({ at, view: VIEWS[view], stars });
+    setRecognition(saved.flatMap(sk=>{const current=observedSketch(sk,sky,system.seed,state.chapter,WIDTH,HEIGHT);return current?[{name:sk.name,field:current,links:sk.links}]:[];}));
+    setField({ at, view: VIEWS[view], stars, seed:system.seed, chapter:state.chapter, observer:currentObservationSite() });
     setLinks([]);
     setPicked(null);
     setName('');
@@ -73,6 +75,7 @@ export function ConstellationSketchpad() {
 
   function keep() {
     if (!field || !links.length) return;
+    if(useGame.getState().constellationSketches.length>=SKETCH_LIMIT){setNotice('This expedition has 32 sketches. Preserve them in Crew’s Journal, then remove an unwanted sketch before drawing another.');return;}
     const label = name.trim() || 'Untitled constellation';
     const state = useGame.getState();
     const record: ConstellationSketch = { ...field, links, name: label, id: `${state.runId}:${Date.now()}` };
@@ -102,12 +105,14 @@ export function ConstellationSketchpad() {
       <label className="field">Sketch name<input className="input" value={name} maxLength={48} onChange={e => setName(e.target.value)} /></label>
       <button className="btn small" disabled={!links.length || lastSaved?.field === field && lastSaved.links === links && lastSaved.name === name} onClick={keep}>Save sketch</button>
     </>}
+    {recognition.length>0&&<div className="callout tip"><b>Recognized in this captured sky</b>{recognition.map(r=><div key={r.name}><p>ECHO · “{r.name}” is visible in this field at Day {dayNumber(field?.at??0)}.</p><SketchChart field={r.field} links={r.links}/></div>)}</div>}
     {notice && <span className="muted" role="status">{notice}</span>}
     {saved.length > 0 && <details className="measurement-help"><summary>Saved sketches ({saved.length})</summary>
-      <p>Your six latest sketches from this expedition.</p>
+      <p>Your sketches stay with this expedition and its Atlas record. A captured image is historical; recognition below checks the actual sky at each new capture.</p>
       <div className="stack">{saved.map(sketch => <details className="panel-inset" key={sketch.id}>
         <summary>{sketch.name} · Day {dayNumber(sketch.at)}</summary>
         <SketchChart field={sketch} links={sketch.links} />
+        <div className="row"><button className="btn small" aria-pressed={!!sketch.favorite} onClick={()=>useGame.setState({constellationSketches:saved.map(x=>x.id===sketch.id?{...x,favorite:!x.favorite}:x)})}>{sketch.favorite?'★ Favourite':'☆ Keep as favourite'}</button><button className="btn small" onClick={()=>{if(confirm('Remove this sketch from the active expedition? Existing Atlas snapshots remain.'))useGame.setState({constellationSketches:saved.filter(x=>x.id!==sketch.id)});}}>Remove</button></div>
       </details>)}</div>
     </details>}
   </section>;

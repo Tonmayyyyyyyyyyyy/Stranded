@@ -1,3 +1,4 @@
+import { automaticFitsAllowed } from '../game/challenges';
 import { useState } from 'react';
 import { DAY, DEG } from '../engine/constants';
 import { deriveAll } from '../engine/chain';
@@ -44,7 +45,9 @@ export function StoryInvestigations() {
     N('Filed with the observations, interpretation and open question. Mira’s related pages are in Logs.');
   }
   const age=debrisAge(DEBRIS.deployment,DEBRIS.observed,[a||.01,.016],DEBRIS.dated);
-  const fit=fitPlate();
+  const manual=!automaticFitsAllowed(s);
+  const fit=manual?null:fitPlate();
+  const plateResidual=PLATE.reduce((sum,p)=>sum+((p.dx-b-p.mux*a)**2+(p.dy-c-p.muy*a)**2)/(p.sigma**2),0);
   const flare=ch===6&&ready?flareComparison(s,system,clock.t):null;
   const prediction=ch===7&&ready?stagePrediction(s,exposedAt??clock.t):null;
   const relay=ch===1?relayHypothesis(s,system,a||2):null;
@@ -87,7 +90,7 @@ export function StoryInvestigations() {
         <Dial label="Vertical registration" value={c} onChange={C} min={-8} max={8} step={.1} unit=" arcsec"/>
         <Dial label="Elapsed epoch" value={a} onChange={A} min={0} max={70} step={.2} unit=" years"/>
         <details><summary>Inspect catalog motions and measurement error</summary><p>Axes are a registered tangent plane, in arcseconds. Proper motions are arcseconds per year. Reference translation has shared uncertainty. These are the Halcyon plate’s own instrument records. They do not supply your expedition’s navigation values.</p><table><thead><tr><th>Star</th><th>μx / μy</th><th>Position σ</th></tr></thead><tbody>{PLATE.map(p=><tr key={p.name}><td>{p.name}</td><td>{p.mux} / {p.muy}</td><td>{p.sigma}″</td></tr>)}</tbody></table></details>
-        <button className="btn" disabled={Math.abs(b-fit.x)>.7||Math.abs(c-fit.y)>.7||Math.abs(a-fit.years)>2} onClick={()=>save(`Registered two reference stars and advanced three catalog motions. Manual epoch ${a.toFixed(1)} years; weighted fit ${fit.years.toFixed(1)} ± ${fit.sigma.toFixed(1)} years (1σ, including registration allowance).`,'Independent stellar motions support an approximate age around four decades.','Unmodeled plate distortion, parallax and catalog errors can widen this interval.')}>Retain the registered plate and age fit</button></>}
+        <button className="btn" disabled={manual?plateResidual>PLATE.length*4:!fit||Math.abs(b-fit.x)>.7||Math.abs(c-fit.y)>.7||Math.abs(a-fit.years)>2} onClick={()=>save(`Registered two reference stars and advanced three catalog motions. Manual epoch ${a.toFixed(1)} years; ${fit?`weighted fit ${fit.years.toFixed(1)} ± ${fit.sigma.toFixed(1)} years (1σ, including registration allowance).`:`manual alignment retained without an automatic fit.`}`,'Independent stellar motions support an approximate age around four decades.','Unmodeled plate distortion, parallax and catalog errors can widen this interval.')}>Retain the registered plate and age fit</button></>}
       {ch===5&&<><p className="faint">Beacon receiver packet · hours since its first retained frame. These radio occultation edges are separate from your solar-camera planet observations.</p>
         <svg viewBox="0 0 400 150" className="artifact-view" role="img" aria-label="Receiver occultation edges compared with a periodic overlay"><path d="M20 45H380" stroke="#516875"/>{BEACON_EDGES.map(t=><path key={t} d={`M${20+t*10} 25V100`} stroke="#e4ca97" strokeWidth="3"/>)}{Array.from({length:7},(_,i)=><path key={i} d={`M${20+(BEACON_EDGES[0]+i*a)*10} 105V135`} stroke="#80c6d2"/>)}<text x="20" y="18" fill="#b5bdc4" fontSize="12">Independent receiver edges</text></svg>
         <p>Edges at {BEACON_EDGES.join(', ')} h. One missing cycle is retained as a gap.</p>

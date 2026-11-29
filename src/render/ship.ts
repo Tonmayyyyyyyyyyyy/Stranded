@@ -1,3 +1,4 @@
+import { personalColors } from './personalColors';
 // The ship: a lander-starship drawn in vector, shared by the prologue, the
 // landings and the camp. Nose up at angle 0; `size` is roughly its height.
 
@@ -151,7 +152,7 @@ export function drawStarship(ctx: CanvasRenderingContext2D, x: number, y: number
     }
   }
   // Registry stripe.
-  ctx.fillStyle = 'rgba(108,196,255,0.85)';
+  ctx.fillStyle = personalColors.accent;
   ctx.fillRect(-0.2 * s, -0.17 * s, 0.4 * s, 0.018 * s);
 
   // Heat shield, glowing when hot.

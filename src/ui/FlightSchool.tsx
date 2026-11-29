@@ -1,3 +1,4 @@
+import { Adventures } from './Adventures';
 import { RadiusFieldNotes } from './common/RadiusCrossCheck';
 import { SchoolLogbook } from './SchoolRewards';
 import { useEffect, useState } from 'react';
@@ -22,6 +23,7 @@ export function FlightSchool({ onClose, recommendedChapter }: { onClose: () => v
     clock.paused = true; clock.emit();
     return () => { if (useGame.getState().runId === runId) { clock.paused = wasPaused; clock.emit(); } };
   }, []);
+  const [adventures,setAdventures]=useState(false);
   const [difficulty, setDifficulty] = useState<Difficulty>(s.settings.difficulty);
   const [group, setGroup] = useState<TrainingGroup | 'all'>('all');
   const [search, setSearch] = useState('');
@@ -53,13 +55,15 @@ export function FlightSchool({ onClose, recommendedChapter }: { onClose: () => v
     </article>;
   };
   return <>
+    {adventures&&<Adventures onClose={()=>setAdventures(false)}/>}
     <Modal onClose={onClose}>
       <div className="school-library" role="region" aria-label="Flight School library">
         <h2>Flight School</h2>
         <p className="muted">Optional, unscored practice. Every module is available now. Lessons and exercises preserve your expedition; completed and skipped modules are remembered.</p>
         <p className="faint" style={{ fontSize: 12 }}>“Completed” records finishing a lesson or guided exercise, with help labeled. It is not an exam or a requirement to play.</p>
         {recommendedChapter && <div className="callout tip">Recommended for chapter {recommendedChapter}. You can jump into the campaign at any time.</div>}
-        <SchoolLogbook />
+        <details className="panel panel-pad"><summary>Put the skills together · nine crew adventures</summary><p>Drive a rescue route, stabilize a solar supply, make a photographic observation, land or rendezvous. You use the controls yourself; pause and slower practice are always available.</p><p>Handling records measure touchdown speed and pad error, ascent impulse and peak pressure, burn-vector error, tow alignment and rover impacts. Gold is a local handling target, not proof that the scientific model is correct. Assistance is recorded separately; repeats add no campaign points.</p><p>Your Atlas keeps field work and calibration separately. A one-sigma interval has about 68% coverage under a suitable normal model, not in every small sample. Related measurements share errors, so the profile weights distinct systems equally and shows a conservative uncertainty band.</p><button className="btn" onClick={()=>setAdventures(true)}>Open the crew’s field book</button></details>
+      <SchoolLogbook />
         <RadiusFieldNotes />
         <div className="school-filters">
           <label className="field">Skill group<select className="input" value={group} onChange={(e) => setGroup(e.target.value as typeof group)}>

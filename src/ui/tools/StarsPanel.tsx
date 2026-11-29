@@ -1,3 +1,5 @@
+import { automaticFitsAllowed } from '../../game/challenges';
+import { STELLAR_KEYS } from '../../game/stellarFix';
 import { currentObservationSite } from '../../game/sim';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ARCSEC, DAY, HOUR } from '../../engine/constants';
@@ -20,6 +22,7 @@ import { ObservingStatus } from '../common/ObservingStatus';
 
 export function StarsPanel({ selected, choose, point }: { selected: number; choose: (index: number) => void; point: (index: number) => void }) {
   const s = useGame();
+  const manual = !automaticFitsAllowed(s);
   const t = useGameTime(4);
   const { system: sys, catalog } = currentWorld();
   const stars = nearStarsOf(sys);
@@ -28,7 +31,7 @@ export function StarsPanel({ selected, choose, point }: { selected: number; choo
   const [waiting, setWaiting] = useState(false);
   const cancelWait = useRef<(() => void) | null>(null);
   useEffect(() => () => cancelWait.current?.(), []);
-  const evidence = useMemo(() => stellarEvidence(s, sys), [s.starPar, s.sheet, sys]);
+  const evidence = useMemo(() => stellarEvidence(s, sys), [s.starPar, s.sheet, s.settings, sys]);
   const st = stars[selected];
   if (!st) return null;
 
@@ -41,7 +44,7 @@ export function StarsPanel({ selected, choose, point }: { selected: number; choo
   const allowCoaching = modeOf(s.settings.difficulty).coaching
     && (s.settings.difficulty !== 'cadet' || s.settings.cadetGuidance !== false)
     && (!s.settings.freeRoam || s.settings.freeRoamGuidance);
-  const refine = allowCoaching ? discriminatingStar(evidence) : null;
+  const refine = allowCoaching && !s.settings.challenges?.includes('noSanity') ? discriminatingStar(evidence) : null;
 
   const log = () => {
     const current = useGame.getState();
@@ -101,17 +104,21 @@ export function StarsPanel({ selected, choose, point }: { selected: number; choo
       <div className="stellar-note">{epochs.length} observing {epochs.length === 1 ? 'day' : 'days'} · {fmt(span / DAY, 0)} days covered{observedToday ? ' · Today logged' : ''}</div>
       {epochs.length > 0 && <Chart ariaLabel={`Recorded ${st.name} positions`} series={[
         { pts: epochs.map(o => ({ x: o.t / DAY + 1, y: o.v / ARCSEC })), color: '#ffe6b8', kind: 'dots' },
-        ...(fit ? [{ pts: Array.from({ length: 121 }, (_, i) => {
+        ...(!manual && fit ? [{ pts: Array.from({ length: 121 }, (_, i) => {
           const x = epochs[0].t + span * i / 120;
           return { x: x / DAY + 1, y: fit.model(x) / ARCSEC };
         }), color: '#76dccc', kind: 'line' as const }] : []),
       ]} xLabel="expedition day" yLabel="offset (″)" yFmt={y => y.toFixed(3)} />}
-      {fit && <div className="stellar-fit"><span>Measured parallax</span><b>{fmt(fit.parallax / ARCSEC, 4)}″ ± {fmt(fit.sigma / ARCSEC, 4)}″</b></div>}
+      {!manual && fit && <div className="stellar-fit"><span>Measured parallax</span><b>{fmt(fit.parallax / ARCSEC, 4)}″ ± {fmt(fit.sigma / ARCSEC, 4)}″</b></div>}
+      {manual && <div className="panel-inset"><p>Fit by hand · use the recorded offsets to estimate parallax, allowing for drift and your year uncertainty. Six distinct epochs over at least 55% of an orbit are still required. The entered range determines the catalogue comparison.</p>
+        <label className="field">Your parallax (arcsec)<input className="input" type="number" min="0" step="0.001" value={s.sheet[STELLAR_KEYS[selected]] ? s.sheet[STELLAR_KEYS[selected]]!.value/ARCSEC : ''} onChange={e=>s.setSheet(STELLAR_KEYS[selected],{value:e.target.valueAsNumber*ARCSEC,sigma:s.sheet[STELLAR_KEYS[selected]]?.sigma??.01*ARCSEC})}/></label>
+        <label className="field">Your uncertainty ± (arcsec)<input className="input" type="number" min="0.001" step="0.001" value={s.sheet[STELLAR_KEYS[selected]] ? s.sheet[STELLAR_KEYS[selected]]!.sigma/ARCSEC : ''} onChange={e=>s.setSheet(STELLAR_KEYS[selected],{value:s.sheet[STELLAR_KEYS[selected]]?.value??0,sigma:e.target.valueAsNumber*ARCSEC})}/></label>
+      </div>}
       {!P1 && <div className="amber stellar-note">Log your planet’s year on the sheet to fit the wobble.</div>}
       <details className="measurement-help">
         <summary>Observation log and method</summary>
         <p>Use at least six observing days across more than half a home orbit. Spreading the readings out helps separate the repeating shift from the star’s steady drift.</p>
-        {fit && <p>Estimated steady drift · {fmt(fit.pm * 365.25 * DAY / ARCSEC, 3)}″ per Earth year</p>}
+        {!manual && fit && <p>Estimated steady drift · {fmt(fit.pm * 365.25 * DAY / ARCSEC, 3)}″ per Earth year</p>}
         <Formula>d = a₁ / tan p</Formula>
         <MeasurementSources instrument="stars" />
         {epochs.length > 0 && <table className="log"><thead><tr><th>Expedition day</th><th>Offset (″)</th></tr></thead>
