@@ -98,7 +98,7 @@ export function settleDeparture(sys: StarSystem, departure: DepartureSession, ac
   if(excess&&report.escapeError!==null) {
     const scale=Math.max(1,Math.hypot(plan.vInfRadial,plan.vInfPrograde)*.03);
     recordHandling('burn',`${s.runId}:departure:${plan.departTime}`,100-15*report.escapeError/scale,departure.echoed,
-      `Escape-vector residual ${report.escapeError.toFixed(2)} m/s · departure impulse ${report.flownDv.toFixed(0)} m/s · ignition offset ${report.ignitionOffset===null?'not recorded':report.ignitionOffset.toFixed(1)+' s'}. Compared with your committed plan, not the true interplanetary solution.`,
+      `Escape-vector residual ${report.escapeError.toFixed(2)} m/s · departure Δv ${report.flownDv.toFixed(0)} m/s · ignition offset ${report.ignitionOffset===null?'not recorded':report.ignitionOffset.toFixed(1)+' s'}. Compared with your committed plan, not the true interplanetary solution.`,
       'Coast to the planned ignition point, align, then trim the last part of the escape burn.',{at:plan.departTime,ascentDv:report.ascentDv,requested:plannedEscape(plan)});
   }
   clock.t = at;
