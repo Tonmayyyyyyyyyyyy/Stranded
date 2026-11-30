@@ -83,7 +83,8 @@ function nextSurfaceArrival(s: GameState, after: number) {
 export function advance(dtReal: number) {
   const s = useGame.getState();
   if (s.phase !== 'play') return;
-  const t1 = Math.min(clock.t + clock.rate * Math.min(dtReal, 0.1), clock.stopAt);
+  const operationDue = s.workshopOperation && s.workshopOperation.due > clock.t ? s.workshopOperation.due : Infinity;
+  const t1 = Math.min(clock.t + clock.rate * Math.min(dtReal, 0.1), clock.stopAt, operationDue);
   if (t1 >= clock.stopAt && clock.stopAt !== Infinity) {
     clock.stopAt = Infinity;
     clock.warpIndex = Math.min(clock.warpIndex, 3);
