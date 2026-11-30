@@ -747,43 +747,18 @@ Verified: **435 tests in 74 files**, TypeScript, production build, desktop/touch
 
 ## 13. Saving, reliability and engineering
 
-Evidence: [store](../src/game/store.ts), [checkpoints](../src/game/checkpoints.ts), [world generation](../src/game/world.ts), [solver](../src/engine/solver.ts), [validator](../scripts/validate.ts), [tests](../tests), [Pages workflow](../.github/workflows/pages.yml).
+**Decision: TECH-01–TECH-08 agreed. Implementation and evidence updated 2026-11-30.** The entries distinguish completed changes from broader claims still requiring validation. See [reliability evidence](../reports/reliability-qa.md).
 
-### TECH-01 — Architecture and deployment
-
-**Present:** Vite/TypeScript/React/Zustand/Canvas, pure engine modules, local persistence, static Pages deployment, no account, English UI. Framer Motion, Howler and Pixi were proposed implementation options, not missing gameplay obligations; CSS/Web Audio/Canvas are valid choices. A “single page” does not have to be a literal single HTML file.
-
-Keep the static client when adding a service. Preserve pure physics modules and test them independently from presentation. Use workers for heavy solver/fit work if profiling warrants it. The existing ~779 kB minified JS bundle warning deserves measured optimization, not a large framework rewrite for its own sake.
-
-### TECH-02 — Persistence and truthful resume
-
-**Present:** periodic/page-exit clock saving, three manual slots, prelaunch rewind and cross-run Atlas/log/campaign progress. **Partial:** flight/ascent/descent simulation state lives in component refs and resets after a reload; “resume anywhere” is not exact.
-
-Store phase, vehicle state, queued events, route, input-independent simulation state and the relevant model snapshot. Reopening must neither reset an impending crash nor charge the same resource twice. Version the save schema and migrate old loads to an explicit initial water/mass model, without granting a second starter cache. Recover gracefully from quota, blocked storage and corrupted saves; offer local export/import before optional cloud sync.
-
-### TECH-03 — Checkpoint and truth policy
-
-The intended beginner/expert save limits are mostly enforced by UI and preserved counters. Keep attempts to learn from failure legitimate in casual modes. Test that checkpoint restore cannot reset verification limits, rewind costs or end-of-run truth state contrary to the chosen contract. Put essential restrictions in shared actions as well as buttons. Browser-local “one shot” is an honor rule, not cheat-proof security; do not promise more.
-
-### TECH-04 — Scientific provenance
-
-Every observation should carry instrument, time, planet/site coordinates, raw value, correction, selected hypothesis, uncertainty and kept/dropped state. Derived values should record dependencies and model version. A future moved camp cannot reinterpret old observations using its new location. A planet's generated truth remains immutable; current observer location belongs in game state.
-
-### TECH-05 — Conservation and event simulation
-
-Use one advance-to-time layer for travel, survival, production, battery charge, boil-off and astronomical events. Test equivalent outcomes under small steps, big warp, pause/resume and reload. Handle events in chronological order and avoid negative inventory. Do not update a physical plant only once per rendered frame and then lose months of production at high warp.
-
-### TECH-06 — Solvability is broader than a bot win
-
-The solver is valuable but can use measurement pathways that bypass actual UI constraints, travel scheduling, probe costs or environmental rules. Validate the generated **human-accessible route**, not only equations given synthetic measurements. Include sightline availability, local noon, charging, required chapter inference, reserves and at least one reachable window. Keep previous validation rates labeled with sample size, skill assumptions and engine version.
-
-### TECH-07 — Regression targets
-
-Add focused tests for chapter-8 fix gating, chapter-9 act IDs, all challenge paths, observation availability, save migrations, resource conservation, time charged on hops, site history, assisted versus hard arrival outcomes and real-atmosphere descent. Add browser journeys for tutorial completion, a novice expedition and each chapter's new tool. A small property-based suite over seeds and time steps is more valuable than tests that simply copy implementation constants.
-
-### TECH-08 — Existing evidence and remaining portfolio work
-
-The current suite has **45 tests in 14 files**, rerun successfully for this review, and the audio refresh has Chromium/render/production checks. This establishes specific engineering behavior, not a complete game audit or proof of learning. The validator report is present. Local telemetry/export, a one-minute portfolio video and a one-page technical evidence document are not present as the originally proposed deliverables. Historical deadline/team/language questions and a missing table in an unavailable original eight-page source cannot be resolved from this repository; do not invent their contents.
+| ID | Status and implementation | Remaining boundary |
+|---|---|---|
+| TECH-01 | **Agreed — architecture/deployment improvements implemented.** Static client and pure engine retained. Observatory/probe/gnomon bundles load separately; workers remain separate. Main compressed script reduced from approximately 629 to 390 kB. Offline caching includes optional chunks. | Large-bundle advisory remains; broader low-end-device profiling is open. No framework rewrite or backend added. |
+| TECH-02 | **Agreed — recovery and portability implemented; comprehensive resume audit remains open.** Schema-3 validated storage, last-good recovery, damaged-primary retention, nested defaults, visible errors, available-photo/checkpoint backup export/import and competing-tab detection. Ascent and opening/destination flight now snapshot physical state and reopen paused. Existing departure/correction/hop snapshots remain. | Recovery starts at the last persisted snapshot. All interrupted local tool callbacks and native process-kill scenarios are not yet certified. Schema defaults are not a proof that every historical mass-model save is compatible. |
+| TECH-03 | **Agreed — shared-action enforcement implemented.** Slot bounds, play-phase/truth-state/mode save restrictions and rewind limits are checked in actions. Usage is retained in both checkpoint and main records. Existing verification/hint/assistance history remains preserved. | Browser-local restrictions are an honor contract, not cheat-proof security. |
+| TECH-04 | **Agreed — provenance expanded.** Capture-site notes, immutable recorded dates, worksheet-entry time/rules/available evidence IDs and derived input/model snapshots supplement existing instrument/correction/method records. Available IDs do not assert a manually entered number was derived from them. Observation IDs avoid collisions after reload. | Legacy missing details remain explicitly unrecorded. Comprehensive provenance coverage across every specialized observation remains an audit target. |
+| TECH-05 | **Agreed — simulation guard and conservation checks implemented.** Timed activity callbacks stop when the expedition leaves play. Workshop salvage/repair/build jobs are saved operations, recheck live inventory and settle once. Central simulation/resource processing retained; aligned partition/reload tests pass across 15 seed/difficulty cases. | Arbitrary partitions, all simultaneous-event orderings and every interrupted local action need broader coverage. |
+| TECH-06 | **Agreed — human-access validation expanded; full route certification open.** Added actual optical-policy and solar-charged rover route audits over 45 chapter/difficulty systems. All sampled systems have available channels and a sampled round trip. Chapter-6 reference 3000 km routes fail; shorter baselines are feasible. | Travel feasibility alone does not prove adequate measurement precision, a complete inference schedule, special-event access or all challenge combinations. Synthetic solver wins remain separate evidence. |
+| TECH-07 | **Agreed — regression coverage expanded.** Added corrupt/unsupported/blocked save checks, recovery, schema defaults, shared checkpoint restrictions, observation-ID continuity, 15 resource partition/reload cases and real-browser ascent/descent/backup/tab journeys. Existing chapter and tool browser suites remain available. | A complete novice expedition, all chapter journeys and every challenge combination are not newly certified by these tests. |
+| TECH-08 | **Agreed — evidence and local diagnostics implemented.** Current evidence is 443 tests in 76 files, with a reproducible reliability report and previewed local diagnostic download. Existing pacing exports and QA reports are acknowledged. | Portfolio video remains separate; historical missing-source questions are unresolved. Test counts do not establish universal compatibility or learning outcomes. |
 
 ## 14. Different players and sustained enjoyment
 

@@ -16,7 +16,7 @@ with sync_playwright() as p:
  c=launch();page=c.pages[0];page.on('pageerror',lambda e:errors.append(str(e)))
  page.add_init_script("if(!localStorage.getItem('stranded-save-v1'))localStorage.setItem('stranded-save-v1',"+json.dumps(json.dumps(saved))+");")
  page.goto(url);page.get_by_role('button',name='Resume expedition',exact=True).click()
- page.evaluate('async()=>{await navigator.serviceWorker.ready}')
+ page.wait_for_function('navigator.serviceWorker.getRegistration().then(r=>!!r?.active)',timeout=30000)
  page.wait_for_function('!!navigator.serviceWorker.controller')
  page.keyboard.press('F2')
  page.get_by_text('Offline ready · this version’s game files are stored on this device.',exact=True).wait_for(state='attached')

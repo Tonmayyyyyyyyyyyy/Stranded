@@ -1,3 +1,5 @@
+import type { WorkshopOperation } from './workshopOperations';
+import { reliableStorage, mergeSaveDefaults } from './saveStorage';
 import { unfinishedCard } from './expeditionRecords';
 import { freshAccessibility, normalizeAccessibility, type Accessibility } from './accessibility';
 import { freshAdventures, type AdventureProfile } from './adventures';
@@ -186,6 +188,8 @@ export interface GameState {
   accessibility: Accessibility;
   /** Methods actually used during this expedition; never cleared by changing a toggle. */
   accessUsed: string[];
+  workshopOperation: WorkshopOperation | null;
+  runtimeSnapshots: Record<string, unknown>;
   resumePhase?: Phase;
   phase: Phase;
   screen: Screen;
@@ -343,6 +347,8 @@ const initial = {
   phase: 'title' as Phase,
   accessibility: freshAccessibility(),
   accessUsed: [] as string[],
+  runtimeSnapshots: {} as Record<string, unknown>,
+  workshopOperation: null as WorkshopOperation | null,
   resumePhase: undefined as Phase | undefined,
   screen: 'hub' as Screen,
   settings: { difficulty: 'navigator' as Difficulty, survival: false, formulas: true, sound: true },
@@ -500,7 +506,8 @@ export const useGame = create<GameState>()(
         set((s) => {
           const { system } = world(s.seed, s.settings.difficulty, s.chapter);
           const observer = s.camp?.coordinate ?? siteLocation(system, 'home', system.site, 'camp');
-          const reading: Reading = { observer, ...r, id: String(nextId++), kept: true, note: r.note ?? '' };
+          const captured = structuredClone(r);
+          const reading: Reading = { ...captured, observer: { ...(captured.observer ?? observer) }, id: (() => { while (s.readings.some(reading => reading.id === String(nextId))) nextId++; return String(nextId++); })(), kept: true, note: r.note ?? '' };
           const milestones = s.pendulumMilestones ?? [];
           return { readings: [...s.readings, reading], pendulumMilestones: earnsTwentySwings(reading) && !milestones.includes('twentySwings') ? [...milestones, 'twentySwings'] : milestones };
         });
@@ -514,7 +521,7 @@ export const useGame = create<GameState>()(
           const sheet = { ...s.sheet };
           // Never store a value that isn't a number (e.g. a fit over logs taken at one instant).
           if (e && !(Number.isFinite(e.value) && Number.isFinite(e.sigma))) return {};
-          if (e) sheet[k] = e;
+          if (e) sheet[k] = { ...e, provenance: { recordedAt: clock.t, rules: s.settings.rulesetVersion ?? 1, availableReadingIds: s.readings.filter(r => r.kept && r.key === k).map(r => r.id), source: 'player-entry' } };
           else delete sheet[k];
           return { sheet };
         }),
@@ -526,18 +533,19 @@ export const useGame = create<GameState>()(
     }),
     {
       name: 'stranded-save-v1',
-      version: 2,
-      migrate: (old) => ({ ...(old as object), tutorial: { active: false, step: 0, flags: [], lessons: [] } }) as unknown as GameState,
+      version: 3,
+      storage: reliableStorage(),
+      migrate: (old, version) => ({ ...(old as object), ...(version < 2 ? { tutorial: { active: false, step: 0, flags: [], lessons: [] } } : {}) }) as unknown as GameState,
       merge: (saved, current) => {
-        const data = saved as Partial<GameState>;
-        return { ...current, ...data, accessibility: normalizeAccessibility(data.accessibility), accessUsed: data.accessUsed ?? [], adventures: data.adventures ?? freshAdventures(), appearance: { ...freshAppearance(), ...data.appearance }, memories: { ...freshMemories(), ...data.memories }, narrative: { ...freshNarrative(data.chapter ?? 1), ...data.narrative }, narrativeArchive: data.narrativeArchive ?? { findings: [], read: [] } };
+        const data = (saved ?? {}) as Partial<GameState>;
+        return { ...mergeSaveDefaults(current, data), accessibility: normalizeAccessibility(data.accessibility), accessUsed: data.accessUsed ?? [], adventures: data.adventures ?? freshAdventures(), appearance: { ...freshAppearance(), ...data.appearance }, memories: { ...freshMemories(), ...data.memories }, narrative: { ...freshNarrative(data.chapter ?? 1), ...data.narrative }, narrativeArchive: data.narrativeArchive ?? { findings: [], read: [] } };
       },
       partialize: (s) => {
         const { set: _a, go: _b, newGame: _c, addReading: _d, toggleReading: _e, removeReading: _f, setSheet: _g, say: _h, dismissEcho: _i, unlock: _j, ...rest } = s;
         return { ...rest, savedT: clock.t };
       },
       onRehydrateStorage: () => (state) => {
-        if (state) clock.t = state.savedT;
+        if (state) { clock.t = state.savedT; clock.paused = true; }
       },
     },
   ),
@@ -580,3 +588,10 @@ export function readingStats(readings: Reading[], key: PrimaryKey) {
   const at = rs.every((r) => Number.isFinite(r.at)) ? rs.reduce((a, r) => a + r.at, 0) / n : undefined;
   return { n, mean, sd, se: sd / Math.sqrt(n), at, raw: kept.length, revisions: finite.length - n, invalid: kept.length - finite.length };
 }
+
+// A completed flight snapshot must never be reused by a later flight of the same kind.
+useGame.subscribe((state, previous) => {
+  if (state.phase === previous.phase || state.phase === 'title' || previous.phase === 'title' || !state.runtimeSnapshots?.[previous.phase]) return;
+  const snapshots = { ...state.runtimeSnapshots }; delete snapshots[previous.phase];
+  useGame.setState({ runtimeSnapshots: snapshots });
+});

@@ -1443,3 +1443,5 @@ button:disabled { cursor: not-allowed; }
 }
 
 :root[data-text=large] .flight-screen .prologue-echo { font-size: calc(12px * var(--text-scale)); line-height: 1.5; }
+
+.presentation-feedback .feedback-card button { pointer-events: auto; }

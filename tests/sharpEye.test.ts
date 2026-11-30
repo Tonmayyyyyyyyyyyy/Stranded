@@ -122,7 +122,8 @@ it('preserves credit and notice state through older checkpoint loads and prelaun
   useGame.setState({ readings: wind(), sharpEyeNotified: ['wind'] });const archive = JSON.stringify(useGame.getState().sharpEyeAwards);
   expect(loadSlot(0)).toBe(true);expect(useGame.getState().readings).toHaveLength(0);
   expect(sharpEyePoints(useGame.getState())).toBe(15);expect(useGame.getState().sharpEyeNotified).toEqual(['wind']);
-  expect(rewindToLaunch()).toBe(true);expect(sharpEyePoints(useGame.getState())).toBe(15);
+  useGame.setState({ phase: 'results', outcome: { result: { outcome: 'lost' } } as never });
+    expect(rewindToLaunch()).toBe(true);expect(sharpEyePoints(useGame.getState())).toBe(15);
   useGame.setState({ readings: wind() });expect(JSON.stringify(useGame.getState().sharpEyeAwards)).toBe(archive);
 });
 it('starts each new expedition without old investigation credit', () => {

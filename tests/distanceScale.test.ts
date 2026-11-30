@@ -40,7 +40,8 @@ it('selects a kept distance and preserves its date instead of averaging differen
   expect(selectedDistanceReading(readings,'a')!.at).toBe(0);
   useGame.getState().newGame(316,{difficulty:'cadet',sound:false,survival:false,formulas:true});
   useGame.setState({readings});sendFromReadings('dPar',.02);
-  expect(useGame.getState().sheet.dPar).toEqual({value:180e9,sigma:3.6e9,at:100*DAY});
+  expect(useGame.getState().sheet.dPar).toMatchObject({value:180e9,sigma:3.6e9,at:100*DAY});
+  expect(useGame.getState().sheet.dPar?.provenance?.availableReadingIds).toEqual(['a','b']);
   expect(selectedDistanceReading(readings.map(r=>({...r,kept:false})))).toBeUndefined();
 });
 it('labels absent dates honestly and uses the appropriate explicitly identified fallback',()=>{

@@ -1,3 +1,4 @@
+import { SaveSettings } from './SaveSettings';
 import { SpeechControls } from './SpeechControls';
 import { useEffect, useState } from 'react';
 import { useGame } from '../../game/store';
@@ -59,7 +60,7 @@ export function AccessibilitySettings({ contextText = '' }: { contextText?: stri
     <fieldset><legend>Device & offline play</legend>
       <label className="field">Canvas detail<select aria-label="Canvas detail" value={p.quality} onChange={e => set('quality', e.target.value as Accessibility['quality'])}><option value="auto">Balanced · up to 1.5× pixels</option><option value="high">Detailed · up to 2× pixels</option><option value="low">Light · 1× pixels</option></select></label>
       <p className="faint">Lower detail reduces rendering work, preserving the same physics, measurements and input coordinates. Browser zoom also works.</p>
-      <OfflineSettings />
+      <OfflineSettings /><SaveSettings />
     </fieldset>
   </div>;
 }

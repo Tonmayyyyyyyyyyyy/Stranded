@@ -1,3 +1,4 @@
+import { settleWorkshop } from './workshopOperations';
 import { siteLocation } from '../engine/flightSites';
 // Advances game time and runs everything that happens "on its own": the
 // tracker's nightly logs, the rover's drive, survival upkeep and the
@@ -129,6 +130,8 @@ export function advanceHopTime(seconds: number) {
 }
 
 function stepTo(t1Wanted: number, dtReal: number, hopping = false) {
+  const operation = useGame.getState().workshopOperation;
+  if (operation && operation.due > clock.t) t1Wanted = Math.min(t1Wanted, operation.due);
   const s = useGame.getState();
   const { system: sys, solarDay } = currentWorld();
   const t0 = clock.t;
@@ -261,6 +264,7 @@ function stepTo(t1Wanted: number, dtReal: number, hopping = false) {
   }
 
   Object.assign(patch, advanceSurface({ ...s, ...patch }, sys, t0, t1));
+  if (!expires) Object.assign(patch, settleWorkshop({ ...s, ...patch }, t1));
   if (Object.keys(patch).length) useGame.setState(patch);
   resolvePredictions(t1);
 
@@ -334,7 +338,8 @@ export function spendTime(duration: number, onDone: () => void, options: { pause
   const id = setInterval(() => {
     if (useGame.getState().runId !== runId) { clearInterval(id); done = true; return; }
     const arrived = options.pauseOnArrival ? clock.t >= target : clock.t >= target - 1;
-    if (arrived || useGame.getState().phase !== 'play') {
+    if (useGame.getState().phase !== 'play') { clearInterval(id); done = true; return; }
+    if (arrived) {
       clearInterval(id);
       done = true;
       clock.warpIndex = prev;

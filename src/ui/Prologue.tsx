@@ -193,23 +193,25 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   // Later chapters arrive by a (mostly) controlled fold: no tumble.
   const later = s.chapter > 1 && !arrival && !hop;
   const opening = !later && !arrival && !hop && !s.settings.flightPractice;
-  const [scan, setScan] = useState<{ fromX: number; sites: LandingSite[] } | null>(null);
-  const [waypoint, setWaypoint] = useState<LandingSite | null>(null);
+  const recoveredControls = !hop ? s.runtimeSnapshots?.[s.phase] as { risk?: number; gaveControl?: boolean; scan?: { fromX: number; sites: LandingSite[] } | null; waypoint?: LandingSite | null; line?: string } | undefined : undefined;
+  const [scan, setScan] = useState<{ fromX: number; sites: LandingSite[] } | null>(recoveredControls?.scan ?? null);
+  const [waypoint, setWaypoint] = useState<LandingSite | null>(recoveredControls?.waypoint ?? null);
   const scanToggle = useRef<HTMLButtonElement>(null);
   const scanPanel = useRef<HTMLElement>(null);
   const hopTo = hop ? (s.hop?.toX ?? 0) : 0;
   const hopFrom = hop ? (s.hop?.fromX ?? s.camp?.x ?? 0) : 0;
   const restoredHop = hop ? s.hop?.snapshot : undefined;
-  const [echoFly, setEchoFly] = useState(restoredHop?.echoActive ?? restoredHop?.echoed ?? false);
+  const [echoFly, setEchoFly] = useState(restoredHop?.echoActive ?? restoredHop?.echoed ?? (s.runtimeSnapshots?.[s.phase] as Sim | undefined)?.echoFly ?? false);
   const [showGhost, setShowGhost] = useState(false);
-  const risk = useRef(0);
-  const gaveControl = useRef(restoredHop?.echoed ?? false);
+  const risk = useRef(recoveredControls?.risk ?? 0);
+  const gaveControl = useRef(restoredHop?.echoed ?? recoveredControls?.gaveControl ?? false);
   const trace = useRef<HopSnapshot['trace']>(restoredHop?.trace ?? []);
   const hopGhost = s.surface.hopHistory?.filter(record => record.precision !== undefined && record.trace.length > 2 &&
     record.context === hopContext(s,clock.t) && Math.abs(record.from - hopFrom) < 1 && Math.abs(record.to - hopTo) < 1).sort((a,b)=>(a.precision!-b.precision!)||a.spent-b.spent)[0];
   const hopProfile = useMemo(() => hop ? hopEstimate(params, Math.abs(hopTo - hopFrom)) : null, [params, hop, hopTo, hopFrom]);
   const hopStartedAt = useRef<number | null>(restoredHop?.start ?? null);
-  const sim = useRef<Sim>({
+  const savedFlight = !hop ? s.runtimeSnapshots?.[s.phase] as (Omit<Sim, 'said'> & { said: string[] }) | undefined : undefined;
+  const sim = useRef<Sim>(savedFlight ? { ...savedFlight, said: new Set(savedFlight.said), thr: 0, appliedTurn: 0 } : {
     stage: restoredHop?.result ? 'landed' : hop ? 'descent' : arrival ? 'entry' : later ? 'deorbit' : 'tumble',
     stageT: 0,
     ang: later ? 0.3 : 0.4,
@@ -240,12 +242,26 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     pilot: restoredHop?.pilot ?? { phase: 'lift', n: 0 },
     result: restoredHop?.result ?? null,
   });
+  const recoveredUi = useRef({ scan, waypoint }); recoveredUi.current = { scan, waypoint };
+  useEffect(() => {
+    if (hop) return;
+    const phase = useGame.getState().phase;
+    const save = () => {
+      const g = useGame.getState();
+      if (g.phase !== phase) return;
+      const value = JSON.parse(JSON.stringify({ ...sim.current, said: [...sim.current.said], thr: 0, appliedTurn: 0, risk: risk.current, gaveControl: gaveControl.current, ...recoveredUi.current }));
+      g.set({ runtimeSnapshots: { ...g.runtimeSnapshots, [phase]: value } });
+    };
+    const timer = setInterval(save, 500);
+    window.addEventListener('pagehide', save); document.addEventListener('visibilitychange', save);
+    return () => { clearInterval(timer); window.removeEventListener('pagehide', save); document.removeEventListener('visibilitychange', save); };
+  }, [hop]);
   const [stage, setStage] = useState<Stage>(sim.current.stage);
   const [attitude, setAttitude] = useState<{ hold: AttitudeHold; retrogradeDrop: RetrogradeIssue | null }>({ hold: sim.current.hold, retrogradeDrop: null });
   const manualThrottle = stage === 'descent' && !echoFly && !sim.current.rescued;
   const controls = useFlightControls({
     onChute: chute,
-    initiallyPaused: manualRequired || !!s.settings.flightPractice || !!route || !!restoredHop?.launched,
+    initiallyPaused: !!savedFlight || manualRequired || !!s.settings.flightPractice || !!route || !!restoredHop?.launched,
     thrustControl: stage === 'deorbit' ? 'burn' : manualThrottle ? 'throttle' : 'off',
   });
   const { input } = controls;

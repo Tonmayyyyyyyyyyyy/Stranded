@@ -1,3 +1,4 @@
+import { saveProblem, subscribeSaveProblem } from '../../game/saveStorage';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useGame } from '../../game/store';
@@ -7,6 +8,7 @@ import { stopSpeech, speechState, subscribeSpeech, pauseSpeech, speak } from '..
 import { sfx, musicAccent } from '../../game/audio';
 
 export function PresentationHost() {
+  const storageProblem = useSyncExternalStore(subscribeSaveProblem, saveProblem);
   const prefs = useGame(s => s.accessibility);
   const sound = useGame(s => s.settings.sound);
   const [message, setMessage] = useState<Feedback | null>(null);
@@ -39,6 +41,7 @@ export function PresentationHost() {
   }, []);
   useEffect(() => { if (message) { const timer = setTimeout(() => setMessage(null), 4200); return () => clearTimeout(timer); } }, [message]);
   return createPortal(<div data-live-feedback className="presentation-feedback">
+    {storageProblem && <div className="feedback-card panel" role="alert">{storageProblem}<button className="btn small" onClick={() => window.dispatchEvent(new Event('stranded-access'))}>Open backups</button></div>}
     <div role="status" aria-live="polite" aria-atomic="true">{message && (prefs.captions || message.kind !== 'action') && <div key={message.serial} className={`feedback-card panel ${message.kind}`}>{message.text}</div>}</div>
     {voice.active && <div className="panel speech-player" role="group" aria-label="Speech playback">
       <span>Reading aloud</span><button className="btn small" onClick={pauseSpeech}>{voice.paused ? 'Continue' : 'Pause'}</button><button className="btn small" onClick={() => speak(voice.text)}>Repeat</button><button className="btn small" onClick={stopSpeech}>Stop</button>

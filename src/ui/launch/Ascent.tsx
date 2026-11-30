@@ -41,7 +41,8 @@ export function Ascent() {
   const stillAir = useMemo(() => ascentParameters({ mu: G * sys.home.mass, R: sys.home.radius }, !!sys.features.real), [sys]);
   const params = useMemo(() => ({ ...stillAir, wind: pending?.wind }), [stillAir, pending?.wind]);
   const baseline = useMemo(() => autopilotDv(stillAir), [stillAir]);
-  const st = useRef(ascentStart(params));
+  const savedAscent = s.runtimeSnapshots?.ascent as { state: ReturnType<typeof ascentStart>; auto: boolean; done: { dv: number; penalty: number; auto: boolean } | null } | undefined;
+  const st = useRef(savedAscent?.state ?? ascentStart(params));
   const practice = !!s.settings.flightPractice;
   const [orbitModel] = useState<AscentOrbitModel | null>(() => {
     if (practice) return { R: params.R, mu: params.mu };
@@ -52,13 +53,23 @@ export function Ascent() {
     return mass && radius ? { mu: G * mass.value, R: radius.value } : null;
   });
   const coastParams = useMemo(() => orbitModel && { ...params, ...orbitModel, rho0: 0 }, [params, orbitModel]);
-  const [auto, setAuto] = useState(false);
-  const [done, setDone] = useState<null | { dv: number; penalty: number; auto: boolean }>(null);
+  const [auto, setAuto] = useState(savedAscent?.auto ?? false);
+  const [done, setDone] = useState<null | { dv: number; penalty: number; auto: boolean }>(savedAscent?.done ?? null);
   const controls = useFlightControls({ initiallyPaused: true, thrustControl: auto || done ? 'off' : 'throttle' });
   const { input } = controls;
   const manualRequired = manualFlightRequired(s);
   const [assistDialog, setAssistDialog] = useState(false);
-  const autoRef = useRef(false);
+  const doneRef = useRef(done); doneRef.current = done;
+  const autoRef = useRef(savedAscent?.auto ?? false);
+  useEffect(() => {
+    const save = () => {
+      const g = useGame.getState();
+      if (g.phase === 'ascent') g.set({ runtimeSnapshots: { ...g.runtimeSnapshots, ascent: { state: { ...st.current }, auto: autoRef.current, done: doneRef.current } } });
+    };
+    const id = setInterval(save, 500);
+    window.addEventListener('pagehide', save); document.addEventListener('visibilitychange', save);
+    return () => { clearInterval(id); window.removeEventListener('pagehide', save); document.removeEventListener('visibilitychange', save); };
+  }, []);
   autoRef.current = auto;
   const appliedThrust = useRef(0);
   const [telemetry, setTelemetry] = useState(st.current);

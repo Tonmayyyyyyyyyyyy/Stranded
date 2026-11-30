@@ -18,6 +18,8 @@ export type DerivedKey = (typeof DERIVED_KEYS)[number];
 export type QuantityKey = PrimaryKey | DerivedKey;
 
 export interface Estimate {
+  derivation?: { modelVersion: number; variant: ChainVariant; inputs: { key: PrimaryKey; value: number; sigma: number; at?: number }[] };
+  provenance?: { recordedAt: number; rules: number; availableReadingIds: string[]; source: 'player-entry' };
   value: number;
   sigma: number;
   /** When the reading was taken (s). Needed for angles and distances that change with planet positions. */
@@ -222,7 +224,7 @@ export function deriveAll(p: Primaries, variant: ChainVariant = 'standard'): Par
   const out: Partial<Record<DerivedKey, Estimate>> = {};
   for (const key of DERIVED_KEYS) {
     const budget = uncertaintyBudget(p, key, variant);
-    if (budget) out[key] = { value: budget.value, sigma: budget.sigma };
+    if (budget) out[key] = { value: budget.value, sigma: budget.sigma, ...(Object.values(p).some(e => e?.provenance) ? { derivation: { modelVersion: 1, variant, inputs: budget.contributions.map(c => ({ key: c.input, value: p[c.input]!.value, sigma: p[c.input]!.sigma, ...(p[c.input]!.at !== undefined ? { at: p[c.input]!.at } : {}) })) } } : {}) };
   }
   return out;
 }
