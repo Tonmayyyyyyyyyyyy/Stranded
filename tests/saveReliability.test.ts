@@ -64,3 +64,17 @@ it('settles a serialized workshop operation once and rechecks live inventory', a
  expect(settleWorkshop({...restored,survival:{...restored.survival,parts:0}},op.due).survival?.parts).toBe(0);
  useGame.setState(old);
 });
+
+it('processes workshop completion before a later scheduled stop without consuming that stop', async () => {
+ const {advance}=await import('../src/game/sim');
+ const {clock,WARPS}=await import('../src/game/clock');
+ const old=useGame.getState(),time={t:clock.t,warpIndex:clock.warpIndex,paused:clock.paused,stopAt:clock.stopAt,pauseAtStop:clock.pauseAtStop};
+ try {
+  old.newGame(316,{...old.settings,difficulty:'cadet',survival:true,freeRoam:true,sound:false},1);
+  const s=useGame.getState();useGame.setState({phase:'play',survival:{...s.survival,leak:true,parts:2},workshopOperation:{kind:'repair',due:5}});
+  Object.assign(clock,{t:0,warpIndex:WARPS.length-1,paused:false,stopAt:10,pauseAtStop:true});
+  advance(.1);expect(clock.t).toBe(5);expect(clock.stopAt).toBe(10);expect(clock.paused).toBe(false);
+  expect(useGame.getState().workshopOperation).toBeNull();expect(useGame.getState().survival.parts).toBe(1);
+  advance(.1);expect(clock.t).toBe(10);expect(clock.paused).toBe(true);
+ } finally {useGame.setState(old);Object.assign(clock,time);}
+});
