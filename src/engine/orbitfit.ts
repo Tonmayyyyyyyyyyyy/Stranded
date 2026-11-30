@@ -14,6 +14,8 @@ export interface OrbitObs {
 }
 
 export interface OrbitFit {
+  /** Fitted elements and reference frame, for lossless worker transport. */
+  solution: { elements: [number, number, number, number, number]; period: number; epoch: number };
   P2: number;
   e: number;
   /** Perihelion direction measured from our planet's direction at tOpp (rad). */
@@ -59,6 +61,21 @@ function model(x: X, P1: number, tOpp: number) {
     return Math.atan2(r2[1] - r1[1], r2[0] - r1[0]);
   };
   return { e, peri, target, home, lon };
+}
+
+export type SerializedOrbitFit = Omit<OrbitFit, 'orbit' | 'home' | 'predict'>;
+function trajectories(solution: OrbitFit['solution']) {
+  const x = solution.elements, m = model(x, solution.period, solution.epoch);
+  const rot = (v: readonly number[], a: number): [number, number] => [v[0] * Math.cos(a) + v[1] * Math.sin(a), -v[0] * Math.sin(a) + v[1] * Math.cos(a)];
+  return { orbit: (t: number) => rot(m.target(t), x[4]), home: (t: number) => rot(m.home(t), x[4]), predict: m.lon };
+}
+export function serializeOrbitFit(fit: OrbitFit | null): SerializedOrbitFit | null {
+  if (!fit) return null;
+  const { orbit, home, predict, ...data } = fit;
+  return data;
+}
+export function restoreOrbitFit(data: SerializedOrbitFit | null): OrbitFit | null {
+  return data ? { ...data, ...trajectories(data.solution) } : null;
 }
 
 /** Solve A x = b for a small symmetric system (Gaussian elimination with pivoting). */
@@ -182,8 +199,9 @@ export function fitOrbit(obs: OrbitObs[], P1: number, tOpp: number, P2guess?: nu
     for (let a = 0; a < 5; a++) for (let b = 0; b < 5; b++) v += g[a] * C[a][b] * g[b];
     return Math.sqrt(Math.max(0, v));
   });
-  const rot = (v: [number, number] | number[], a: number): [number, number] => [v[0] * Math.cos(a) + v[1] * Math.sin(a), -v[0] * Math.sin(a) + v[1] * Math.cos(a)];
+  const solution = { elements: x, period: P1, epoch: tOpp };
   return {
+    solution,
     P2: Math.abs(x[0]),
     e: m.e,
     wPeri: wrap(m.peri - x[4]),
@@ -193,9 +211,7 @@ export function fitOrbit(obs: OrbitObs[], P1: number, tOpp: number, P2guess?: nu
     sigmaE: Math.max(sig[1], 0.002),
     sigmaW: Math.max(sig[2], 0.4 * (Math.PI / 180)),
     rms: Math.sqrt(s2),
-    orbit: (t) => rot(m.target(t), x[4]),
-    home: (t) => rot(m.home(t), x[4]),
-    predict: m.lon,
+    ...trajectories(solution),
     lambda0: x[4],
     // Opposition: the planet's longitude catches up with ours. Near tOpp the gap closes at
     // (2π/P₁ − 2π/P₂ per second, ignoring the ellipse's small speed changes).

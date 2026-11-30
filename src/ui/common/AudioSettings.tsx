@@ -1,4 +1,4 @@
-import { AUDIO_DEFAULTS, startAmbient } from '../../game/audio';
+import { AUDIO_DEFAULTS, sfx, startAmbient } from '../../game/audio';
 import type { Settings } from '../../game/store';
 import { Toggle } from './widgets';
 
@@ -13,6 +13,11 @@ export function AudioSettings({ settings, onChange }: { settings: Settings; onCh
         }}
         label="Sound"
       />
+      <div className="row cruise-wrap">
+        <button className="btn small" onClick={() => onChange({ ...settings, musicVolume: .2, effectsVolume: .4 })}>Quiet mix</button>
+        <button className="btn small" disabled={!settings.sound} onClick={() => { startAmbient(); sfx('shutter'); }}>Preview effects</button>
+        <button className="btn small" onClick={() => onChange({ ...settings, ...AUDIO_DEFAULTS })}>Default mix</button>
+      </div>
       {settings.sound &&
         (['musicVolume', 'effectsVolume'] as const).map((key) => (
           <label key={key} className="row between" style={{ gap: 12, fontSize: 13 }}>

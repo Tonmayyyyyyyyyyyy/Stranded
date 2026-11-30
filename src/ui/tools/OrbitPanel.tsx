@@ -1,10 +1,11 @@
+import { fitOrbitInWorker } from '../../game/orbitFitWorker';
 import { automaticFitsAllowed } from '../../game/challenges';
 import { Chart } from '../common/Chart';
 // Chapter 4 fits the blue planet's orbit to sightings from the moving camp world.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DAY, DEG } from '../../engine/constants';
-import { fitOrbit, type OrbitFit, type OrbitObs } from '../../engine/orbitfit';
+import { type OrbitFit, type OrbitObs } from '../../engine/orbitfit';
 import { fmt } from '../../game/format';
 import { useGame } from '../../game/store';
 import { currentWorld } from '../../game/sim';
@@ -28,8 +29,9 @@ export function OrbitPanel() {
   const [busy, setBusy] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [night, setNight] = useState(0);
-  const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(pending.current), []);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  const cancel = () => { pending.current?.abort(); pending.current = null; setBusy(false); };
   const year = s.sheet.P1?.value;
   const opposition = s.sheet.tOpp?.value;
   const obs = useMemo(() => s.track
@@ -44,19 +46,21 @@ export function OrbitPanel() {
   const circleOnly = !!currentWorld().system.giant;
   const latest = !!fit && fit.obs === obs && fit.year === year && fit.opposition === opposition && fit.guess === guess;
 
-  const run = () => {
+  const run = async () => {
     if (manual || !enough || busy || year === undefined || opposition === undefined) return;
     setBusy(true);
-    // Give the busy state a frame to render before fitting.
-    pending.current = setTimeout(() => {
-      const circle = fitOrbit(obs, year, opposition, guess, true);
-      const ellipse = circleOnly ? circle : fitOrbit(obs, year, opposition, guess);
-      setBusy(false);
+    const controller = new AbortController(); pending.current = controller;
+    try {
+      const { circle, ellipse } = await fitOrbitInWorker(obs, year, opposition, guess, circleOnly, controller.signal);
+      if (controller.signal.aborted) return;
       if (!ellipse) return toast('The fit did not converge. Try a longer series of sightings.');
       setFit({ circle, ellipse, obs, year, opposition, guess });
-      setNight(0);
-      setComparing(false);
-    }, 30);
+      setNight(0); setComparing(false);
+    } catch (error) {
+      if (!controller.signal.aborted) toast(error instanceof Error ? error.message : 'Orbit fitting could not complete.');
+    } finally {
+      if (pending.current === controller) { pending.current = null; setBusy(false); }
+    }
   };
   const ellipse = fit?.ellipse;
   const comparison = fit?.circle && comparing && !circleOnly ? fit.circle : undefined;
@@ -74,6 +78,7 @@ export function OrbitPanel() {
     <button className={`btn${fit ? '' : ' primary'}`} disabled={manual || !enough || busy} onClick={run}>
       {busy ? 'Fitting…' : fit ? 'Refit the orbit' : 'Fit the orbit'}
     </button>
+    {busy && <button className="btn small" onClick={cancel}>Cancel fitting</button>}
     {!manual && fit && ellipse && <>
       {!latest && <p className="faint">This fit uses an earlier snapshot. Refit to include your latest sightings or sheet values.</p>}
       <div className={`orbit-workspace${comparison ? ' comparing' : ''}`}>

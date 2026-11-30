@@ -42,6 +42,7 @@ export function leaveFlightPractice() {
     instrumentSetup: back.state.instrumentSetup ?? { pendulumScreen: false },
     adventures: s.adventures,
     appearance: s.appearance,
+    accessibility: s.accessibility,
     training: s.training,
     schoolRewards: s.schoolRewards,
     radiusDiscoveries: s.radiusDiscoveries ?? null,
@@ -51,7 +52,7 @@ export function leaveFlightPractice() {
     parallaxPair: back.state.parallaxPair ?? null,
     parallaxInvestigations: back.state.parallaxInvestigations ?? [],
     tutorial: { ...(back.state.tutorial ?? { active: false, step: 0, flags: [], lessons: [] }), lessons: [...new Set([...(back.state.tutorial?.lessons ?? []), ...s.tutorial.lessons])] },
-    settings: { ...settings, flightSensitivity: s.settings.flightSensitivity, flightReducedMotion: s.settings.flightReducedMotion, skyReducedFlicker: s.settings.skyReducedFlicker, skyTrackTrail: s.settings.skyTrackTrail },
+    settings: { ...settings, sound: s.settings.sound, musicVolume: s.settings.musicVolume, effectsVolume: s.settings.effectsVolume, flightSensitivity: s.settings.flightSensitivity, flightReducedMotion: s.settings.flightReducedMotion, skyReducedFlicker: s.settings.skyReducedFlicker, skyTrackTrail: s.settings.skyTrackTrail },
   });
   clock.emit();
 }

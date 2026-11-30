@@ -19,6 +19,10 @@ import { ObservationReceipt } from './MeasurementFeedback';
 export function ReadingsTable({ k, render }: { k: PrimaryKey; render?: (v: number) => string }) {
   const all = useGame((s) => s.readings);
   const readings = all.filter((r) => r.key === k);
+  const [page, setPage] = useState(0);
+  const currentPage = Math.min(page, Math.max(0, Math.ceil(readings.length / 50) - 1));
+  const first = Math.max(0, readings.length - (currentPage + 1) * 50), last = readings.length - currentPage * 50;
+  const visibleReadings = readings.slice(first, last);
   const toggle = useGame((s) => s.toggleReading);
   const remove = useGame((s) => s.removeReading);
   const info = QUANTITY_INFO[k];
@@ -33,16 +37,16 @@ export function ReadingsTable({ k, render }: { k: PrimaryKey; render?: (v: numbe
         </tr>
       </thead>
       <tbody>
-        {readings.map((r, i) => <Fragment key={r.id}>
+        {visibleReadings.map((r, i) => <Fragment key={r.id}>
           <tr className={r.kept ? '' : 'off'}>
-            <td>{i + 1}</td>
+            <td>{first + i + 1}</td>
             <td className="muted" style={{ fontSize: 12 }}>{r.note}{DATED_QUANTITIES.includes(k) && <ObservationDate at={r.at} />}</td>
             <td className="num">{render ? render(r.value) : sig(toDisplay(k, r.value), 5)}</td>
             <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-              <button className="btn small ghost" title={r.kept ? 'Exclude from average' : 'Include in average'} onClick={() => toggle(r.id)}>
+              <button className="btn small ghost" aria-label={`${r.kept ? 'Exclude' : 'Include'} reading ${first + i + 1}`} aria-pressed={r.kept} title={r.kept ? 'Exclude from average' : 'Include in average'} onClick={() => toggle(r.id)}>
                 {r.kept ? '☑' : '☐'}
               </button>
-              <button className="btn small ghost" title="Delete" onClick={() => remove(r.id)}>
+              <button className="btn small ghost" aria-label={`Delete reading ${first + i + 1}`} title="Delete" onClick={() => remove(r.id)}>
                 ✕
               </button>
             </td>
@@ -50,7 +54,7 @@ export function ReadingsTable({ k, render }: { k: PrimaryKey; render?: (v: numbe
           <tr><td colSpan={4}><MeasurementNotes reading={r} /></td></tr>
         </Fragment>)}
       </tbody>
-    </table>}</>
+    </table>}{readings.length > 50 && <div className="row cruise-wrap"><button className="btn small" disabled={first === 0} onClick={() => setPage(currentPage + 1)}>Older readings</button><span>{first + 1}–{last} of {readings.length}</span><button className="btn small" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Newer readings</button></div>}</>
   );
 }
 

@@ -1,3 +1,8 @@
+import { ResumeRecapHost } from './common/ResumeRecap';
+import { startOffline } from '../game/offline';
+import { PresentationHost } from './common/PresentationHost';
+import { AccessLauncher } from './common/AccessibilitySettings';
+import { isPresentationPaused } from '../game/presentationPause';
 import { personalColors } from '../render/personalColors';
 import { ACCENTS } from '../game/expeditionRecord';
 import { RegionalHop } from './launch/RegionalHop';
@@ -41,6 +46,7 @@ if (import.meta.env.DEV) {
 }
 
 export default function App() {
+  useEffect(startOffline, []);
   const appearance=useGame(s=>s.appearance);
   useEffect(()=>{personalColors.accent=ACCENTS[appearance.color]??ACCENTS.blue;personalColors.patch=appearance.patch;document.documentElement.style.setProperty('--personal-accent',personalColors.accent);},[appearance]);
   const regionalHop = useGame(s => !!s.hop?.regional);
@@ -59,7 +65,7 @@ export default function App() {
       const dt = Math.max(0, (now - last) / 1000);
       last = now;
       tickPacing(now, dt, document.visibilityState === 'visible' && document.hasFocus());
-      advance(dt);
+      if (!document.hidden && !isPresentationPaused()) advance(dt);
       saveTimer += dt;
       if (saveTimer > 3) {
         saveTimer = 0;
@@ -112,6 +118,9 @@ export default function App() {
       {tutorial && <Tutorial />}
       {school && <FlightSchool recommendedChapter={school.chapter} onClose={() => useGame.setState({ schoolOpen: null })} />}
       {phase !== 'title' && phase !== 'prologue' && <StoryHost />}
+      <ResumeRecapHost />
+      <PresentationHost />
+      <AccessLauncher />
       <ToastHost />
       <SharpEyeFeedback />
       <SchoolRewardFeedback />

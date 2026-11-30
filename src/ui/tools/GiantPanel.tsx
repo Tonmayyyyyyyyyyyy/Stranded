@@ -1,11 +1,12 @@
+import { fitOrbitInWorker } from '../../game/orbitFitWorker';
 import { automaticFitsAllowed } from '../../game/challenges';
 // Chapter 7: the giant, measured like a second blue planet — its retrograde
 // loops give its synodic period and opposition date (Kepler's method sharpens
 // both), and its big moon weighs it. Its mass decides how hard it bends our path.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ARCSEC, DAY, DEG } from '../../engine/constants';
-import { fitOrbit, type OrbitFit } from '../../engine/orbitfit';
+import { type OrbitFit } from '../../engine/orbitfit';
 import { moonFit, trackedPhase } from '../../game/fits';
 import { fmt } from '../../game/format';
 import { checkMissions, currentWorld } from '../../game/sim';
@@ -15,7 +16,7 @@ import { useGame } from '../../game/store';
 import { sfx } from '../../game/audio';
 import { Chart, unwrapDeg } from '../common/Chart';
 import { Formula, SendToSheet } from '../common/sheetBits';
-import { useGameTime } from '../common/widgets';
+import { toast, useGameTime } from '../common/widgets';
 
 export function GiantPanel() {
   const s = useGame();
@@ -23,6 +24,10 @@ export function GiantPanel() {
   const t = useGameTime(4);
   const [cursor, setCursor] = useState<number | null>(null);
   const [fit, setFit] = useState<OrbitFit | null>(null);
+  const [busy, setBusy] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
+  const cancel = () => { pending.current?.abort(); pending.current = null; setBusy(false); };
   const [band, setBand] = useState<[number, number] | null>(null);
   const days = s.trackG.map((o) => o.at / DAY);
   const lon = unwrapDeg(s.trackG.map((o) => o.v / DEG));
@@ -31,10 +36,18 @@ export function GiantPanel() {
   const Sloop = picks.length >= 2 ? (picks[picks.length - 1] - picks[0]) / (picks.length - 1) : null;
   const P1 = s.sheet.P1?.value;
 
-  const runFit = () => {
-    if (manual || !P1 || !picks.length) return;
+  const runFit = async () => {
+    if (manual || !P1 || !picks.length || busy) return;
     const guess = Sloop ? 1 / (1 / P1 - 1 / Sloop) : undefined;
-    setFit(fitOrbit(s.trackG.map((o) => ({ t: o.at, lon: o.v })), P1, picks[picks.length - 1], guess, true));
+    const controller = new AbortController(); pending.current = controller; setBusy(true);
+    try {
+      const result = await fitOrbitInWorker(s.trackG.map(o => ({ t: o.at, lon: o.v })), P1, picks[picks.length - 1], guess, true, controller.signal);
+      if (!controller.signal.aborted) setFit(result.circle);
+    } catch (error) {
+      if (!controller.signal.aborted) toast(error instanceof Error ? error.message : 'Orbit fitting could not complete.');
+    } finally {
+      if (pending.current === controller) { pending.current = null; setBusy(false); }
+    }
   };
   const SgFit = fit && P1 ? 1 / (1 / P1 - 1 / fit.P2) : null;
 
@@ -54,6 +67,7 @@ export function GiantPanel() {
   return (
     <div className="stack">
       {manual && <p className="callout tip">Fit by hand · the tracker and moon charts remain available. Enter the parameters from your chart work on the sheet.</p>}
+      {busy && <button className="btn small" onClick={cancel}>Cancel fitting</button>}
       <div className="panel panel-pad stack">
         <b>The giant</b>
         <div className="muted" style={{ fontSize: 13 }}>
@@ -117,7 +131,7 @@ export function GiantPanel() {
             Eyeballing the middle of a loop is good to a day or two. A slingshot needs better: the giant has to be exactly where we expect it, years from
             now. Fitting its whole track pins its year and its opposition far more tightly.
           </div>
-          <button className="btn" onClick={runFit}>
+          <button className="btn" disabled={busy} onClick={runFit}>
             {fit ? 'Refit' : 'Fit the giant’s orbit'}
           </button>
           {fit && SgFit && (

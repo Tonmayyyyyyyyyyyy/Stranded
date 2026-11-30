@@ -1,3 +1,4 @@
+import { presentation } from '../game/accessibility';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DAY, DEG } from '../engine/constants';
 import { INTRO } from '../game/echo';
@@ -16,7 +17,7 @@ export function useTypewriter(text: string, cps = 55) {
     const id = setInterval(() => setN((k) => (k >= text.length ? k : k + 2)), 1000 / cps);
     return () => clearInterval(id);
   }, [text, cps]);
-  return { shown: text.slice(0, n), done: n >= text.length, finish: () => setN(text.length) };
+  return { shown: presentation.reducedMotion ? text : text.slice(0, n), done: presentation.reducedMotion || n >= text.length, finish: () => setN(text.length) };
 }
 
 export function Intro() {

@@ -25,6 +25,16 @@ export function createFlightInput() {
       held[action] = next;
       return changed;
     },
+    toggle(action: FlightAction) {
+      const next = !held[action];
+      if (action !== 'thrust') {
+        const opposite = action === 'left' ? 'right' : 'left';
+        sources[opposite].clear(); held[opposite] = false;
+      }
+      sources[action].clear();
+      if (next) sources[action].add('toggle');
+      held[action] = next;
+    },
     clear() {
       throttleSetting = 0;
       for (const action of ['left', 'right', 'thrust'] as const) {

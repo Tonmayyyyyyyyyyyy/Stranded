@@ -39,6 +39,10 @@ with sync_playwright() as p:
     assert page.evaluate('__game.getState().survival.parts')==before-2
     page.get_by_label('Your call sign (optional)',exact=True).fill('Ari')
     page.reload(wait_until='networkidle')
+    # The worker may still be restoring the world after network idle.
+    page.wait_for_function("!!document.querySelector('#root .screen')")
+    recap=page.get_by_role('button',name='Resume expedition',exact=True)
+    if recap.count(): recap.click()
     expect(page.get_by_label('Your call sign (optional)',exact=True)).to_have_value('Ari')
     assert page.evaluate('__game.getState().narrative.pod')=='sealed'
     # A queued scene cannot interrupt the stopwatch workspace.
@@ -55,6 +59,10 @@ with sync_playwright() as p:
     cursor=page.evaluate('__game.getState().narrative.cursor.vale4')
     assert cursor==1
     page.reload(wait_until='networkidle')
+    # The worker may still be restoring the world after network idle.
+    page.wait_for_function("!!document.querySelector('#root .screen')")
+    recap=page.get_by_role('button',name='Resume expedition',exact=True)
+    if recap.count(): recap.click()
     expect(page.get_by_role('dialog',name='Time honestly spent')).to_be_visible()
     assert page.evaluate('__game.getState().narrative.cursor.vale4')==cursor
     page.get_by_role('button',name='Save for later',exact=True).click()

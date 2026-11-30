@@ -1,3 +1,4 @@
+import { isPresentationPaused } from '../game/presentationPause';
 import { AdventureArtwork } from './common/AdventureArtwork';
 import { useEffect, useRef, useState } from 'react';
 import { ADVENTURES, ADVENTURE_VERSION, advanceAdventure, adventureResult, angleDifference, eclipseOffset, ghostPosition, iceGates, isCamera, isLander, isOrbital, keepAdventure, newAdventure, recorderPosition, speed, starAltitude, stations, sunAngle, type AdventureControls, type AdventureId, type AdventureState } from '../game/adventures';
@@ -35,8 +36,21 @@ function CameraView({s}:{s:AdventureState}) {
   <path d="M125 70H140M160 70H175M150 45V60M150 80V95" stroke="#a9ddc8"/><rect x="120" y="40" width="60" height="60" rx="4" stroke="#b2d8ca" fill="none" strokeDasharray="4 5"/>
  </svg>;
 }
+function toggleMove(keys: Set<string>, key: string) {
+ const aliases: Record<string, string> = { a: 'ArrowLeft', d: 'ArrowRight', w: 'ArrowUp', s: 'ArrowDown' };
+ const k = aliases[key] ?? key;
+ const opposite: Record<string, string> = { ArrowLeft: 'ArrowRight', ArrowRight: 'ArrowLeft', ArrowUp: 'ArrowDown', ArrowDown: 'ArrowUp' };
+ const active = [...keys].some(value => (aliases[value] ?? value) === k);
+ for (const value of [...keys]) if ([k, opposite[k]].includes(aliases[value] ?? value)) keys.delete(value);
+ if (!active) keys.add(k);
+}
 function Hold({label,k,keys}:{label:string;k:string;keys:React.RefObject<Set<string>>}){
- return <button className="btn adventure-hold" aria-label={label} onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);keys.current.add(k);}} onPointerUp={()=>keys.current.delete(k)} onPointerCancel={()=>keys.current.delete(k)} onLostPointerCapture={()=>keys.current.delete(k)} onKeyDown={e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();keys.current.add(k);}}} onKeyUp={()=>keys.current.delete(k)} onBlur={()=>keys.current.delete(k)}>{label}</button>;
+ const toggle=useGame(s=>s.accessibility.toggleHolds);
+ const active=keys.current.has(k);
+ const change=()=>toggleMove(keys.current,k);
+ const name:Record<string,string>={ArrowLeft:'Move left',ArrowRight:'Move right',ArrowUp:'Move up',ArrowDown:'Move down',' ':'Brake'};
+ if(toggle)return <button className="btn adventure-hold" aria-label={name[k]+' · tap to toggle'} aria-pressed={active} onKeyDown={e=>{if(e.repeat&&e.key==='Enter')e.preventDefault();}} onClick={change}>{label}</button>;
+ return <button className="btn adventure-hold" aria-label={name[k]??label} onPointerDown={e=>{e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);keys.current.add(k);}} onPointerUp={()=>keys.current.delete(k)} onPointerCancel={()=>keys.current.delete(k)} onLostPointerCapture={()=>keys.current.delete(k)} onKeyDown={e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();keys.current.add(k);}}} onKeyUp={()=>keys.current.delete(k)} onBlur={()=>keys.current.delete(k)}>{label}</button>;
 }
 function AdventureSession({id,onBack}:{id:AdventureId;onBack:()=>void}) {
  const stored=useGame.getState().adventures.saves[id],initial=stored?.version===ADVENTURE_VERSION?stored:newAdventure(id);
@@ -48,21 +62,21 @@ function AdventureSession({id,onBack}:{id:AdventureId;onBack:()=>void}) {
  useEffect(()=>{
    let previous=performance.now(),lastSave=previous;const frame=setInterval(()=>{
      const now=performance.now(),i=inputs.current,dt=Math.min(.1,(now-previous)/1000);previous=now;
-     if(i.paused||document.hidden||live.current.done||live.current.failed)return;
+     if(i.paused||isPresentationPaused()||document.hidden||live.current.done||live.current.failed)return;
      const held=keys.current;const u:AdventureControls={x:Number(held.has('ArrowRight')||held.has('d'))-Number(held.has('ArrowLeft')||held.has('a')),y:Number(held.has('ArrowDown')||held.has('s'))-Number(held.has('ArrowUp')||held.has('w')),brake:held.has(' '),action:action.current,aim:i.aim,elevation:i.elevation,load:i.load,throttle:i.throttle};
      action.current=false;live.current=advanceAdventure(live.current,u,dt*(i.slow?.5:1));setS(live.current);
      if(now-lastSave>1500||live.current.done||live.current.failed){save();lastSave=now;}
    },40);
    const key=(e:KeyboardEvent,down:boolean)=>{if(e.target instanceof HTMLInputElement||e.target instanceof HTMLTextAreaElement||e.target instanceof HTMLSelectElement||e.target instanceof HTMLButtonElement&&[' ','Enter'].includes(e.key))return;
-     if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','w','a','s','d'].includes(e.key)){e.preventDefault();if(down)keys.current.add(e.key);else keys.current.delete(e.key);}
+     if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','w','a','s','d'].includes(e.key)){e.preventDefault();if(useGame.getState().accessibility.toggleHolds){if(down&&!e.repeat)toggleMove(keys.current,e.key);}else if(down)keys.current.add(e.key);else keys.current.delete(e.key);}
      if(down&&e.key==='p'){setPaused(v=>!v);keys.current.clear();}if(down&&!e.repeat&&e.key==='e')action.current=true;};
    const down=(e:KeyboardEvent)=>key(e,true),up=(e:KeyboardEvent)=>key(e,false),blur=()=>{keys.current.clear();action.current=false;setPaused(true);setThrottle(0);save();};
-   window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);document.addEventListener('visibilitychange',blur);
-   return()=>{clearInterval(frame);window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);document.removeEventListener('visibilitychange',blur);save();};
+   window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);window.addEventListener('stranded-pause',blur);document.addEventListener('visibilitychange',blur);
+   return()=>{clearInterval(frame);window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);window.removeEventListener('stranded-pause',blur);document.removeEventListener('visibilitychange',blur);save();};
  },[]);
  const retry=()=>{live.current=newAdventure(id,s.seed);setS(live.current);setPaused(true);setThrottle(0);setSlow(false);keys.current.clear();action.current=false;setAim(live.current.aim);setElevation(live.current.elevation);setLoad(live.current.load);save();};
  const target=ghostPosition(s),signal=Math.max(0,Math.cos(angleDifference(aim,Math.atan2(target.x-s.x,s.y-target.y)*180/Math.PI)*Math.PI/180))**16;
- return <section className="adventure-session stack"><div className="row between"><div><div className="meter-label">Crew field simulation · {adventure.tag}</div><h1>{adventure.title}</h1></div><button className="btn" onClick={()=>{save();onBack();}}>Save & return</button></div>
+ return <section data-game-controls className="adventure-session stack"><div className="row between"><div><div className="meter-label">Crew field simulation · {adventure.tag}</div><h1>{adventure.title}</h1></div><button className="btn" onClick={()=>{save();onBack();}}>Save & return</button></div>
   <div className="adventure-brief"><CrewPortrait who={adventure.crew} size={64}/><p>{adventure.intro}</p></div><p>{adventure.goal}</p>
   <div className="adventure-instruments"><span>Elapsed <b>{s.t.toFixed(0)} s</b></span><span>Speed <b>{speed(s).toFixed(2)} m/s</b></span><span>{isLander(s)||isOrbital(s)?<>Thrust Δv <b>{s.impulse.toFixed(1)} m/s</b></>:<>Battery <b>{s.energy.toFixed(1)} {s.id==='quiet-grid'?'Wh':'%'}</b></>}</span>{s.id==='glass-garden'&&<span>Tray <b>{s.integrity.toFixed(0)}%</b></span>}{isLander(s)&&<span>Descent <b>{s.vy.toFixed(2)} m/s · {s.y.toFixed(0)} m</b></span>}</div>
   <div className="adventure-scene"><Field s={s}/>{paused&&!s.done&&!s.failed&&<div className="adventure-paused">PAUSED · plan your next move</div>}</div>

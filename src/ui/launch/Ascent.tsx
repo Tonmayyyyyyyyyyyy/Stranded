@@ -227,7 +227,7 @@ export function Ascent() {
         <p>Pitch is measured above the local horizon. At 90° you point up, and at 0° you point along it. The coast estimate assumes zero thrust and drag. Fuel beyond ECHO’s reference profile reduces your transfer reserve.</p>
       </FlightToolbar>}
       {s.settings.flightPractice && !done && <button className="btn small prologue-skip" onClick={leaveFlightPractice}>Exit practice</button>}
-      <div className="prologue-echo panel">
+      <div className="prologue-echo panel" role="region" aria-label="Flight instructions" tabIndex={0} data-flight-reading>
         <span className="mono blue" style={{ fontSize: 11, letterSpacing: '0.14em' }}>
           ECHO
         </span>
@@ -241,7 +241,7 @@ export function Ascent() {
               : 'Climb straight up, then lean east steadily. When the estimated high point reaches the target ring, cut thrust and coast up. Burn along the horizon to raise the low point, then watch for orbit confirmation.'}
         </div>
       </div>
-      <div className="prologue-hud panel">
+      <div className="prologue-hud panel" role="region" aria-label="Flight telemetry · scroll for all readings" tabIndex={0} data-flight-reading>
         <div className="meter-label">Live telemetry</div>
         <dl className="kv">
           <dt>Altitude</dt>

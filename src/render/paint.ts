@@ -1,3 +1,4 @@
+import { presentation } from '../game/accessibility';
 // Convenience wrapper: build the scene for time t and draw the wide sky.
 
 import { flareAt } from '../engine/flares';
@@ -32,6 +33,7 @@ export function paintSky(
     dpr,
     eclipticDirs: extra.showEcliptic ? eclipticCircle(scene) : undefined,
     ...extra,
+    reduceFlicker: extra.reduceFlicker || presentation.reducedFlicker || presentation.reducedMotion,
   });
   // A red-dwarf flare washes the whole sky with red light.
   const flare = flareAt(sys, t);

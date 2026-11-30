@@ -1,3 +1,4 @@
+import { AccessButton } from '../common/AccessButton';
 import { HandlingSummary } from '../common/HandlingSummary';
 import { identityOf, identityKey } from '../../game/expeditionRecord';
 import { expeditionRecord } from '../../game/expeditionRecords';
@@ -98,7 +99,7 @@ export function Results() {
     <div className="screen scroll" style={{ background: 'radial-gradient(ellipse at 50% 0%, #10204a 0%, #05070f 65%)' }}>
       <div style={{ maxWidth: 560, margin: '0 auto', padding: 'calc(48px + var(--safe-top)) 14px 40px' }} className="stack">
         <div className="panel panel-pad stack" style={{ textAlign: 'center' }}>
-          <div className="meter-label">Flight failed · system #{s.seed}</div>
+          <div className="meter-label">Flight failed · system #{s.seed}</div><div><AccessButton /></div>
           <h1 className={info.cls} style={{ fontSize: 'clamp(28px, 6vw, 42px)', margin: '4px 0' }}>
             {info.title}
           </h1>
@@ -264,7 +265,7 @@ function Debrief() {
     <div className="screen scroll" style={{ background: 'radial-gradient(ellipse at 50% 0%, #10204a 0%, #05070f 65%)' }}>
       <div style={{ maxWidth: 960, margin: '0 auto', padding: 'calc(24px + var(--safe-top)) 14px 40px' }} className="stack">
         {kind === 'success' && !s.settings.freeRoam && !s.tutorial.active && <details className="panel panel-pad"><summary>Investigate the recovered Halcyon records</summary><StoryInvestigations key={`${s.runId}-${s.chapter}`} /><EvidenceBoard /></details>}
-        <div className="panel panel-pad" style={{ textAlign: 'center' }} data-tut="results-grade">
+        <div className="panel panel-pad" style={{ textAlign: 'center' }} data-tut="results-grade"><div><AccessButton /></div>
           <div className="meter-label">
             {s.settings.freeRoam ? 'Free Roam · not scored · ' : assisted ? 'Assisted journey · unscored · ' : 'Mission debrief · '}
             {sys.features.real ? 'the Solar System' : s.names.star ? `${nameOf(s.names, 'star')} system` : `system #${s.seed}`}

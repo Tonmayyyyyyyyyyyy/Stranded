@@ -32,7 +32,7 @@ export function Hub() {
   const cadetQuiet = useGame((s) => isCadetExpedition(s) && s.settings.cadetGuidance === false);
   const guidance = useMode().missions !== 'off' && !cadetQuiet;
   const land = useMemo(() => makeLandscape(sys.seed, sys.hillHeight), [sys]);
-  const reduceMotion = useGame((s) => !!s.settings.skyReducedFlicker) || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduceMotion = useGame((s) => (s.accessibility.reducedFlicker || s.accessibility.reducedMotion || !!s.settings.skyReducedFlicker)) || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const stations = useMemo<HubStation[]>(() => {
     const list: HubStation[] = [
       { kind: 'observatory', az: 118 * DEG, alt: -2.6 * DEG, size: 7 * DEG, label: 'Observatory', icon: '🔭', screen: 'observatory' },
@@ -53,14 +53,16 @@ export function Hub() {
 
   return (
     <div className="screen">
-      <CanvasView
+      <CanvasView photoSource="Camp landscape" photoLocation={`Camp · ${sys.site.lat / DEG}° latitude, ${sys.site.lon / DEG}° longitude`}
+        tabIndex={0} role="img" aria-label="Camp panorama. Left and right arrows turn the view; Tab selects a station."
+        onKeyDown={e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); cam.current.az += (e.key === "ArrowLeft" ? -5 : 5) * DEG; } }}
         onPointerDown={(e) => {
           (e.target as Element).setPointerCapture(e.pointerId);
           cam.current.drag = { x: e.clientX, az: cam.current.az };
         }}
         onPointerMove={(e) => {
           const d = cam.current.drag;
-          if (d) cam.current.az = d.az - ((e.clientX - d.x) * (window.devicePixelRatio || 1)) / cam.current.scale;
+          if (d) cam.current.az = d.az - ((e.clientX - d.x) * (e.currentTarget.width / Math.max(1, e.currentTarget.getBoundingClientRect().width))) / cam.current.scale;
         }}
         onPointerUp={() => (cam.current.drag = null)}
         draw={({ ctx, w, h, dpr, now }) => {
