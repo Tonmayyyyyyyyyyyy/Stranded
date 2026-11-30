@@ -654,7 +654,7 @@ function PendulumPrediction({ applyLength, busy }: { applyLength: (length: numbe
         <button className="btn small" disabled={busy} onClick={() => applyLength(pending.at!)}>Set trial length</button>
         <button className="btn small ghost" disabled={busy} onClick={() => s.set({ predictions: s.predictions.filter((p) => p.id !== pending.id) })}>End trial</button>
       </div>
-    </div> : baseline && length !== undefined && <details className="measurement-help" open={s.firstDiscovery || undefined}>
+    </div> : baseline && length !== undefined && <details className="measurement-help" open={s.firstDiscovery || s.journeyDiscovery || undefined}>
       <summary>Optional · Try a different swing</summary>
       <div className="stack">
         <p>Your last swing took <b>{fmt(baseline.period, 3)} s</b> with a {fmt(baseline.length, 3)} m string.</p>

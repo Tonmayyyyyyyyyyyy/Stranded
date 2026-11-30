@@ -13,7 +13,6 @@ with sync_playwright() as p:
   page.wait_for_timeout(450)
  c=b.new_context(viewport={'width':1440,'height':1000},device_scale_factor=2,accept_downloads=True)
  page=page_for(c)
- page.get_by_text('Other ways to play',exact=True).click()
  # Nested focus, topmost Escape and the underlying adventure's keyboard controls.
  page.get_by_role('button',name='Crew adventures · nine short journeys').click()
  page.locator('.adventure-card').filter(has=page.get_by_role('heading',name='Last Light',exact=True)).click()

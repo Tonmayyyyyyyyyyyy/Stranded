@@ -1446,9 +1446,6 @@ button:disabled { cursor: not-allowed; }
 
 .presentation-feedback .feedback-card button { pointer-events: auto; }
 
-.entry-options { text-align:left; width:100%; }
-.entry-options>summary { text-align:center; cursor:pointer; }
-.entry-options>.stack { margin-top:12px; gap:10px; padding:12px; background:#0c1726ed; border:1px solid var(--panel-border); border-radius:12px; }
 .first-discovery { border-color:#739daf; background:linear-gradient(145deg,#132b3a,#0c1726); }
 .first-discovery h2 { margin:0; font-size:22px; }
 .first-discovery p,.journey-options p { font-size:13px; line-height:1.65; margin:6px 0; }
@@ -1460,3 +1457,43 @@ button:disabled { cursor: not-allowed; }
 .first-discovery-screen [data-tut="hud-fuel"],
 .first-discovery-screen .hud-life { display: none; }
 .first-discovery h2 { scroll-margin-top: 80px; }
+
+.crew-welcome { width:min(580px,100%); background:linear-gradient(145deg,#172c3b,#0c1726); }
+.crew-welcome .row { flex-wrap:wrap; }
+.crew-profile { border-top:1px solid var(--panel-border); padding-top:10px; }
+.crew-profile summary { cursor:pointer; color:#bad8e7; }
+.crew-profile h3 { font-size:15px; margin:8px 0 0; }
+.crew-profile p { line-height:1.65; margin:4px 0; }
+.crew-profile blockquote { margin:6px 0; border-left:2px solid #b6a67d; padding:8px 12px; background:#1c2c38; }
+@media (max-width: 860px) {
+  .camp-discovery { top:calc(var(--hud-h) + 8px + var(--safe-top)); bottom:auto; max-height:calc(100% - var(--hud-h) - 220px - var(--safe-top) - var(--safe-bottom)); }
+}
+
+/* Landing labels and values get bounded columns, including long chute limits. */
+.prologue.flight-screen .prologue-hud .kv { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); align-items:start; }
+.prologue.flight-screen .prologue-hud :is(dt,dd) { min-width:0; white-space:normal; overflow-wrap:anywhere; line-height:1.4; }
+.prologue.flight-screen .prologue-hud dd { text-align:right; }
+.prologue.flight-screen .prologue-echo,
+:root[data-text=large] .prologue.flight-screen .prologue-echo { top:var(--landing-instructions-top,78px); max-height:86px; overflow:auto; touch-action:pan-y; }
+.prologue.flight-screen :is(.prologue-hud,.flight-attitude,.prologue-corridor),
+:root[data-text=large] .prologue.flight-screen :is(.prologue-hud,.flight-attitude,.prologue-corridor) { top:var(--landing-readouts-top,176px); max-height:var(--landing-readouts-height,300px); overflow:auto; touch-action:pan-y; }
+.flight-hold-explanation { margin:6px 0; font-size:11px; line-height:1.35; color:#c9dfef; }
+.flight-hold>.btn { width:100%; white-space:normal; margin-top:5px; }
+.attitude-guide h3 { margin:8px 0 0; }
+.attitude-guide p { margin:4px 0; line-height:1.6; }
+.attitude-guide dl { margin:0; }.attitude-guide dt { font-weight:700; color:#b9d9ee; margin-top:10px; }.attitude-guide dd { margin:4px 0 0; line-height:1.6; }
+.attitude-guide li+li { margin-top:8px; }
+@media (min-width:861px) {
+ .prologue.flight-screen .prologue-hud { width:320px; }
+}
+@media (max-width:599px) {
+ .prologue.flight-screen .flight-attitude.flight-attitude-holds { width:112px; }
+ .prologue.flight-screen .prologue-hud { width:calc(100% - 140px); }
+}
+@media (max-height:520px) and (min-width:600px) {
+ .prologue.flight-screen .flight-attitude svg { display:none; }
+ .prologue.flight-screen .prologue-hud { width:240px; }
+ .prologue.flight-screen .prologue-echo,
+ .prologue.flight-screen:has(.flight-attitude-holds) .prologue-echo,
+ :root[data-text=large] .prologue.flight-screen .prologue-echo { left:168px; transform:none; width:calc(100% - 432px); }
+}

@@ -21,7 +21,7 @@ fixture = '''async difficulty=>{
  if(r.result?.outcome!=='success')throw Error('No successful transfer fixture'); const p=bestTransfer(r.model,r.departTime);
  window.__flightFixture={plan:p.plan,result:r.result,sheet:r.primaries};
  __clock.t=r.departTime;__clock.paused=true;
- __game.setState({phase:'play',screen:'launch',savedT:r.departTime,sheet:r.primaries,identified:true,names:{target:'QA world'},actsSeen:[1,2,3,4,5],seenEcho:['welcomeQuiet','nameIt','relayHint','lowLife'],storyQueue:[],campaign:{}});
+ __game.setState({phase:'play',screen:'launch',storyPreference:'logs',savedT:r.departTime,sheet:r.primaries,identified:true,names:{target:'QA world'},actsSeen:[1,2,3,4,5],seenEcho:['welcomeQuiet','nameIt','relayHint','lowLife'],storyQueue:[],campaign:{}});
 }'''
 
 with sync_playwright() as p:
@@ -81,11 +81,12 @@ with sync_playwright() as p:
         page.get_by_role('button', name='Controls', exact=True).click()
         slider = page.get_by_role('slider', name='Steering sensitivity', exact=False)
         slider.focus(); slider.press('Home'); slider.press('ArrowRight'); slider.press('ArrowRight')
-        page.get_by_role('button', name='Reduced flight motion', exact=False).click()
+        page.get_by_role('switch', name='Reduced flight motion', exact=False).click()
         assert abs(page.evaluate('__game.getState().settings.flightSensitivity') - .7) < .01
         assert page.evaluate('__game.getState().settings.flightReducedMotion')
         page.get_by_role('button', name='Close', exact=True).click()
         page.reload(wait_until='networkidle')
+        if page.get_by_role('button', name='Resume expedition', exact=True).count(): page.get_by_role('button', name='Resume expedition', exact=True).click()
         page.wait_for_function("__game.getState().phase==='ascent'")
         assert page.evaluate('__game.getState().practiceReturn.state.sheet.g.value') == 9.81
         page.get_by_role('button', name='Ready to fly', exact=True).click()
@@ -244,6 +245,7 @@ with sync_playwright() as p:
             # Simulate a later worksheet revision and verify the launch model survives a reload.
             page.evaluate("__game.getState().setSheet('g', { value: 20, sigma: .1 })")
             page.reload(wait_until='networkidle')
+            if page.get_by_role('button', name='Resume expedition', exact=True).count(): page.get_by_role('button', name='Resume expedition', exact=True).click()
             page.wait_for_function('Boolean(window.__ascent)')
             assert page.evaluate('__game.getState().pendingLaunch.ascentModel') == committed
             page.evaluate(apply_telemetry)
@@ -288,7 +290,7 @@ with sync_playwright() as p:
         assert page.evaluate('__game.getState().logs.length') > 0
         # Story rewards intentionally remain available on an assisted journey.
         # Close the queued story presentation to inspect the underlying debrief.
-        page.evaluate('__game.setState({storyQueue:[]})')
+        page.evaluate('()=>{const s=__game.getState();__game.setState({storyQueue:[],narrative:{...s.narrative,active:null}})}')
         page.evaluate("navigator.clipboard.writeText=t=>{window.__share=t;return Promise.resolve()}")
         page.get_by_role('button', name='Share assisted journey', exact=True).click()
         shared = page.evaluate('window.__share')

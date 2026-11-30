@@ -43,6 +43,7 @@ export function leaveFlightPractice() {
     adventures: s.adventures,
     appearance: s.appearance,
     accessibility: s.accessibility,
+    crewWelcome: s.crewWelcome,
     training: s.training,
     schoolRewards: s.schoolRewards,
     radiusDiscoveries: s.radiusDiscoveries ?? null,

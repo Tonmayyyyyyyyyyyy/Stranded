@@ -1,3 +1,4 @@
+import { shouldIntroduceCrew } from '../game/crewProfiles';
 import { musicAccent } from '../game/audio';
 import { Modal } from './common/widgets';
 import { SpeechControls } from './common/SpeechControls';
@@ -13,7 +14,7 @@ import { CrewPortrait } from './common/CrewPortrait';
 
 export function StoryHost() {
   const s = useGame();
-  const safe = storySafe(s, clock.realtime);
+  const safe = !shouldIntroduceCrew(s) && storySafe(s, clock.realtime);
   const id = s.narrative.active ?? s.storyQueue[0];
   const resolved = id && safe ? resolveStory(id,s) : null;
   const log = resolved && id ? { ...resolved, lines: (s.narrative.snapshots[id] as StoryLine[] | undefined) ?? resolved.lines } : null;
