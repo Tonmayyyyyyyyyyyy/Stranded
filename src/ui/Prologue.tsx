@@ -8,7 +8,7 @@ import type { HopSnapshot } from '../game/surfaceMissions';
 // becomes the camp. The prologue can't kill you: ECHO takes over before a
 // crash. See docs/DESIGN-V2.md §9.1 and docs/STORY.md §5.1.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { descentHandoff, entryCondition, entryGuidance, entryLoads, ENTRY_HEAT_LIMIT, stepEntry, type EntryState } from '../engine/entry';
 import { arrivalPlanet } from '../game/arrivalFlight';
 import { clock } from '../game/clock';
@@ -39,6 +39,8 @@ import { currentWorld } from '../game/sim';
 import { useGame, type CampInfo } from '../game/store';
 import { FlightAssistDialog, FlightButton, FlightThrottle, FlightToolbar, useFlightControls } from './common/FlightControls';
 import { AttitudeIndicator } from './common/AttitudeIndicator';
+import { AttitudeGuide, holdExplanation } from './common/AttitudeGuide';
+import { Modal } from './common/widgets';
 import { flightSensitivity } from '../game/flightInput';
 import { completeManualFlight, flightAttitudePolicy, manualFlightRequired, markFlightAssisted } from '../game/piloting';
 import { leaveFlightPractice, startFlightPractice } from './common/flightPractice';
@@ -118,6 +120,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   const reducedMotion = s.accessibility.reducedMotion || s.accessibility.reducedFlicker || (s.settings.flightReducedMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [assistDialog, setAssistDialog] = useState(false);
   const [viewOptions, setViewOptions] = useState(false);
+  const [holdHelp, setHoldHelp] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [flags, setFlags] = useState(true);
   const [lights, setLights] = useState(false);
@@ -257,6 +260,25 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     return () => { clearInterval(timer); window.removeEventListener('pagehide', save); document.removeEventListener('visibilitychange', save); };
   }, [hop]);
   const [stage, setStage] = useState<Stage>(sim.current.stage);
+  const deck = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const root = deck.current;
+    if (!root) return;
+    const toolbar=root.querySelector<HTMLElement>('.flight-toolbar'), instructions=root.querySelector<HTMLElement>('.prologue-echo');
+    const controls=root.querySelector<HTMLElement>('.prologue-controls'), skip=root.querySelector<HTMLElement>('.prologue-skip');
+    const layout=()=>{
+      const box=root.getBoundingClientRect(), instructionTop=(toolbar?.getBoundingClientRect().bottom??box.top+66)-box.top+12;
+      const compact=box.height<=520&&box.width>=600;
+      const top=compact?instructionTop:instructionTop+(instructions?.getBoundingClientRect().height??0)+12;
+      const bottom=Math.min(controls?.getBoundingClientRect().top??box.bottom-100,skip?.getBoundingClientRect().top??box.bottom)-box.top;
+      root.style.setProperty('--landing-instructions-top',`${instructionTop}px`);
+      root.style.setProperty('--landing-readouts-top',`${top}px`);
+      root.style.setProperty('--landing-readouts-height',`${Math.max(80,bottom-top-12)}px`);
+    };
+    const observer=new ResizeObserver(layout);
+    [root,toolbar,instructions,controls,skip].forEach(el=>{if(el)observer.observe(el);});
+    layout();return()=>observer.disconnect();
+  },[stage]);
   const [attitude, setAttitude] = useState<{ hold: AttitudeHold; retrogradeDrop: RetrogradeIssue | null }>({ hold: sim.current.hold, retrogradeDrop: null });
   const manualThrottle = stage === 'descent' && !echoFly && !sim.current.rescued;
   const controls = useFlightControls({
@@ -1336,8 +1358,8 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     <div className="flight-hold">
       {attitudePolicy.available && !assistedSteering ? (
         <label>
-          <span className="meter-label">Attitude hold</span>
-          <select value={attitude.hold} onChange={(e) => {
+          <span className="meter-label">Nose direction</span>
+          <select aria-label="Attitude hold" aria-describedby="selected-hold-explanation" value={attitude.hold} onChange={(e) => {
             const hold = e.currentTarget.value as AttitudeHold;
             if (hold === 'retrograde' && stage === 'descent') {
               const { vx, vy } = sim.current.d;
@@ -1354,11 +1376,13 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         </label>
       ) : !assistedSteering && <div className="meter-label">Attitude hold · Off</div>}
       {holdStatus && <div className="flight-hold-status">{holdStatus}</div>}
+      {!assistedSteering && <p id="selected-hold-explanation" className="flight-hold-explanation">{holdExplanation(attitude.hold,stage==='descent')}</p>}
+      <button className="btn small" onClick={()=>{controls.pause(true);setHoldHelp(true);}}>Explain holds</button>
     </div>
   );
 
   return (
-    <div className="screen prologue flight-screen" role="region" aria-label="Landing flight" tabIndex={-1}>
+    <div ref={deck} className="screen prologue flight-screen" role="region" aria-label="Landing flight" tabIndex={-1}>
       <CanvasView draw={draw} />
       {stage !== 'landed' && <FlightToolbar title={hop ? 'Surface hop' : arrival ? (sys.features.real ? 'Earth landing' : 'Destination landing') : mars ? 'Mars arrival' : 'Arrival · opening sequence'}
         status={flightStatus} controls={controls}
@@ -1369,10 +1393,11 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           useGame.setState({ ...current.hop?.trackers, phase:'play', screen:'map', hop:null });
         }}>Return to map</button>}{opening && <button className="btn small" aria-label="Scan landing terrain" aria-expanded={!!scan} ref={scanToggle}
           onClick={scan ? closeScan : openScan}>Scan terrain</button>}
-          {stage === 'descent' && <button className="btn small" aria-expanded={viewOptions} onClick={() => setViewOptions(!viewOptions)}>View</button>}</>}>
+          {stage === 'descent' && <button className="btn small" aria-expanded={viewOptions} onClick={() => {controls.pause(true);setViewOptions(true);}}>Landing view</button>}</>}>
         {hop ? <p>Build upward speed before tilting toward your pad. Near the pad, tilt against sideways motion and use short burns to bring the ship down.</p> :
           <p>Use short steering inputs. During entry, left makes the path shallower and right makes it steeper. During descent, tilt to control drift and burn to slow the fall. A parachute helps only within its pressure limit.</p>}
         {attitudePolicy.available && (stage === 'deorbit' || stage === 'descent') && <p>Attitude holds steer when you release rotation. You control when to burn and how much thrust to use.</p>}
+        <AttitudeGuide descent={stage==='descent'}/>
         {mars && !hop && <p>Mars’s thin atmosphere provides much less drag. The parachute reduces speed. Start the engine burn while you still have height to brake.</p>}
         {hop && <p>After takeoff, simulated flight seconds use supplies. Pausing leaves the flight and supplies where they are.</p>}
         <p>Land nearly upright, with little sideways drift and vertical speed below {assist ? 5 : 4} m/s. The instruments show the current conditions.</p>
@@ -1383,12 +1408,17 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         </span>
         <div>{line}</div>
       </div>
-      {viewOptions && stage === 'descent' && <div className="panel panel-pad stack landing-view-tools">
+      {holdHelp && <Modal onClose={()=>setHoldHelp(false)}><h2>Understand the steering menu</h2><AttitudeGuide descent={stage==='descent'}/><button className="btn primary" onClick={()=>setHoldHelp(false)}>Back to paused flight</button></Modal>}
+      {viewOptions && stage === 'descent' && <Modal onClose={()=>setViewOptions(false)}>
+        <h2>Landing view · camera and markers</h2><p>These change what you see. They do not steer, brake or choose a landing site. Flight stays paused while you adjust them; resume when you are ready.</p>
         <label className="field">Camera zoom <input type="range" aria-label="Camera zoom" min=".7" max="1.8" step=".1" value={zoom} onChange={e => setZoom(e.target.valueAsNumber)} /></label>
         <button className="btn small" aria-pressed={flags} onClick={() => setFlags(!flags)}>Landing flag</button>
+        <p className="faint">The flag marks your landing waypoint. In the opening, use Scan terrain to compare sites and choose a waypoint; a destination landing uses your selected pad.</p>
         <button className="btn small" aria-pressed={lights} onClick={() => setLights(!lights)}>Landing lights</button>
+        <p className="faint">Lights make the ground easier to see near the ship.</p>
         {hopGhost && <button className="btn small" aria-pressed={showGhost} onClick={() => setShowGhost(!showGhost)}>Best-flight ghost</button>}
-      </div>}
+        <button className="btn primary" onClick={()=>setViewOptions(false)}>Back to paused flight</button>
+      </Modal>}
       {arrival && stage === 'descent' && s.outcome?.approach?.pad && <div className="landing-waypoint panel" aria-label="Selected destination pad">
         <strong>{s.outcome.approach.pad.label}</strong><span>{fmtKm(Math.abs(s.outcome.approach.pad.x - sim.current.d.x))}</span>
       </div>}

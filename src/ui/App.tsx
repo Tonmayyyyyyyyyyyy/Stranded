@@ -1,3 +1,4 @@
+import { CrewWelcomeHost } from './common/CrewWelcome';
 import { guardSaveTabs } from '../game/saveStorage';
 import { ResumeRecapHost } from './common/ResumeRecap';
 import { startOffline } from '../game/offline';
@@ -120,6 +121,7 @@ export default function App() {
       {tutorial && <Tutorial />}
       {school && <FlightSchool recommendedChapter={school.chapter} onClose={() => useGame.setState({ schoolOpen: null })} />}
       {phase !== 'title' && phase !== 'prologue' && <StoryHost />}
+      <CrewWelcomeHost />
       <ResumeRecapHost />
       <PresentationHost />
       <AccessLauncher />

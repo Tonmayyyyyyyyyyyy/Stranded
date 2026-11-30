@@ -1,3 +1,4 @@
+import { crewDutyReadiness } from './crewProfiles';
 import { DAY } from '../engine/constants';
 import { clock } from './clock';
 import { useGame, type GameState } from './store';
@@ -70,9 +71,7 @@ export function assignDuty(duty: Duty, person: CrewId | null): string | null {
   if (s.phase !== 'play' || s.surface.task) return 'Finish the current trip before changing the watch roster.';
   const qualified = duty === 'geology' ? 'june' : 'tomas';
   if (person && (person !== qualified || !crewAwake(s, person))) return 'This specialist is not on an available watch.';
-  if (person && duty === 'plant' && !(s.surface.economy?.processed ?? 0)) return 'Operate the plant once before handing over repeat batches.';
-  if (person && duty === 'geology' && !Object.keys(s.surface.surveyed ?? {}).length) return 'Take a core first so June can follow your field procedure.';
-  if (person && duty === 'tow' && !(s.surface.tows ?? 0)) return 'Complete a tow first so Tomas can use your established procedure.';
+  if (person) { const readiness=crewDutyReadiness(s,duty); if(!readiness.ready) return readiness.reason; }
   const duties = { ...s.narrative.duties };
   if (person) duties[duty] = person; else delete duties[duty];
   useGame.setState({ narrative: { ...s.narrative, duties } });

@@ -1,12 +1,12 @@
 # Different players and sustained enjoyment
 
-Date: 2026-11-30. Covers ENG-01–ENG-05.
+Date: 2026-11-30; opening/crew revision verified 2026-12-01. Covers ENG-01–ENG-05.
 
 ## Implemented experience
 
-The title now has one recommended first activity, Continue when applicable, an expandable collection of other play modes, and always-visible Access. Campaign, direct Free Roam, Flight School and nine adventures remain reachable without completing the recommendation. No personality questionnaire or ability gate is introduced.
+The title now has Start journey, Continue when applicable, directly visible play modes, and Access. Start journey opens chapter one through landing → camp → first discovery. Recorded crew introductions follow touchdown; optional cabin profiles remain available later. Campaign, direct Free Roam, Flight School and nine adventures remain reachable without completing the recommendation. No personality questionnaire or ability gate is introduced.
 
-“Make your first discovery” opens the actual pendulum in an isolated, unscored practice system. The previous expedition is held in the existing practice-return snapshot, including across reloads. There are no supplied gravity/length/period answers. Tomas introduces measuring; June introduces prediction and reflection. Guidance follows a kept manual reading, a committed field forecast and an actual subsequent kept observation. Automatic counting is an equivalent optional input method; it does not supply a measurement. The first activity hides flight-readiness/fuel/life gauges, unrelated worksheet submission and the separate estimation exercise, while retaining the real ruler, release, stopwatch, log and conditions.
+“Try an instrument · unscored practice” opens the actual pendulum in an isolated, unscored practice system. The previous expedition is held in the existing practice-return snapshot, including across reloads. In the main journey, the optional Cadet/Stargazer guide uses the real expedition instead: time, supplies, scoring and worksheet submission retain their normal rules. It does not create a practice-return snapshot or hide the campaign gauges. There are no supplied gravity/length/period answers. Tomas introduces measuring; June introduces prediction and reflection. Guidance follows a kept manual reading, a committed field forecast and an actual subsequent kept observation. Automatic counting is an equivalent optional input method; it does not supply a measurement. The first activity hides flight-readiness/fuel/life gauges, unrelated worksheet submission and the separate estimation exercise, while retaining the real ruler, release, stopwatch, log and conditions.
 
 Instructions change only following the player's evidence/actions. After a saved reading or forecast, the next instruction is brought into view; a navigation button finds the ruler, trial or comparison. No elapsed-time interruption or boredom detector is added. Unrelated background Codex/crew notices are suppressed during the introduction; saved-reading feedback remains. A 1 kg weight comparison uses the player's first gravity result, explicitly retains mass and makes no independent accuracy claim. The length/period relationship is identified as a small-angle model at unchanged local gravity. Field forecasts compare recorded observations and award no campaign points. Repeat trials are available.
 
@@ -14,14 +14,15 @@ The optional “Your question, your route home” section links the current scie
 
 Act cards now use the shared focus-trapped dialog, allow immediate Continue/Escape, and preserve the play phase when saving to title. The existing recap supplies return context. Practice offers a return to the preserved expedition, including after freely exploring the practice camp through the menu.
 
-Optional experience notes are behind the title's expanded choices and in the expedition menu. Four optional prompts cover clarity, useful action, control comfort and interest in another question. Eleven interests describe today's activity, rather than assigning a permanent player type. Drafts live only in the mounted screen. Preview/download is explicit; notes are not uploaded and confer no reward. Existing optional local pacing reports remain distinct from subjective feedback. No streak, expiry, absence penalty, payment, notification or scheduled interruption is introduced.
+Optional experience notes are directly available on the title and in the expedition menu. Four optional prompts cover clarity, useful action, control comfort and interest in another question. Eleven interests describe today's activity, rather than assigning a permanent player type. Drafts live only in the mounted screen. Preview/download is explicit; notes are not uploaded and confer no reward. Existing optional local pacing reports remain distinct from subjective feedback. No streak, expiry, absence penalty, payment, notification or scheduled interruption is introduced.
 
 ## Reproduce
 
 - `npm test`, `npm run typecheck`, `npm run build`.
 - Start a fresh Vite process on localhost:5173 after source changes.
 - `python scripts/check_engagement.py`: fresh desktop entry; two actual timed pendulum measurements; visible ruler marks; forecast/comparison; intermediate reload; original expedition restoration; optional notes preview/download; goal alternatives; touch entry and direct Free Roam at 390×744. Test counting uses the optional observed-cycle counter. Short automated timings establish the interaction path, not ideal technique or numerical accuracy.
-- `python scripts/check_presentation.py`: title-mode expansion, nested dialogs, adventure controls, photographs, experiment time, mobile text/flight controls, chart keyboard access, workers and recap.
+- `python scripts/check_presentation.py`: direct title modes, nested dialogs, adventure controls, photographs, experiment time, mobile text/flight controls, chart keyboard access, workers and recap.
+- `python scripts/check_opening_crew.py`: desktop, phone and tablet title → landing (existing assisted skip) → camp → recorded introductions → same-campaign instrument; persisted intro cursor, profiles and replay. See [opening/crew evidence](opening-crew-qa.md).
 - `python scripts/check_story.py`: crew, repair, safe scene queues, saved cursor, artifact alignment and homecoming.
 - Production offline/update check: copy `dist/` to disposable `work/pwa-site/Stranded`, serve its parent at localhost:4173 and run `python scripts/check_offline.py`.
 
@@ -29,7 +30,7 @@ Screenshots, synthetic saves and feedback stay in `work/`. Do not edit app sourc
 
 ## Verified functional run
 
-- **445 tests in 77 files passed**, with TypeScript and the production build passing.
+- **448 tests in 78 files passed**, with TypeScript and the production build passing.
 - The real first-discovery loop, intermediate reload, original expedition restoration, local notes download, route navigation and formula restrictions passed with zero JavaScript errors.
 - Desktop and 390×744 touch entry passed; 130% text kept the guide within the phone width and its control-finding button operated. Free Roam and the preserved-expedition return remain accessible.
 - The broader presentation regression and desktop/mobile crew-story regression passed. Production offline restart/update passed with 86 cached local files and retained save/recovery/photo data.

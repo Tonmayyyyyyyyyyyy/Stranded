@@ -47,6 +47,7 @@ export function Title() {
   const [how, setHow] = useState(false);
   const [atlas, setAtlas] = useState(false);
   const [campaign, setCampaign] = useState(false);
+  const [startingJourney, setStartingJourney] = useState(false);
   const [roam, setRoam] = useState(false);
   const [settings, setSettings] = useState<Settings>({ ...s.settings, pacingStudy: false });
   useEffect(() => setSettings(p => ({ ...p, sound: s.settings.sound, musicVolume: s.settings.musicVolume, effectsVolume: s.settings.effectsVolume })), [s.settings.sound, s.settings.musicVolume, s.settings.effectsVolume]);
@@ -87,14 +88,12 @@ export function Title() {
           {canContinue && (
             <ResumeButton className="btn primary big" label={inTutorial ? 'Continue Flight School' : 'Continue'} onResume={() => useGame.setState({ phase: s.resumePhase ?? 'play' })} />
           )}
-          <button className={`btn big ${canContinue ? '' : 'primary'}`} onClick={startFirstDiscovery}>Make your first discovery</button>
-          <p className="muted" style={{fontSize:12,margin:0}}>Handle a real instrument, make a prediction and test it. Unscored practice; your expedition is preserved.</p>
-          <details className="entry-options"><summary className="btn">Other ways to play</summary><div className="stack">
-          <p className="muted">Choose an experience when you want it. There is no required order.</p>
+          <button className={`btn big ${canContinue ? '' : 'primary'}`} onClick={() => { setStartingJourney(true); setCampaign(true); }}>Start journey</button>
+          <p className="muted" style={{fontSize:12,margin:0}}>Landing → camp → your first discovery. Meet the crew and begin the journey home.</p>
           <button className={`btn big ${canContinue ? '' : 'amber'}`} onClick={() => s.set({ schoolOpen: {} })}>
             🎓 Flight School <span style={{ fontWeight: 500, fontSize: 13, opacity: 0.8 }}>· guided practice</span>
           </button>
-          <button className="btn big" onClick={() => setCampaign(true)}>
+          <button className="btn big" onClick={() => { setStartingJourney(false); setCampaign(true); }}>
             📖 Campaign
           </button>
           <button className="btn big" onClick={() => setSetup(true)}>
@@ -116,7 +115,7 @@ export function Title() {
               </button>
             )}
           </div>
-          </div></details><div><AccessButton /></div>
+          <button className="btn" onClick={startFirstDiscovery}>Try an instrument · unscored practice</button><div><AccessButton /></div>
         </div>
       </div>
 
@@ -167,7 +166,7 @@ export function Title() {
       )}
 
       {roam && <FreeRoamModal onClose={() => setRoam(false)} />}
-      {campaign && <CampaignModal settings={settings} setSettings={setSettings} onClose={() => setCampaign(false)} />}
+      {campaign && <CampaignModal initialChapter={startingJourney ? 1 : undefined} settings={settings} setSettings={setSettings} onClose={() => setCampaign(false)} />}
 
       {atlas && (
         <Modal onClose={() => setAtlas(false)} className="atlas-modal">
@@ -347,16 +346,18 @@ function ModeSettings({ settings, setSettings, chapter }: { settings: Settings; 
 
 /** Chapters in order; each opens when the previous one is completed. Lessons are optional. */
 function CampaignModal({
+  initialChapter,
   settings,
   setSettings,
   onClose,
 }: {
+  initialChapter?: number;
   settings: Settings;
   setSettings: (s: Settings) => void;
   onClose: () => void;
 }) {
   const s = useGame();
-  const [pick, setPick] = useState<number | null>(null);
+  const [pick, setPick] = useState<number | null>(initialChapter ?? null);
   const [lesson, setLesson] = useState<LessonId | null>(null);
   const ch = pick !== null ? chapterOf(pick) : null;
   return (
@@ -441,7 +442,7 @@ function CampaignModal({
             <button
               className="btn primary big"
               onClick={() =>
-                okToReplace() && startRun(randomSeed(), { ...settings, freeRoam: false, showTruth: false, campaignRun: true }, ch.n)
+                okToReplace() && startRun(randomSeed(), { ...settings, freeRoam: false, showTruth: false, campaignRun: true }, ch.n, () => useGame.setState({ journeyDiscovery: ch.n === 1 && MODES[settings.difficulty].coaching }))
               }
             >
               Start chapter {ch.n}

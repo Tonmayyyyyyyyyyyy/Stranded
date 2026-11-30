@@ -188,6 +188,8 @@ export interface GameState {
   accessibility: Accessibility;
   /** Methods actually used during this expedition; never cleared by changing a toggle. */
   accessUsed: string[];
+  journeyDiscovery: boolean;
+  crewWelcome: { offered: boolean; cursor: number; completed: boolean };
   firstDiscovery: boolean;
   workshopOperation: WorkshopOperation | null;
   runtimeSnapshots: Record<string, unknown>;
@@ -351,6 +353,8 @@ const initial = {
   runtimeSnapshots: {} as Record<string, unknown>,
   workshopOperation: null as WorkshopOperation | null,
   firstDiscovery: false,
+  journeyDiscovery: false,
+  crewWelcome: { offered: false, cursor: 0, completed: false },
   resumePhase: undefined as Phase | undefined,
   screen: 'hub' as Screen,
   settings: { difficulty: 'navigator' as Difficulty, survival: false, formulas: true, sound: true },
@@ -476,6 +480,7 @@ export const useGame = create<GameState>()(
           ...initial,
           narrative: nextNarrative(get(), chapter, settings.campaignRun !== false && !settings.freeRoam),
           narrativeArchive: get().narrativeArchive ?? { findings: [], read: [] },
+          crewWelcome: get().crewWelcome ?? initial.crewWelcome,
           navigatorName: get().navigatorName ?? '',
           adventures: get().adventures ?? freshAdventures(),
           appearance: get().appearance ?? freshAppearance(),

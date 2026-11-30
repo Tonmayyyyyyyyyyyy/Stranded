@@ -1,3 +1,4 @@
+import { CampDiscovery } from './common/CampDiscovery';
 import { JourneyOptions } from './common/JourneyOptions';
 import { useState } from 'react';
 import { activeMission, missionsFor } from '../game/missions';
@@ -14,6 +15,7 @@ export function MissionPanel() {
   const MISSIONS = missionsFor(s);
   const cur = activeMission(s);
   if (s.firstDiscovery || s.settings.freeRoam && !s.settings.freeRoamGuidance) return null;
+  if (s.journeyDiscovery) return <CampDiscovery />;
   if (isCadetExpedition(s)) return <CadetGoal />;
   if (mode.missions === 'off') return null;
   const coach = mode.missions === 'coach';

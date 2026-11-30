@@ -63,7 +63,9 @@ export function CanvasView({ draw, className = 'fill-canvas', maxFps = 60, while
     let drawn = 0;
     const loop = (wallNow: number) => {
       raf = requestAnimationFrame(loop);
-      if (document.hidden || (isPresentationPaused() && !whilePaused)) { last = presentationNow(); return; }
+      const frozen = isPresentationPaused() && !whilePaused;
+      // A scene mounted under a reading dialog still needs its first static paint.
+      if (document.hidden || (frozen && lastDraw.current)) { last = presentationNow(); return; }
       if (wallNow - drawn < 1000 / maxFps - 1) return;
       drawn = wallNow;
       const now = presentationNow();
@@ -74,7 +76,7 @@ export function CanvasView({ draw, className = 'fill-canvas', maxFps = 60, while
         canvas.width = cw;
         canvas.height = ch;
       }
-      const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
+      const dt = frozen ? 0 : Math.max(0, Math.min(0.1, (now - last) / 1000));
       last = now;
       lastDraw.current = { ctx, w: cw, h: ch, dpr, now, dt, canvas };
       drawRef.current(lastDraw.current);
