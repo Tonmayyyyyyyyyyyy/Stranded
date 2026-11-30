@@ -1,3 +1,4 @@
+import { Modal } from './common/widgets';
 // End-of-act card: a save point with what you learned and a hook into the
 // next act. Continue goes straight on; nothing forces a stop.
 
@@ -41,8 +42,7 @@ export function ActCard() {
     if (act.n === 3) unlockLog(`vale${s.chapter}`);
   };
   return (
-    <div className="modal-back">
-      <div className="modal panel act-card">
+    <Modal onClose={seen} className="act-card">
         <div className="meter-label">
           Act {ROMAN[act.n]} complete · progress saved
         </div>
@@ -63,7 +63,7 @@ export function ActCard() {
             className="btn ghost"
             onClick={() => {
               seen();
-              useGame.setState({ phase: 'title', savedT: clock.t });
+              useGame.setState({ phase: 'title', resumePhase: 'play', savedT: clock.t });
             }}
           >
             Save & quit
@@ -72,7 +72,6 @@ export function ActCard() {
             {next ? `Continue · Act ${ROMAN[next.n]}: ${next.name}` : 'Continue'}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

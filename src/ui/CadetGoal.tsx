@@ -1,3 +1,4 @@
+import { JourneyOptions } from './common/JourneyOptions';
 import { useState } from 'react';
 import { cadetGuidanceEnabled, dismissCadetOffer, isCadetExpedition, walkthroughFor } from '../game/cadetGuidance';
 import { activeMission, missionsFor, type Mission } from '../game/missions';
@@ -80,6 +81,7 @@ function GoalCard({ mission: m, inTool }: { mission: Mission | null; inTool: boo
           </button>)}
         </div>}
       </>}
+      {!inTool && <JourneyOptions />}
     </section>
   );
 }

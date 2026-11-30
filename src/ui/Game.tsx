@@ -38,6 +38,7 @@ const NAV: { screen: Screen; label: string; ico: string }[] = [
 ];
 
 export function Game() {
+  const firstDiscovery = useGame(s => s.firstDiscovery);
   const screen = useGame((s) => s.screen);
   const go = useGame((s) => s.go);
   const tutorial = useGame((s) => s.tutorial.active);
@@ -70,7 +71,7 @@ export function Game() {
   }, []);
 
   return (
-    <div className="screen">
+    <div className={`screen${firstDiscovery ? " first-discovery-screen" : ""}`}>
       <Suspense fallback={<div className="panel panel-pad" role="status">Opening instrument…</div>}>
       {screen === 'hub' && <Hub />}
       {screen === 'crew' && <Crew />}
@@ -91,14 +92,14 @@ export function Game() {
       </Suspense>
       <Hud onLaunchWindow={(at) => { setLaunchWindow(at); go('launch'); }} />
       {screen === 'hub' && !tutorial && <MissionPanel />}
-      <nav className="nav panel" data-tut="nav">
+      {(!firstDiscovery || screen !== 'pendulum') && <nav className="nav panel" data-tut="nav">
         {NAV.filter(n => n.screen !== 'crew' || !tutorial && !freeRoam).map((n) => (
           <button key={n.screen} data-tut={`nav-${n.label.toLowerCase()}`} className={`btn ghost ${screen === n.screen ? 'active' : ''}`} onClick={() => { if (n.screen === 'observatory') setOpenStars(stellar); go(n.screen); }}>
             <span className="ico">{n.ico}</span>
             {stellar && n.screen === 'launch' ? 'Fold' : n.label}
           </button>
         ))}
-      </nav>
+      </nav>}
       {!tutorial && screen !== 'crew' && screen !== 'codex' && <Echo />}
       <ActCard />
     </div>

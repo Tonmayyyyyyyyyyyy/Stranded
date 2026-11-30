@@ -30,11 +30,11 @@ export function PresentationHost() {
     document.addEventListener('visibilitychange', hidden);
     const off = subscribeFeedback(setMessage);
     const unsub = useGame.subscribe((s, old) => {
-      if (s.runId !== old.runId) { stopSpeech(); return; }
+      if (s.runId !== old.runId) { stopSpeech(); setMessage(null); return; }
       if (s.readings.length > old.readings.length) feedback('Reading saved · ready to compare', 'milestone');
       if (s.sheet !== old.sheet && Object.keys(s.sheet).length) feedback('Model updated · review your values and uncertainty', 'model');
-      if (s.logs.length > old.logs.length) { feedback('A new crew record is ready in Logs', 'milestone'); sfx('radio'); }
-      if (s.codex.length > old.codex.length) { feedback('Discovery recorded in your Codex', 'milestone'); sfx('unlock'); musicAccent('discovery'); }
+      if (!s.firstDiscovery && s.logs.length > old.logs.length) { feedback('A new crew record is ready in Logs', 'milestone'); sfx('radio'); }
+      if (!s.firstDiscovery && s.codex.length > old.codex.length) { feedback('Discovery recorded in your Codex', 'milestone'); sfx('unlock'); musicAccent('discovery'); }
       if (s.screen === 'hub' && old.screen === 'drive') { feedback('Back at camp · field journey saved', 'milestone'); sfx('log'); musicAccent('return'); }
     });
     return () => { off(); unsub(); stopSpeech(); document.removeEventListener('visibilitychange', hidden); };
