@@ -1445,3 +1445,18 @@ button:disabled { cursor: not-allowed; }
 :root[data-text=large] .flight-screen .prologue-echo { font-size: calc(12px * var(--text-scale)); line-height: 1.5; }
 
 .presentation-feedback .feedback-card button { pointer-events: auto; }
+
+.entry-options { text-align:left; width:100%; }
+.entry-options>summary { text-align:center; cursor:pointer; }
+.entry-options>.stack { margin-top:12px; gap:10px; padding:12px; background:#0c1726ed; border:1px solid var(--panel-border); border-radius:12px; }
+.first-discovery { border-color:#739daf; background:linear-gradient(145deg,#132b3a,#0c1726); }
+.first-discovery h2 { margin:0; font-size:22px; }
+.first-discovery p,.journey-options p { font-size:13px; line-height:1.65; margin:6px 0; }
+.journey-options { border-top:1px solid var(--panel-border); padding-top:10px; }
+.journey-options summary { cursor:pointer; font-size:13px; }
+.first-discovery-screen .tool-side { padding-bottom:20px; }
+/* The first experiment needs its clock and controls, not flight-readiness gauges. */
+.first-discovery-screen .hud-navigation,
+.first-discovery-screen [data-tut="hud-fuel"],
+.first-discovery-screen .hud-life { display: none; }
+.first-discovery h2 { scroll-margin-top: 80px; }

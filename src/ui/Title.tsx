@@ -1,3 +1,5 @@
+import { ExperienceNotes } from './common/ExperienceNotes';
+import { startFirstDiscovery } from './common/FirstDiscovery';
 import { measurementMethodLabel } from '../game/accessibility';
 import { AccessButton } from './common/AccessButton';
 import { ResumeButton } from './common/ResumeRecap';
@@ -81,19 +83,18 @@ export function Title() {
           a course to the blue planet before the air runs out.
         </p>
         <div className="menu">
-          <button className="btn big" onClick={()=>setAdventures(true)}>Crew adventures · nine short journeys</button>
-          <p className="muted" style={{ fontSize: 12, margin: 0 }}>
-            Campaign: scored story · Expedition: scored single system
-            <br />
-            Flight School: guided practice, unscored · Free Roam: no score or deadline
-          </p>
+
           {canContinue && (
             <ResumeButton className="btn primary big" label={inTutorial ? 'Continue Flight School' : 'Continue'} onResume={() => useGame.setState({ phase: s.resumePhase ?? 'play' })} />
           )}
+          <button className={`btn big ${canContinue ? '' : 'primary'}`} onClick={startFirstDiscovery}>Make your first discovery</button>
+          <p className="muted" style={{fontSize:12,margin:0}}>Handle a real instrument, make a prediction and test it. Unscored practice; your expedition is preserved.</p>
+          <details className="entry-options"><summary className="btn">Other ways to play</summary><div className="stack">
+          <p className="muted">Choose an experience when you want it. There is no required order.</p>
           <button className={`btn big ${canContinue ? '' : 'amber'}`} onClick={() => s.set({ schoolOpen: {} })}>
-            🎓 Flight School <span style={{ fontWeight: 500, fontSize: 13, opacity: 0.8 }}>· start here</span>
+            🎓 Flight School <span style={{ fontWeight: 500, fontSize: 13, opacity: 0.8 }}>· guided practice</span>
           </button>
-          <button className={`btn big ${canContinue ? '' : 'primary'}`} onClick={() => setCampaign(true)}>
+          <button className="btn big" onClick={() => setCampaign(true)}>
             📖 Campaign
           </button>
           <button className="btn big" onClick={() => setSetup(true)}>
@@ -102,18 +103,20 @@ export function Title() {
           <button className="btn big" onClick={() => setRoam(true)}>
             🔭 Free Roam
           </button>
+          <button className="btn big" onClick={()=>setAdventures(true)}>Crew adventures · nine short journeys</button>
           <div className="row" style={{ gap: 8, justifyContent: 'center' }}>
             <button className="btn" onClick={() => setHow(true)}>
               How to play
             </button>
-            <ArchiveButton className="btn" /><AccessButton />
-            <PacingReportButton top />
+            <ArchiveButton className="btn" />
+            <PacingReportButton top /><ExperienceNotes />
             {s.atlas.length > 0 && (
               <button className="btn" onClick={() => setAtlas(true)}>
                 🗺 Atlas
               </button>
             )}
           </div>
+          </div></details><div><AccessButton /></div>
         </div>
       </div>
 

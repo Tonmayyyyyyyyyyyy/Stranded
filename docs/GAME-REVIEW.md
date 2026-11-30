@@ -762,41 +762,33 @@ Verified: **435 tests in 74 files**, TypeScript, production build, desktop/touch
 
 ## 14. Different players and sustained enjoyment
 
-No design can make all people play indefinitely, nor should leaving be treated as a failure. Aim for **voluntary continuation because a new question feels worth answering**, with an easy way to stop and return. The following are proposed experience targets to test, not claims about current measured behavior.
+**Decision: ENG-01–ENG-05 agreed. All five groups implemented 2026-11-30**, with enjoyment and audience outcomes treated as playtest targets. The first activity is a recommendation; all existing modes remain directly available through the expanded choices. [Implementation and audience protocol](../reports/engagement-qa.md).
 
-| Player | What to preserve | What currently loses them | Best targeted changes |
-|---|---|---|---|
-| Newcomer / younger learner | Real tools and a reachable first success | Too many terms, long setup, late feedback | Guided first estimate, progressive HUD, clear objective, generous recovery. |
-| Curious explorer | Beautiful sky, mystery and discovery | Logs that explain discoveries before the player makes them | Evidence-led clues, overlooks, photos, personalized constellations, visible artifacts. |
-| Olympiad / expert | Valid physics, uncertainty, demanding decisions | Inconsistent restrictions, easy bypasses, tedious repeated chain | Reliable expert rules, alternate routes, residual plots, versioned comparative challenges. |
-| Relaxed stargazer | No pressure, freedom, creative ownership | Obligatory prologue/tutorial, survival chores | Direct Free Roam, creative tools, optional flights, no grade pressure. |
-| Flight enthusiast | Physical control and satisfying execution | Precomputed transfer with no decisions | Real departure/sighting/correction scenes, pads and bounded skill medals. |
-| Driving/logistics enthusiast | Terrain and purposeful expeditions | Timer towing and repetitive load processing | Readable surfaces, resource routing, optional manual towing, worthwhile sites. |
-| Story-focused player | Crew relationship and Mira's trail | ECHO monologues with little agency | Character-owned tasks, clue reconstruction, physical camp changes, earned homecoming. |
-| Completionist / builder | Atlas, achievements and expression | Collectibles disconnected from play | System cards, journal, cosmetics and meaningful collections without grind. |
-| Social player | Fair comparison and shared discoveries | Seed entry alone has little social feedback | Friend links first, then weekly boards and cooperative parallax. |
-| Teacher / club | Seed control, transparent methods and evidence | No classroom results/export, access barriers | Local report/PDF, optional class session, anonymous distributions and accessible instruments. |
-| Returning player with little time | Saved context and short accomplishments | Relearning what a long run was doing | Reliable resume recap, short scientific challenges and act-level saves. |
+| ID | Agreement / implementation | Evidence and boundary |
+|---|---|---|
+| ENG-01 | **Agreed — implemented.** One recommended entry opens the actual pendulum in isolated unscored practice, preserves the expedition, and supports measure → predict → test → reflect. Tomas/June guide one next step. Instructions update after evidence/actions and can locate the relevant control. Broader modes sit behind “Other ways to play”; unrelated flight gauges, worksheet submission and the separate estimation exercise are omitted from this first activity. | No supplied numerical answers. A weight comparison uses the player's gravity estimate and distinguishes mass from weight. Trial comparison uses an observed second reading, with no campaign points. Native desktop/touch and reload/restoration checks cover operation. Ten minutes is a hypothesis, not a deadline or measured universal outcome. |
+| ENG-02 | **Agreed — implemented.** An optional “Your question, your route home” section connects the current goal, chapter question and journey. Player-chosen field/crew/camp alternatives vary activity without timed interruptions. Act boundaries use accessible shared dialogs, immediate Continue/Escape, and saved play context. | No idle-based boredom inference. A 10–15-minute change remains a playtest hypothesis. Quiet concentration is preserved. |
+| ENG-03 | **Agreed — implemented.** Goal/menu alternatives explain measurement, conditions, time and baseline/energy tradeoffs. Scientific interpretation, repeats and optional explanations stay with the player. Existing manual flight/drive/tow and established-procedure delegation remain available. Repeat field trials are supported. | Alternatives are not a promise that every method works on every chapter. Formula restrictions, difficulty requirements, mission gates, assistance records and reserves remain explicit. Quiet Free Roam omits unsolicited mission panels. The first-discovery branch supplies handling practice without replacing a campaign result. |
+| ENG-04 | **Agreed — implemented policy and continuation support.** Existing adventures remain replayable, mode choice remains voluntary, and recap/save/return support comfortable stopping. Optional notes and first practice award no attendance rewards. No streaks, absence penalties, expiring collectibles, paid boosts, energy paywalls or pleading reminders were added. | Simulation time is not presented as wall time. Notifications remain deferred. In-simulation adventure hazards do not expire the adventure itself. |
+| ENG-05 | **Agreed — implemented evidence tools and protocol.** Optional local experience notes cover clarity, useful actions, comfortable controls and another question. Previewed download includes the selected interest, optional answers/note and current context; nothing is automatically uploaded. Existing local pacing reports remain separate. Eleven audience scenarios are documented for representative playtests. | Functional automation and research-inspired design do not establish enjoyment or learning. Participant studies and native-device feedback remain necessary. Leaving or playing quietly is not treated as failure. |
 
-### ENG-01 — The first ten minutes
+### Player coverage and validation targets
 
-Target a clear sequence: receive control → land or skip a familiar landing → identify one intriguing light → make one measurement → state one small prediction → see it resolve. Offer a weight comparison after g, a steady-reading acknowledgement based on technique and a clue worth pursuing. Do not give away g/R/year merely to light progress stars. Universal constants and a functioning clock can count as setup already understood, but distinguish them from player discoveries.
+| Player | Supported experience / intended playtest |
+|---|---|
+| Newcomer / younger learner | One recommended hands-on discovery, progressive next instruction, optional access controls and preserved expedition. Test clarity without assuming ability from age. |
+| Curious explorer | Optional surface/camp breaks, photographs, observing and evidence-led records. Test whether discoveries feel personally earned. |
+| Olympiad / expert | Direct access to existing demanding modes, uncertainty work and optional route explanations. No compulsory beginner path. |
+| Relaxed stargazer | Direct Free Roam remains available without a campaign/tutorial gate, score or deadline. |
+| Flight enthusiast | Existing real manoeuvres, practice and bounded handling records remain reachable through expanded choices. |
+| Driving / logistics | Existing terrain/energy routes and optional manual/delegated handling; route notes explain time/charging tradeoffs. |
+| Story-focused | Crew/camp choices connect scientific work to the journey; Tomas/June share the first discovery guidance. |
+| Completionist / builder | Existing journals, collections and appearance remain based on meaningful accomplishments; no attendance grind. |
+| Social | Existing spoiler-free setup links and comparable conditions. Boards/cooperative sessions remain separate proposals. |
+| Teacher / club | Existing reproducible systems and exports, plus optional local experience notes and the audience protocol. |
+| Returning / short session | Continue, recap, preserved practice return and compact goal context support a small useful accomplishment. |
 
-### ENG-02 — A long session should change texture
-
-Alternate focused measurement, physical travel and quiet interpretation. Every 10–15 minutes is a **pacing hypothesis**, not a requirement to interrupt play with a reward. A reveal, new method, crew exchange or new observing site can refresh attention. Keep three visible horizons: the next useful observation, the chapter's unresolved question, and the route home. Offer immediate Continue at act boundaries rather than forcing breaks.
-
-### ENG-03 — Autonomy is more valuable than extra chores
-
-Let the player choose when enough evidence is enough; which route answers a question; whether to fly/drive manually; and whether to inspect the technical explanation. Their model must have consequences. Automation should handle already-understood repetition while preserving scientific decisions. If a surface task consumes time without producing knowledge, agency or a worthwhile scene, simplify or remove it.
-
-### ENG-04 — Retention without manipulation
-
-Keep no paid boosts, randomized paid rewards, artificial energy paywalls, fear-of-missing-out items or shaming messages. Optional recurring events should remain replayable. Notifications can be adult, useful and at most daily, never pleading. “Opposition tomorrow” is only meaningful if the simulation actually advances with wall time; otherwise remind about a saved plan, not a false real-time event.
-
-### ENG-05 — Evidence, not borrowed certainty
-
-Research on competence/autonomy/relatedness, productive failure, intrinsic integration, curiosity, player ownership and peak/end experience supports promising directions. It does not establish that every feature here will improve Stranded. A harsh failure can discourage a novice even when productive struggle helps another group. Competitive retention benchmarks cannot be transferred directly to a browser astronomy game. Test the intended audience.
+**Validation:** 445 tests in 77 files, TypeScript/build, Chromium desktop/touch interaction, presentation/story regression and production offline/update checks pass. [Engagement checks](../scripts/check_engagement.py) exercise the actual first loop, reload, restoration, notes download, goal choices and phone entry. [Unit checks](../tests/engagement.test.ts) establish evidence-driven progression. See [engagement QA](../reports/engagement-qa.md) for reproduction, scientific assumptions and the distinction between working features and unmeasured player outcomes.
 
 ## 15. VPS and Cloudflare opportunities
 

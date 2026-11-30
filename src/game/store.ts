@@ -188,6 +188,7 @@ export interface GameState {
   accessibility: Accessibility;
   /** Methods actually used during this expedition; never cleared by changing a toggle. */
   accessUsed: string[];
+  firstDiscovery: boolean;
   workshopOperation: WorkshopOperation | null;
   runtimeSnapshots: Record<string, unknown>;
   resumePhase?: Phase;
@@ -349,6 +350,7 @@ const initial = {
   accessUsed: [] as string[],
   runtimeSnapshots: {} as Record<string, unknown>,
   workshopOperation: null as WorkshopOperation | null,
+  firstDiscovery: false,
   resumePhase: undefined as Phase | undefined,
   screen: 'hub' as Screen,
   settings: { difficulty: 'navigator' as Difficulty, survival: false, formulas: true, sound: true },

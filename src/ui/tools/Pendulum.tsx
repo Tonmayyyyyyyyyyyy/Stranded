@@ -1,3 +1,4 @@
+import { FirstDiscovery } from '../common/FirstDiscovery';
 import { experimentSpeed, canvasDpr } from '../../game/accessibility';
 import { presentationNow, isPresentationPaused } from '../../game/presentationPause';
 import { cycleCounter, observeCycle } from '../../game/swingCounter';
@@ -55,6 +56,7 @@ function WindGauge() {
 }
 
 export function Pendulum() {
+  const firstDiscovery = useGame(s => s.firstDiscovery);
   const preferences = useGame(s => s.accessibility);
   const { system: sys, catalog } = currentWorld();
   const land = useMemo(() => makeLandscape(sys.seed, sys.hillHeight), [sys]);
@@ -409,7 +411,7 @@ export function Pendulum() {
         </div>
       </div>
 
-      <div className="tool-side">
+      <div className="tool-side"><FirstDiscovery />
         <ToolHeader title="Pendulum rig" sub={`Surface gravity from timing a pendulum · ${speed === .5 ? "½× practice pace" : "real time"}.`} />
         <p className="panel panel-pad">{preferences.autoCount ? "Automatic full-cycle counter: choose the start and stop at the same swing endpoint. Partial cycles are not counted; a poorly aligned stop still biases the timing." : "Manual counting. You can enable a full-cycle counter in Access."} {speed === .5 && "Slow practice: bob, watch and expedition clock all advance at half pace; results are unscored practice."}</p>
         <details className="panel panel-pad measurement-help"><summary>Time while measuring</summary><p>The bob and stopwatch use the same elapsed experiment time, even when the expedition clock is paused. Access and photography pause all three. Slow practice scales all three by ½. An unpaused expedition advances one game second per real second here, consuming its usual air/time. Warp controls are disabled while using the rig.</p><p>Leaving the rig restores the saved warp setting; the expedition keeps its current pause/resume state. Leaving during timing abandons that unfinished timing.</p></details>
@@ -508,11 +510,11 @@ export function Pendulum() {
         <div id="swing-observations" tabIndex={-1} className="panel panel-pad" data-tut="pend-log">
           <b>Gravity log</b>
           <ReadingsTable k="g" />
-          <SendReadings k="g" tut="pend-send" />
+          {!firstDiscovery && <SendReadings k="g" tut="pend-send" />}
           {(estimate || latest) && <GravityMeaning value={(estimate ?? latest)!.value} sigma={estimate?.sigma} source={estimate ? 'Your progress-sheet estimate' : 'Your latest kept reading'} />}
         </div>
         <TechniqueReview />
-        <ReadingPredictionPractice kind="pendulum" currentLength={lRead} resultPending={!!result || running || !!ask} />
+        {!firstDiscovery && <ReadingPredictionPractice kind="pendulum" currentLength={lRead} resultPending={!!result || running || !!ask} />}
         <PendulumPrediction applyLength={(length) => { stopSwing(); setResult(null); setLRead(null); setNominal(length); }} busy={running || !!ask || !!result} />
       </div>
 
@@ -652,7 +654,7 @@ function PendulumPrediction({ applyLength, busy }: { applyLength: (length: numbe
         <button className="btn small" disabled={busy} onClick={() => applyLength(pending.at!)}>Set trial length</button>
         <button className="btn small ghost" disabled={busy} onClick={() => s.set({ predictions: s.predictions.filter((p) => p.id !== pending.id) })}>End trial</button>
       </div>
-    </div> : baseline && length !== undefined && !last?.fieldTrial && <details className="measurement-help">
+    </div> : baseline && length !== undefined && <details className="measurement-help" open={s.firstDiscovery || undefined}>
       <summary>Optional · Try a different swing</summary>
       <div className="stack">
         <p>Your last swing took <b>{fmt(baseline.period, 3)} s</b> with a {fmt(baseline.length, 3)} m string.</p>
