@@ -23,6 +23,8 @@ interface Store {
   runId: number;
   slots: (Snapshot | null)[];
   prelaunch: Snapshot | null;
+  savedUses?: number;
+  rewindUses?: number;
 }
 
 const KEEP: (keyof GameState)[] = ['accessibility', 'accessUsed', 'appearance', 'adventures', 'narrativeArchive', 'navigatorName', 'storyPreference', 'codex', 'achievements', 'atlas', 'logs', 'campaign', 'tutorial', 'training', 'transitArchive', 'schoolRewards', 'radiusFieldNote', 'radiusDiscoveries', 'checkpointsUsed', 'rewindsUsed', 'debriefSeen', 'pacingRecord', 'relayTag', 'runId', 'cadetHelp', 'piloting', 'pendulumMilestones', 'sharpEyeAwards', 'sharpEyeNotified'];
@@ -32,7 +34,7 @@ function read(): Store {
   try {
     const raw = localStorage.getItem(KEY);
     const st = raw ? (JSON.parse(raw) as Store) : null;
-    if (st && st.runId === runId) return st;
+    if (st && (!st.prelaunch || Number.isFinite(st.prelaunch.t) && st.prelaunch.t >= 0 && st.prelaunch.state?.seed === useGame.getState().seed) && [st.savedUses,st.rewindUses].every(count => count === undefined || Number.isSafeInteger(count) && count >= 0) && st.runId === runId && Array.isArray(st.slots) && st.slots.length === SLOTS && st.slots.every(slot => !slot || Number.isFinite(slot.t) && slot.t >= 0 && slot.state && slot.state.seed === useGame.getState().seed)) return st;
   } catch {
     /* storage blocked or corrupt: start empty */
   }
@@ -76,17 +78,23 @@ function restore(snap: Snapshot) {
 export const listSlots = () => read().slots;
 
 export function saveSlot(i: number) {
+  const current = useGame.getState();
+  if (!Number.isInteger(i) || i < 0 || i >= SLOTS || current.phase !== 'play' || current.debriefSeen || current.checkpointsUsed >= modeOf(current.settings.difficulty).checkpoints) return false;
   const st = read();
+  const used = Math.max(current.checkpointsUsed, st.savedUses ?? 0);
+  if (used >= modeOf(current.settings.difficulty).checkpoints) return false;
   st.slots[i] = snapshot();
+  st.savedUses = used + 1;
   if (!write(st)) return false;
-  const s = useGame.getState();
-  useGame.setState({ checkpointsUsed: s.checkpointsUsed + 1 });
+  useGame.setState({ checkpointsUsed: st.savedUses! });
   return true;
 }
 
 export function loadSlot(i: number) {
-  const snap = read().slots[i];
-  if (snap) restore(snap);
+  const current = useGame.getState();
+  if (!Number.isInteger(i) || i < 0 || i >= SLOTS || current.debriefSeen || !modeOf(current.settings.difficulty).checkpoints) return false;
+  const st = read(), snap = st.slots[i];
+  if (snap) { restore(snap); useGame.setState({ checkpointsUsed: Math.max(current.checkpointsUsed, st.savedUses ?? 0), rewindsUsed: Math.max(current.rewindsUsed, st.rewindUses ?? 0) }); }
   return !!snap;
 }
 
@@ -99,11 +107,23 @@ export function savePrelaunch() {
 
 export const hasPrelaunch = () => !!read().prelaunch;
 
+export function canRewindToLaunch() {
+  const s = useGame.getState();
+  const kind = s.foldJump ? 'success' : s.outcome?.result.outcome ?? 'expired';
+  return s.phase === 'results' && !s.settings.freeRoam && !s.tutorial.active && kind !== 'success' && (kind !== 'expired' || !!s.outcome?.cruise) && !s.debriefSeen && Math.max(s.rewindsUsed, read().rewindUses ?? 0) < modeOf(s.settings.difficulty).rewinds && hasPrelaunch();
+}
+
 export function rewindToLaunch() {
-  const snap = read().prelaunch;
+  if (!canRewindToLaunch()) return false;
+  const st = read(), snap = st.prelaunch;
   if (!snap) return false;
   const s = useGame.getState();
-  useGame.setState({ rewindsUsed: s.rewindsUsed + 1 });
+  if (s.debriefSeen || s.rewindsUsed >= modeOf(s.settings.difficulty).rewinds) return false;
+  const used = Math.max(s.rewindsUsed, st.rewindUses ?? 0);
+  if (used >= modeOf(s.settings.difficulty).rewinds) return false;
+  st.rewindUses = used + 1;
+  if (!write(st)) return false;
+  useGame.setState({ rewindsUsed: st.rewindUses });
   restore(snap);
   useGame.setState({ screen: 'launch' });
   return true;

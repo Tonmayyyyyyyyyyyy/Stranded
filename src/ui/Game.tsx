@@ -1,5 +1,5 @@
 import { Crew } from './Crew';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clock } from '../game/clock';
 import { economyFor } from '../game/economy';
 import { checkMissions } from '../game/sim';
@@ -12,7 +12,7 @@ import { Hud } from './Hud';
 import { MissionPanel } from './MissionPanel';
 import { Pendulum } from './tools/Pendulum';
 import { Hill } from './tools/Hill';
-import { Observatory } from './tools/Observatory';
+const Observatory = lazy(() => import('./tools/Observatory').then(module => ({ default: module.Observatory })));
 import { Rover } from './tools/Rover';
 import { Sheet } from './sheet/Sheet';
 import { FoldNavigation } from './launch/FoldNavigation';
@@ -20,12 +20,12 @@ import { Launch } from './launch/Launch';
 import { Workshop } from './tools/Workshop';
 import { Codex } from './Codex';
 import { ActCard } from './ActCard';
-import { ProbeBay } from './tools/ProbeBay';
+const ProbeBay = lazy(() => import('./tools/ProbeBay').then(module => ({ default: module.ProbeBay })));
 import { RoverDrive } from './tools/RoverDrive';
 import { SurfaceMap } from './tools/SurfaceMap';
 import { toast } from './common/widgets';
 import { ResourceWorkshop } from './tools/ResourceWorkshop';
-import { Gnomon } from './tools/Gnomon';
+const Gnomon = lazy(() => import('./tools/Gnomon').then(module => ({ default: module.Gnomon })));
 import { isCadetExpedition } from '../game/cadetGuidance';
 
 const NAV: { screen: Screen; label: string; ico: string }[] = [
@@ -71,6 +71,7 @@ export function Game() {
 
   return (
     <div className="screen">
+      <Suspense fallback={<div className="panel panel-pad" role="status">Opening instrument…</div>}>
       {screen === 'hub' && <Hub />}
       {screen === 'crew' && <Crew />}
       {screen === 'pendulum' && <Pendulum />}
@@ -87,6 +88,7 @@ export function Game() {
       {screen === 'map' && <SurfaceMap />}
       {screen === 'drive' && <RoverDrive />}
       {screen === 'gnomon' && <Gnomon />}
+      </Suspense>
       <Hud onLaunchWindow={(at) => { setLaunchWindow(at); go('launch'); }} />
       {screen === 'hub' && !tutorial && <MissionPanel />}
       <nav className="nav panel" data-tut="nav">

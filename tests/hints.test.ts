@@ -45,6 +45,7 @@ describe('paid hint progress', () => {
     savePrelaunch();
     unlockHint('g', 1);
     unlockHint('R1', 1);
+    useGame.setState({ phase: 'results', outcome: { result: { outcome: 'lost' } } as never });
     expect(rewindToLaunch()).toBe(true);
     expect(useGame.getState().hintsSeen).toEqual({ g: 1, R1: 1 });
     expect(useGame.getState().hintsUsed).toBe(2);

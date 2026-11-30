@@ -14,6 +14,7 @@ export function MeasurementNotes({ reading }: { reading: Reading }) {
   const value = (v: number) => `${sig(toDisplay(reading.key, v), 5)} ${info.unit}`;
   return <details className="measurement-notes">
     <summary>Conditions &amp; calculation</summary>
+    <div>Observing site: {reading.observer ? `${fmt(reading.observer.lat / DEG, 3)}° latitude, ${fmt(reading.observer.lon / DEG, 3)}° longitude` : 'not recorded'}. Observation time: {fmt(reading.at / DAY, 4)} elapsed days.</div>
     <div>{conditionSummary(e)}</div>
     {reading.pendulum?.swings !== undefined && reading.pendulum.time !== undefined && <div>Manual timing: {reading.pendulum.swings} full swings in {fmt(reading.pendulum.time, 3)} s; period {fmt(reading.pendulum.period, 4)} s; measured length {fmt(reading.pendulum.length, 4)} m.</div>}
     {reading.pendulum?.technique && <div>{reading.pendulum.technique.source === 'echo' ? 'ECHO-supplied timing; manual technique not recorded.' : `Manually started, counted and stopped. Release angle ${fmt(reading.pendulum.technique.angle, 1)}°; motion recorded for technique milestones.`}</div>}

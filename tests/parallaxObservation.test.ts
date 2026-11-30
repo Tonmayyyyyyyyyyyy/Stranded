@@ -65,7 +65,7 @@ it('restores a saved expedition pair after practice and resets run observations 
 it('restores the photographed pair through checkpoints without changing its observed date or marks',()=>{
   useGame.getState().newGame(316,{difficulty:'cadet',sound:false,survival:false,formulas:true});
   const p=pair();p.dirB=unit(p.dirB);p.marks={A:{x:0,y:0},B:{x:.0001,y:0}};
-  useGame.setState({parallaxPair:p});saveSlot(0);
+  useGame.setState({phase:'play',parallaxPair:p});expect(saveSlot(0)).toBe(true);
   useGame.setState({parallaxPair:null});loadSlot(0);
   expect(useGame.getState().parallaxPair).toEqual(p);
 });

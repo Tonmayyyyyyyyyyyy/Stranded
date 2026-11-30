@@ -1,3 +1,4 @@
+import { planWorkshop } from '../../game/workshopOperations';
 import { useState } from 'react';
 import { DAY } from '../../engine/constants';
 import { sfx } from '../../game/audio';
@@ -6,7 +7,7 @@ import { fmt } from '../../game/format';
 import { spendTime } from '../../game/sim';
 import { useGame } from '../../game/store';
 import { useMode } from '../../game/modes';
-import { UPGRADES, inStorm, o2Rate, salvage } from '../../game/survival';
+import { UPGRADES, inStorm, o2Rate } from '../../game/survival';
 import { ToolHeader } from '../common/sheetBits';
 import { MotionControl } from './ResourceWorkshop';
 import { toast, useGameTime } from '../common/widgets';
@@ -15,7 +16,7 @@ export function Workshop() {
   const s = useGame();
   const t = useGameTime(3);
   const sv = s.survival;
-  const [busy, setBusy] = useState(false);
+  const busy = !!s.workshopOperation;
   const [probe, setProbe] = useState(0);
   const [seal, setSeal] = useState(0);
   const [pry, setPry] = useState(0);
@@ -30,46 +31,17 @@ export function Workshop() {
   for (let d = 1; d <= mode.stormForecast && !stormIn; d++) if (inStorm(s.seed, today + d)) stormIn = d;
   const forecast = mode.stormForecast > 0 ? (stormIn ? `storm in ${stormIn} day${stormIn > 1 ? 's' : ''}` : `clear for ${mode.stormForecast} day${mode.stormForecast > 1 ? 's' : ''}`) : null;
 
-  const doSalvage = () => {
-    if (busy || Number.isFinite(clock.stopAt) || sv.salvageLeft <= 0) return;
-    setBusy(true);
-    spendTime(0.5 * DAY, () => {
-      const live = useGame.getState();
-      if (live.phase !== 'play') { setBusy(false); return; }
-      const r = salvage(live);
-      useGame.setState({ survival: r.survival });
-      toast(r.found);
-      sfx('good');
-      setBusy(false);
-    });
+  const startWork = (kind: 'salvage' | 'repair' | 'build', upgrade?: string) => {
+    const live = useGame.getState();
+    if (Number.isFinite(clock.stopAt)) return;
+    const operation = planWorkshop(live, kind, clock.t, upgrade);
+    if (!operation) return;
+    live.set({ workshopOperation: operation });
+    spendTime(operation.due - clock.t, () => { setSeal(0); sfx('good'); toast('Workshop operation complete.'); }, { pauseOnArrival: true });
   };
-  const repair = () => {
-    if (busy || Number.isFinite(clock.stopAt)) return;
-    if (sv.parts < 1) return toast('Need 1 part to patch the tank.');
-    setBusy(true);
-    spendTime(0.5 * DAY, () => {
-      const live = useGame.getState();
-      const cur = live.survival;
-      if (live.phase !== 'play' || !cur.leak || cur.parts < 1) { setBusy(false); return; }
-      setSeal(0);
-      useGame.setState({ survival: { ...cur, leak: false, parts: cur.parts - 1, log: [`Day ${Math.floor(clock.t / DAY) + 1}: oxygen tank patched.`, ...cur.log] } });
-      toast('Leak repaired');
-      setBusy(false);
-    });
-  };
-  const build = (id: string, cost: number) => {
-    if (sv.parts < cost) return toast(`Needs ${cost} parts.`);
-    setBusy(true);
-    spendTime(1 * DAY, () => {
-      const cur = useGame.getState().survival;
-      useGame.setState({
-        survival: { ...cur, parts: cur.parts - cost, upgrades: [...cur.upgrades, id], greenhouseSince: id === 'greenhouse' ? clock.t : cur.greenhouseSince },
-      });
-      sfx('unlock');
-      toast('Built!');
-      setBusy(false);
-    });
-  };
+  const doSalvage = () => startWork('salvage');
+  const repair = () => startWork('repair');
+  const build = (id: string, _cost: number) => startWork('build', id);
 
   const Bar = ({ label, v, max, unit, color }: { label: string; v: number; max: number; unit: string; color: string }) => (
     <div>

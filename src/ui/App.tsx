@@ -1,3 +1,4 @@
+import { guardSaveTabs } from '../game/saveStorage';
 import { ResumeRecapHost } from './common/ResumeRecap';
 import { startOffline } from '../game/offline';
 import { PresentationHost } from './common/PresentationHost';
@@ -47,6 +48,7 @@ if (import.meta.env.DEV) {
 
 export default function App() {
   useEffect(startOffline, []);
+  useEffect(guardSaveTabs, []);
   const appearance=useGame(s=>s.appearance);
   useEffect(()=>{personalColors.accent=ACCENTS[appearance.color]??ACCENTS.blue;personalColors.patch=appearance.patch;document.documentElement.style.setProperty('--personal-accent',personalColors.accent);},[appearance]);
   const regionalHop = useGame(s => !!s.hop?.regional);

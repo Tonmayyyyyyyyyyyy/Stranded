@@ -128,6 +128,7 @@ describe('checkpoint-safe check budgets', () => {
   it('does not refund a verification when rewinding a failed flight', () => {
     savePrelaunch();
     requestVerification('g', 'sensors');
+    useGame.setState({ phase: 'results', outcome: { result: { outcome: 'lost' } } as never });
     expect(rewindToLaunch()).toBe(true);
     expect(useGame.getState().checksUsed).toBe(1);
     expect(useGame.getState().penaltyDv).toBe(40);

@@ -29,7 +29,7 @@ import { lifeSupportEnd } from '../../game/survival';
 import { dayNumber } from '../../game/time';
 import { evaluateAchievements, ACHIEVEMENTS } from '../../game/achievements';
 import { startRun, toast } from '../common/widgets';
-import { hasPrelaunch, rewindToLaunch } from '../../game/checkpoints';
+import { canRewindToLaunch, rewindToLaunch } from '../../game/checkpoints';
 import { countText, modeOf } from '../../game/modes';
 import { predictionPoints } from '../../game/predictions';
 import { nameOf, type AtlasCard } from '../../game/atlas';
@@ -90,7 +90,7 @@ export function Results() {
   const s = useGame();
   const mode = modeOf(s.settings.difficulty);
   const kind = s.foldJump ? 'success' : s.outcome?.result.outcome ?? 'expired';
-  const canRewind = !s.settings.freeRoam && !s.tutorial.active && kind !== 'success' && (kind !== 'expired' || !!s.outcome?.cruise) && !s.debriefSeen && s.rewindsUsed < mode.rewinds && hasPrelaunch();
+  const canRewind = canRewindToLaunch();
   if (kind === 'success' && s.chapter === 9 && !s.settings.freeRoam && !s.tutorial.active && !s.narrative.events.includes('home-debrief')) return <Homecoming onDebrief={() => { const g=useGame.getState(); useGame.setState({ narrative: { ...g.narrative, events:[...g.narrative.events,'home-debrief'] } }); }} />;
   if (!canRewind) return <Debrief />;
   const info = outcomeMessage(kind, !!s.outcome?.cruise);
