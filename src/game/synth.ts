@@ -17,7 +17,7 @@ export type Cue =
   | 'detent'
   | 'wood'
   | 'scan';
-export type Texture = 'wind' | 'pendulum' | 'rover' | 'scope';
+export type Texture = 'wind' | 'pendulum' | 'rover' | 'rover-sand' | 'rover-rock' | 'rover-ice' | 'scope';
 export const midiHz = (m: number) => 440 * 2 ** ((m - 69) / 12);
 
 export class Synth {
@@ -233,7 +233,7 @@ export class Synth {
     const grit = c.createGain();
     grit.gain.value = 0;
     const motor = c.createOscillator();
-    motor.type = kind === 'rover' ? 'sawtooth' : 'sine';
+    motor.type = kind.startsWith('rover') ? 'sawtooth' : 'sine';
     const motorGain = c.createGain();
     motorGain.gain.value = 0;
     const output = c.createGain();
@@ -245,7 +245,7 @@ export class Synth {
     const lfo = c.createOscillator();
     const depth = c.createGain();
     depth.gain.value = 0;
-    lfo.frequency.value = kind === 'wind' ? 0.17 : kind === 'rover' ? 19 : 7;
+    lfo.frequency.value = kind === 'wind' ? 0.17 : kind.startsWith('rover') ? 19 : 7;
     lfo.connect(depth).connect(grit.gain);
     noise.start();
     motor.start();
@@ -259,10 +259,10 @@ export class Synth {
         const d = Number.isFinite(detail) ? Math.max(0, Math.min(1, detail)) : 0.5;
         output.gain.setTargetAtTime(v, t, 0.06);
         const wind = kind === 'wind',
-          rover = kind === 'rover',
+          rover = kind.startsWith('rover'),
           pend = kind === 'pendulum';
-        filter.frequency.setTargetAtTime(wind ? 450 + d * 850 : rover ? 450 + d * 1300 : pend ? 1500 + d * 450 : 1900, t, 0.08);
-        grit.gain.setTargetAtTime(wind ? 0.085 : rover ? 0.055 : pend ? 0.018 : 0.008, t, 0.08);
+        filter.frequency.setTargetAtTime(wind ? 450 + d * 850 : rover ? (kind === 'rover-ice' ? 260 : kind === 'rover-sand' ? 600 : 1000) + d * 1000 : pend ? 1500 + d * 450 : 1900, t, 0.08);
+        grit.gain.setTargetAtTime(wind ? 0.085 : rover ? (kind === 'rover-ice' ? .018 : kind === 'rover-rock' ? .065 : .045) : pend ? 0.018 : 0.008, t, 0.08);
         depth.gain.setTargetAtTime(wind ? 0.025 : rover ? 0.012 : 0.003, t, 0.08);
         motor.frequency.setTargetAtTime(rover ? 100 + d * 260 : pend ? 1060 + d * 200 : 420 + d * 350, t, 0.07);
         motorGain.gain.setTargetAtTime(wind ? 0 : rover ? 0.018 : pend ? 0.008 : 0.018, t, 0.07);

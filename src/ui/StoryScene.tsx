@@ -1,4 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { musicAccent } from '../game/audio';
+import { Modal } from './common/widgets';
+import { SpeechControls } from './common/SpeechControls';
+import { stopSpeech } from '../game/speech';
+import { useEffect, useState } from 'react';
 import { clock } from '../game/clock';
 import { LOGS, SPEAKER, STORY_CHOICES, resolveStory, type StoryLine, type StoryLog } from '../game/story';
 import { chooseStory, finishScene, rememberScene, setSceneCursor, syncNarrative } from '../game/narrative';
@@ -33,7 +37,8 @@ export function StoryScene({ id, log, onClose }: { id: string; log: StoryLog; on
   const line = log.lines[i];
   const tw = useTypewriter(line.text, 60);
   const sp = SPEAKER[line.who];
-  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => { musicAccent('crew', line.who); }, [line.who]);
+  useEffect(() => () => stopSpeech(), [line.text]);
   const option = log.choice && STORY_CHOICES[log.choice];
   const selected = log.choice && s.narrative.choices[log.choice];
   const atChoice = i === log.lines.length-1 && option && tw.done;
@@ -42,22 +47,7 @@ export function StoryScene({ id, log, onClose }: { id: string; log: StoryLog; on
     if (i < log.lines.length - 1) { setSceneCursor(id,i+1); setI(i+1); }
     else onClose();
   };
-  useEffect(() => {
-    const prior = document.activeElement as HTMLElement | null;
-    close.current?.focus();
-    return () => { if (prior?.isConnected) prior.focus(); };
-  }, []);
-  return <div className="modal-back story-back">
-    <section className={`panel story-card ${log.kind}`} role="dialog" aria-modal="true" aria-labelledby="story-title"
-      onKeyDown={e => {
-        if(e.key==='Escape') {e.stopPropagation();onClose();}
-        if(e.key==='Tab') {
-          const buttons=Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
-          const first=buttons[0],last=buttons.at(-1);
-          if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}
-          else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}
-        }
-      }}>
+  return <Modal onClose={onClose} className={`story-card ${log.kind}`}>
       <div className="row between"><span className="meter-label">{log.kind === 'journal' ? 'Original journal' : log.kind === 'discovery' ? 'Field record' : 'Crew watch'} · {i+1}/{log.lines.length}</span>
         <span className="faint">Saved to Logs</span></div>
       <h2 id="story-title">{log.title}</h2>
@@ -67,12 +57,12 @@ export function StoryScene({ id, log, onClose }: { id: string; log: StoryLog; on
         <div>{sp.name && <div className={`story-who ${sp.cls}`}>{line.who === 'navigator' ? s.navigatorName || 'Navigator' : sp.name}</div>}
           <p className={line.who === 'note' ? 'story-note' : line.who === 'mira' ? 'story-journal' : ''}>{tw.shown}</p></div>
       </div>
+      <SpeechControls text={`${sp.name || 'Navigator'}. ${line.text}`} />
       {atChoice && <div className="story-choices stack"><b>{option.prompt}</b>
         {selected ? <><p>You chose · {option.options.find(o=>o.id===selected)?.text}</p><p>{option.options.find(o=>o.id===selected)?.reply}</p></> :
           log.chapter === s.chapter ? option.options.map(o=><button className="btn" key={o.id} onClick={()=>chooseStory(log.choice!,o.id)}>{o.text}</button>) : <p className="faint">This choice belongs to that chapter’s crew watch.</p>}
       </div>}
-      <div className="row between"><button ref={close} className="btn ghost small" onClick={onClose}>Save for later</button>
+      <div className="row between"><button className="btn ghost small" onClick={onClose}>Save for later</button>
         <button className="btn primary" onClick={next}>{!tw.done ? 'Show line' : i < log.lines.length-1 ? 'Next' : 'Close'}</button></div>
-    </section>
-  </div>;
+  </Modal>;
 }

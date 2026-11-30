@@ -1,3 +1,4 @@
+import { AccessButton } from './AccessButton';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createFlightInput, flightSensitivity, type FlightAction } from '../../game/flightInput';
 import { stopRumble } from '../../game/audio';
@@ -25,6 +26,10 @@ export function useFlightControls({ onChute, initiallyPaused = false, thrustCont
   const setControl = useCallback((action: FlightAction, source: string, on: boolean) => {
     if (on && (pausedRef.current || (action === 'thrust' && thrustMode.current === 'off'))) return;
     if (control.set(action, source, on)) setHeld({ ...control.held });
+  }, [control]);
+  const toggleControl = useCallback((action: FlightAction) => {
+    if (pausedRef.current || (action === 'thrust' && thrustMode.current === 'off')) return;
+    control.toggle(action); setHeld({ ...control.held });
   }, [control]);
   const setThrottle = useCallback((percent: number) => {
     if (pausedRef.current || thrustMode.current !== 'throttle') return;
@@ -59,12 +64,13 @@ export function useFlightControls({ onChute, initiallyPaused = false, thrustCont
       const k = e.key.toLowerCase();
       const throttleStep = thrustMode.current === 'throttle' && (k === 'w' || k === 's');
       const editable = target?.closest('input, select, textarea, [contenteditable="true"]');
-      if (on && (e.metaKey || e.ctrlKey || e.altKey ||
+      if (on && (e.metaKey || e.ctrlKey || e.altKey || target?.closest('[data-flight-reading]') ||
         (editable && !(throttleStep && target?.closest('.flight-throttle'))) ||
         (target?.closest('button') && (k === ' ' || k === 'enter')))) return;
       const action = actionFor(k);
       if (action) {
         e.preventDefault();
+        if (useGame.getState().accessibility.toggleHolds) { if (on && !e.repeat) toggleControl(action); return; }
         // A held key must be released and pressed again after a cut or pause.
         if (!on || action !== 'thrust' || !e.repeat) setControl(action, `key-${k}`, on);
       } else if (on && !e.repeat && throttleStep) {
@@ -79,18 +85,20 @@ export function useFlightControls({ onChute, initiallyPaused = false, thrustCont
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', blur);
+    window.addEventListener('stranded-pause', blur);
     document.addEventListener('visibilitychange', visibility);
     return () => {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', blur);
+      window.removeEventListener('stranded-pause', blur);
       document.removeEventListener('visibilitychange', visibility);
       control.clear();
       stopRumble();
     };
-  }, [control, pause, setControl, setThrottle]);
+  }, [control, pause, setControl, setThrottle, toggleControl]);
   return {
-    input, held, paused, pause, setControl, release, throttleSetting, setThrottle, cutThrottle,
+    input, held, paused, pause, setControl, toggleControl, release, throttleSetting, setThrottle, cutThrottle,
     get throttle() { return control.throttle; },
   };
 }
@@ -113,7 +121,9 @@ export function FlightThrottle({ controls }: { controls: ReturnType<typeof useFl
 export function FlightButton({ label, action, controls, icon, shortcut, burn = false }: {
   label: string; action: FlightAction; controls: ReturnType<typeof useFlightControls>; icon: string; shortcut: string; burn?: boolean;
 }) {
+  const toggle = useGame(s => s.accessibility.toggleHolds);
   const set = (source: string, on: boolean) => controls.setControl(action, source, on);
+  if (toggle) return <button type="button" className={`flight-button ${burn ? 'flight-burn' : ''} ${controls.held[action] ? 'held' : ''}`} aria-label={`${label} · tap to toggle`} aria-pressed={controls.held[action]} disabled={controls.paused} onKeyDown={e => { if (e.repeat && e.key === 'Enter') e.preventDefault(); }} onClick={() => controls.toggleControl(action)}><span className="flight-button-icon" aria-hidden="true">{icon}</span><span>{label}</span><small>{controls.held[action] ? 'Tap to release' : 'Tap to hold'}</small></button>;
   return <button type="button" className={`flight-button ${burn ? 'flight-burn' : ''} ${controls.held[action] ? 'held' : ''}`}
     aria-label={label} aria-pressed={controls.held[action]} disabled={controls.paused}
     onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); set(`pointer-${e.pointerId}`, true); }}
@@ -138,7 +148,7 @@ export function FlightToolbar({ title, status, controls, tools, children, inline
     <header className={inline ? "inline-flight-toolbar" : "flight-toolbar panel"}>
       <div><span className="meter-label">{title}</span><span className="flight-status">{status}</span></div>
       <div className="row">
-        {tools}
+        {tools}<AccessButton />
         <button className="btn small" onClick={() => controls.paused ? resume() : controls.pause(true)} aria-label={controls.paused ? 'Resume flight' : 'Pause flight'}>{controls.paused ? '▶ Resume' : 'Ⅱ Pause'}</button>
         <button className="btn small ghost" onClick={() => { controls.pause(true); setHelp(true); }}>Controls</button>
       </div>

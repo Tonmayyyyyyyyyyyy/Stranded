@@ -1,3 +1,4 @@
+import { AccessButton } from '../common/AccessButton';
 import { useEffect, useMemo, useState } from 'react';
 import { DAY } from '../../engine/constants';
 import { commandedBurn, correctionCue, estimatedSeparation } from '../../engine/cruiseCorrection';
@@ -76,7 +77,7 @@ export function Flight() {
     return <main className="screen cruise-workspace">
       <div className="cruise-console stack">
         <section className="panel panel-pad stack">
-          <h2>Escape confirmed. Ready for cruise.</h2>
+          <h2>Escape confirmed. Ready for cruise.</h2><div><AccessButton /></div>
           <p>Take telescope sightings to refine your course, plan the midcourse burn, or hand the cruise to ECHO.</p>
           <div className="row cruise-wrap">
             {canWatch && <button className="btn primary" onClick={() => setChoice('watch')}>Open optical navigation</button>}

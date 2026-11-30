@@ -109,7 +109,7 @@ export function Sheet() {
           {(Object.keys(EDGES) as (keyof typeof EDGES)[]).flatMap((k) =>
             (EDGES[k] ?? []).map((src) => {
               const lit = !!est(k) && !!est(src);
-              return <line key={`${src}-${k}`} x1={pos(src)[0]} y1={pos(src)[1]} x2={pos(k)[0]} y2={pos(k)[1]} stroke={lit ? 'rgba(140,200,255,0.55)' : 'rgba(140,160,200,0.13)'} strokeWidth={lit ? 0.025 : 0.015} strokeDasharray={lit ? undefined : '0.06 0.06'} />;
+              return <line className={lit ? "model-link ready" : "model-link"} key={`${src}-${k}-${est(k)?.value}-${est(src)?.value}`} x1={pos(src)[0]} y1={pos(src)[1]} x2={pos(k)[0]} y2={pos(k)[1]} stroke={lit ? 'rgba(140,200,255,0.55)' : 'rgba(140,160,200,0.13)'} strokeWidth={lit ? 0.025 : 0.015} strokeDasharray={lit ? undefined : '0.06 0.06'} />;
             }),
           )}
           {LAUNCH_INPUTS.map((k) => (
@@ -125,7 +125,7 @@ export function Sheet() {
             const fuzz = e === null ? 0.12 : Math.max(0.1, Math.min(0.42, 0.1 + 0.08 * (Math.log10(Math.max(e, 1e-5)) + 4)));
             const selected = sel === k;
             return (
-              <g key={k} data-tut={`sheet-node-${k}`} onClick={() => (setSel(k), sfx('click'), flag(`sheet-node-${k}`))} style={{ cursor: 'pointer' }}>
+              <g key={k} tabIndex={0} role="button" aria-label={`${isLaunch ? 'Launch plan' : QUANTITY_INFO[k].symbol}: ${lit ? 'estimate available' : 'not yet entered'}`} aria-pressed={selected} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSel(k); sfx('click'); flag(`sheet-node-${k}`); } }} data-tut={`sheet-node-${k}`} onClick={() => (setSel(k), sfx('click'), flag(`sheet-node-${k}`))} style={{ cursor: 'pointer' }}>
                 <circle cx={x} cy={y} r={0.42} fill="transparent" />
                 {lit && <circle cx={x} cy={y} r={fuzz * 1.6} fill={isLaunch ? 'rgba(255,196,107,0.5)' : 'url(#star)'} filter="url(#glow)" opacity={0.9} />}
                 <circle cx={x} cy={y} r={lit ? 0.07 : 0.05} fill={lit ? (isLaunch ? '#ffc46b' : '#fff') : 'rgba(150,165,200,0.35)'} />

@@ -1,3 +1,8 @@
+import { storySafe } from './narrativeState';
+import { clock } from './clock';
+import { cueFeedback, feedback } from './feedback';
+import { speechActive } from './speech';
+import { isPresentationPaused } from './presentationPause';
 import { useGame, type Settings } from './store';
 import { sceneFor, scoreStep, STEP_SECONDS } from './score';
 import { Synth, type Cue, type Texture } from './synth';
@@ -16,11 +21,14 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let next = 0;
 let step = 0;
 let wanted = false;
+let unlocked = false;
+let engineCaption = false;
 let engine: ReturnType<Synth['engine']> | null = null;
 let unsubscribe: (() => void) | null = null;
 const lastCue = new Map<Cue, number>();
 let instrument: { kind: Texture; voice: ReturnType<Synth['texture']>; touched: number } | null = null;
 let instrumentTimer: ReturnType<typeof setInterval> | null = null;
+const audibleStory = () => { const s = useGame.getState(); return storySafe(s, clock.realtime) && !!(s.narrative.active || s.storyQueue.length); };
 
 export function stopInstrument() {
   instrument?.voice.stop();
@@ -32,7 +40,7 @@ export function stopInstrument() {
 /** Called from visible tool motion, never advances physics or counts swings. */
 export function setInstrument(kind: Texture, level: number, detail = 0.5) {
   // Frame callbacks must not create/resume an AudioContext before a gesture.
-  if (!ctx || !useGame.getState().settings.sound || document.hidden || useGame.getState().storyQueue.length || !(level > 0.01)) {
+  if (!ctx || !useGame.getState().settings.sound || document.hidden || isPresentationPaused() || audibleStory() || !(level > 0.01)) {
     stopInstrument();
     return;
   }
@@ -66,7 +74,7 @@ function sync(settings: Settings) {
 }
 
 function ac() {
-  if (!useGame.getState().settings.sound || document.hidden) return null;
+  if (!unlocked || !useGame.getState().settings.sound || document.hidden) return null;
   if (!ctx) {
     const C = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!C) return null;
@@ -108,8 +116,9 @@ function schedule() {
     // A throttled tab must not replay a backlog of notes when it returns.
     if (next < ctx.currentTime) next = ctx.currentTime + 0.02;
     const s = useGame.getState();
-    const scene = sceneFor(s);
-    music.out.gain.setTargetAtTime(1.8 * (s.storyQueue.length ? 0.38 : scene === 'focus' ? 0.7 : 1), ctx.currentTime, 0.25);
+    const story = audibleStory();
+    const scene = sceneFor(story ? s : { ...s, storyQueue: [] });
+    music.out.gain.setTargetAtTime(1.8 * (speechActive() ? 0.22 : story ? 0.38 : scene === 'focus' ? 0.7 : 1), ctx.currentTime, 0.25);
     while (next < ctx.currentTime + 0.15) {
       scoreStep(scene, step++).forEach((n) => music.note(n, next));
       next += STEP_SECONDS;
@@ -132,6 +141,7 @@ function onVisibility() {
 }
 
 export function sfx(kind: Sfx) {
+  cueFeedback(kind);
   const a = ac();
   if (!a) return;
   // Mission batches may award several unlocks together. Keep the reward clear.
@@ -140,8 +150,21 @@ export function sfx(kind: Sfx) {
   effects.cue(kind, a.currentTime + 0.002);
 }
 
+let lastAccent = -Infinity;
+/** Quiet, rare variations of the existing E-minor score; only for acquired events. */
+export function musicAccent(event: 'discovery' | 'return' | 'crew', voice = 'echo') {
+  if (!ctx || !useGame.getState().settings.sound || document.hidden || ctx.currentTime - lastAccent < 20) return;
+  const s = useGame.getState();
+  if (s.screen === 'pendulum' || speechActive()) return;
+  lastAccent = ctx.currentTime;
+  const notes = event === 'return' ? [71, 67, 64] : event === 'discovery' ? [64, 71, 78] :
+    ({ vale: [71, 74, 78], ada: [67, 71, 64], tomas: [64, 67, 71], june: [67, 74, 71], echo: [64, 71, 76], mira: [71, 67, 66] } as Record<string, number[]>)[voice] ?? [64, 71];
+  notes.forEach((midi, i) => music.note({ instrument: 'arp', midi, duration: .45, velocity: .16, pan: 0 }, ctx!.currentTime + i * .22));
+}
+
 /** Gesture-unlocked original music, arranged live for the current game scene. */
 export function startAmbient() {
+  unlocked = true;
   wanted = true;
   if (ac()) schedule();
 }
@@ -152,13 +175,16 @@ export function stopAmbient() {
   if (ctx) musicGain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
 }
 export function setRumble(level: number, tone = 0.3) {
-  if (!ac()) return;
   const l = Number.isFinite(level) ? Math.max(0, Math.min(1, level)) : 0;
   const t = Number.isFinite(tone) ? Math.max(0, Math.min(1, tone)) : 0.3;
+  if (l > .01 && !engineCaption) feedback('Engine firing · vibration through the hull');
+  engineCaption = l > .01;
+  if (!ac()) return;
   if (!engine && l > 0.001) engine = effects.engine(effectsGain);
   engine?.set(l, t);
 }
 export function stopRumble() {
+  engineCaption = false;
   engine?.stop();
   engine = null;
 }
@@ -177,6 +203,8 @@ export function disposeAudio() {
     void ctx.close().catch(() => {});
   }
   ctx = null;
+  unlocked = false;
+  lastAccent = -Infinity;
   step = 0;
   next = 0;
   lastCue.clear();

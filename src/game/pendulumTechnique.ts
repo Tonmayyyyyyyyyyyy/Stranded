@@ -6,6 +6,8 @@ export interface PendulumTechnique {
   angle: number;
   /** Turning points observed while the watch runs, supporting recorded technique. */
   turns: number;
+  counter?: 'automatic';
+  practiceSpeed?: number;
 }
 export interface SwingMotion { sign: number; turns: number }
 export const swingMotion = (omega = 0): SwingMotion => ({ sign: Math.sign(omega), turns: 0 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DAY, DEG } from '../src/engine/constants';
 import { deriveAll, truthValues, keysFor, type Primaries } from '../src/engine/chain';
 import { keplerState, leadAngle, meanLonForTrue, oppositions } from '../src/engine/ephemeris';
-import { fitOrbit, orbitLongitudeError } from '../src/engine/orbitfit';
+import { fitOrbit, orbitLongitudeError, serializeOrbitFit, restoreOrbitFit } from '../src/engine/orbitfit';
 import { targetLongitude } from '../src/engine/measure';
 import { generateSystem } from '../src/engine/system';
 
@@ -42,6 +42,15 @@ describe('chapter 4: elliptical orbits', () => {
     expect(f.e).toBeCloseTo(sys.target.e!, 2);
     const c = fitOrbit(obs, sys.home.period, o[1], undefined, true)!;
     expect(c.rms).toBeGreaterThan(20 * f.rms);
+    for (const fit of [f, c]) {
+      const restored = restoreOrbitFit(structuredClone(serializeOrbitFit(fit)))!;
+      expect(serializeOrbitFit(restored)).toEqual(serializeOrbitFit(fit));
+      for (const at of [0, o[0], o[1], sys.lifeSupport]) {
+        expect(restored.orbit(at)).toEqual(fit.orbit(at));
+        expect(restored.home(at)).toEqual(fit.home(at));
+        expect(restored.predict(at)).toBe(fit.predict(at));
+      }
+    }
     void DEG;
   });
 });

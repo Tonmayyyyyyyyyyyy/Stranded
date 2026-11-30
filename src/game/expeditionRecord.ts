@@ -6,9 +6,10 @@ import type { ChallengeId } from './challenges';
 export interface RunIdentity {
   seed: number; chapter: number; mode: Difficulty; rules: number; scoring: number;
   survival: boolean; challenges: ChallengeId[]; assisted: boolean; practice: boolean;
+  methods?: string[];
 }
 export interface JournalEntry { id: string; at: number; title: string; text: string; author?: string; snapshot?: boolean }
-export interface PhotoMemory { id: string; at: number; title: string; location: string }
+export interface PhotoMemory { id: string; at: number; title: string; location: string; caption?: string; source?: string; conditions?: string }
 export interface JournalEdits { hidden: string[]; captions: Record<string, string> }
 export interface ActivityMedal {
   id: string; kind: 'ascent' | 'landing' | 'burn' | 'tow' | 'rover' | 'hop';
@@ -31,5 +32,6 @@ export const SCORING_VERSION = 2;
 export const identityOf = (s: GameState): RunIdentity => ({ seed: s.seed, chapter: s.chapter, mode: s.settings.difficulty,
   rules: s.settings.rulesetVersion ?? 1, scoring: (s.settings.rulesetVersion ?? 1) >= 12 ? 2 : 1,
   survival: s.settings.survival, challenges: [...new Set(s.settings.challenges ?? [])].sort(),
+  methods: [...new Set(s.accessUsed ?? [])].sort(),
   assisted: !!s.piloting.assisted.length, practice: !!(s.tutorial.active || s.settings.freeRoam || s.settings.flightPractice || s.schoolSession) });
-export const identityKey = (i: RunIdentity) => [i.seed, i.chapter, i.mode, i.rules, i.scoring, i.survival ? 1 : 0, i.challenges.join(','), i.assisted ? 1 : 0, i.practice ? 1 : 0].join(':');
+export const identityKey = (i: RunIdentity) => [i.seed, i.chapter, i.mode, i.rules, i.scoring, i.survival ? 1 : 0, i.challenges.join(','), i.assisted ? 1 : 0, i.practice ? 1 : 0, ...((i.methods?.length ?? 0) ? [`methods=${[...i.methods!].sort().join(',')}`] : [])].join(':');

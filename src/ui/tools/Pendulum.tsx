@@ -1,3 +1,6 @@
+import { experimentSpeed, canvasDpr } from '../../game/accessibility';
+import { presentationNow, isPresentationPaused } from '../../game/presentationPause';
+import { cycleCounter, observeCycle } from '../../game/swingCounter';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEG } from '../../engine/constants';
 import { surfaceGravity } from '../../engine/measure';
@@ -52,6 +55,7 @@ function WindGauge() {
 }
 
 export function Pendulum() {
+  const preferences = useGame(s => s.accessibility);
   const { system: sys, catalog } = currentWorld();
   const land = useMemo(() => makeLandscape(sys.seed, sys.hillHeight), [sys]);
   const g = surfaceGravity(sys);
@@ -77,7 +81,9 @@ export function Pendulum() {
   const [result, setResult] = useState<null | { g: number; T: number; N: number; time: number; L: number; amp: number; environment: MeasurementEnvironment; technique: PendulumTechnique }>(null);
 
   const phys = useRef({ th: 0, om: 0, swinging: false, dragging: false, releaseAngle: 0, releaseId: '', trail: [] as { x: number; y: number }[] });
-  const watch = useRef({ start: 0, running: false, motion: swingMotion() });
+  const watch = useRef({ start: 0, running: false, motion: swingMotion(), counter: cycleCounter(), automatic: false, speed: 1 });
+  const speed = running ? watch.current.speed : experimentSpeed(useGame.getState());
+  useEffect(() => { clock.instrumentRate = speed; return () => { clock.instrumentRate = 1; }; }, [speed]);
   const timingTechnique = useRef<PendulumTechnique>({ source: 'manual', releaseId: '', angle: 0, turns: 0 });
   const timingConditions = useRef<MeasurementEnvironment | null>(null);
   const screen = !!useGame((s) => s.instrumentSetup?.pendulumScreen);
@@ -102,7 +108,7 @@ export function Pendulum() {
   // Stopwatch display.
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => setElapsed(Math.max(0, (performance.now() - watch.current.start) / 1000)), 31);
+    const id = setInterval(() => { setElapsed(Math.max(0, (presentationNow() - watch.current.start) * watch.current.speed / 1000)); if (watch.current.automatic) setTaps(watch.current.counter.cycles); }, 50);
     return () => clearInterval(id);
   }, [running]);
 
@@ -131,8 +137,10 @@ export function Pendulum() {
     if (!watch.current.running) {
       const s = useGame.getState();
       timingConditions.current = { instrument: 'pendulum', at: clock.t, rawValue: 0, wind: { speed: windAt(s, clock.t), protection: s.instrumentSetup?.pendulumScreen ? 'windscreen' : ANOMALIES[s.settings.difficulty].announce === 'corrected' ? 'echo' : 'none' } };
-      watch.current = { start: performance.now() + lag, running: true, motion: swingMotion(phys.current.om) };
-      timingTechnique.current = { source: 'manual', releaseId: phys.current.releaseId, angle: phys.current.releaseAngle, turns: 0 };
+      watch.current = { start: presentationNow() + lag / speed, running: true, motion: swingMotion(phys.current.om), counter: cycleCounter(), automatic: preferences.autoCount, speed };
+      const tilt = windBiases(s, clock.t, screen) ? Math.atan(windPush(windAt(s, clock.t))) : 0;
+      observeCycle(watch.current.counter, phys.current.th - tilt, phys.current.om);
+      timingTechnique.current = { source: 'manual', releaseId: phys.current.releaseId, angle: phys.current.releaseAngle, turns: 0, ...(preferences.autoCount ? { counter: 'automatic' as const } : {}), ...(speed !== 1 ? { practiceSpeed: speed } : {}) };
       setTaps(0);
       setElapsed(0);
       setRunning(true);
@@ -140,11 +148,13 @@ export function Pendulum() {
       setResult(null);
       sfx('click');
     } else {
-      const time = Math.max(0, (performance.now() + lag - watch.current.start) / 1000);
+      const time = Math.max(0, ((presentationNow() - watch.current.start) * watch.current.speed + lag) / 1000);
       watch.current.running = false;
       setRunning(false);
       setElapsed(time);
-      setNInput(taps ? String(taps) : '');
+      const counted = watch.current.automatic ? watch.current.counter.cycles : taps;
+      setTaps(counted);
+      setNInput(counted ? String(counted) : '');
       const environment = timingConditions.current!;
       const endSpeed = windAt(useGame.getState(), clock.t);
       setAsk({ time, technique: { ...timingTechnique.current, turns: watch.current.motion.turns }, environment: { ...environment, wind: { ...environment.wind!, endSpeed, changed: Math.abs(endSpeed - environment.wind!.speed) > .1 } } });
@@ -153,7 +163,7 @@ export function Pendulum() {
     }
   };
   const tap = () => {
-    if (watch.current.running) {
+    if (watch.current.running && !watch.current.automatic) {
       setTaps((n) => n + 1);
       sfx('tick');
     }
@@ -161,7 +171,7 @@ export function Pendulum() {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.repeat || ask || (e.target instanceof HTMLElement && (e.target.closest('input, textarea, select, button, summary, a, [role="button"], [role="link"]') || e.target.isContentEditable))) return;
+      if (isPresentationPaused() || document.querySelector('[aria-modal="true"]') || e.repeat || ask || (e.target instanceof HTMLElement && (e.target.closest('input, textarea, select, button, summary, a, [role="button"], [role="link"]') || e.target.isContentEditable))) return;
       if (e.code === 'Space') {
         e.preventDefault();
         toggleWatch();
@@ -192,7 +202,7 @@ export function Pendulum() {
 
   const layout = (w: number, h: number) => {
     // Leave room for the HUD on top and the stopwatch below.
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = canvasDpr(window.devicePixelRatio || 1);
     const top = (hudHeight() + 14) * dpr;
     const landscape = window.matchMedia('(min-width: 700px) and (max-width: 860px) and (max-height: 500px)').matches;
     const bottom = (landscape ? 190 : 140) * dpr;
@@ -237,7 +247,7 @@ export function Pendulum() {
           draw={({ ctx, w, h, dpr, now, dt: frameDt }) => {
             // The swing keeps real time, like the stopwatch: a slow frame must not slow it
             // down (the canvas caps each frame at 0.1 s, which made g come out low).
-            const dt = lastFrame.current === null ? frameDt : Math.min(2, Math.max(0, (now - lastFrame.current) / 1000));
+            const dt = (lastFrame.current === null ? frameDt : Math.min(2, Math.max(0, (now - lastFrame.current) / 1000))) * speed;
             lastFrame.current = now;
             paintSky(ctx, { az: 143 * DEG, alt: 25 * DEG, fov: 80 * DEG, w, h }, sys, catalog, land, clock.t, now, dpr);
             ctx.fillStyle = 'rgba(4,6,12,0.35)';
@@ -266,7 +276,7 @@ export function Pendulum() {
                 const k4o = f(P.th + hstep * k3t);
                 P.th += (hstep / 6) * (k1t + 2 * k2t + 2 * k3t + k4t);
                 P.om += (hstep / 6) * (k1o + 2 * k2o + 2 * k3o + k4o);
-                if (watch.current.running) observeSwingMotion(watch.current.motion, P.om);
+                if (watch.current.running) { observeSwingMotion(watch.current.motion, P.om); const cycles = watch.current.counter.cycles; observeCycle(watch.current.counter, P.th - tilt, P.om); if (watch.current.automatic && watch.current.counter.cycles > cycles) sfx('tick'); }
               }
             }
             const { px, py, ppm } = layout(w, h);
@@ -377,18 +387,18 @@ export function Pendulum() {
         {celebrate && <div className="panel panel-pad pendulum-milestone" role="status" aria-label="Twenty-swing celebration"><b>✦ Twenty-swing observation kept</b><div>Technique milestone · cosmetic · 0 score points</div></div>}
         <div className="panel panel-pad stage-bottom" style={{ padding: '8px 12px' }} data-tut="pend-watch">
           <div className="pendulum-clock" aria-label="Pendulum clock status">
-            <b>Stopwatch: real seconds</b>
-            <span>{clock.paused ? 'Expedition paused' : 'Expedition: 1×'} · saved warp: {WARPS[clock.warpIndex].label}</span>
+            <b>Stopwatch: experiment seconds{speed === .5 ? " · ½× pace" : " · real time"}</b>
+            <span>{clock.paused ? 'Expedition paused' : `Expedition: ${speed}×`} · saved warp: {WARPS[clock.warpIndex].label}</span>
           </div>
           <div className="row" style={{ justifyContent: 'center', gap: 10, flexWrap: 'nowrap' }}>
             <div style={{ textAlign: 'center' }}>
               <div className="readout" style={{ minWidth: 120, fontSize: 24 }}>{fmtWatch(elapsed)}</div>
-              <div className="muted" style={{ fontSize: 12 }}>full swings tapped: {taps}</div>
+              <div className="muted" style={{ fontSize: 12 }}>full swings {watch.current.automatic && running ? 'counted' : 'tapped'}: {taps}</div>
             </div>
             <button className={`btn big ${running ? 'danger' : 'primary'}`} onClick={toggleWatch} style={{ minWidth: 86, padding: '10px 14px' }}>
               {running ? 'Stop' : 'Start'}
             </button>
-            <button className="btn big" onClick={tap} disabled={!running} style={{ padding: '10px 14px' }}>
+            <button className="btn big" aria-label="Count one full swing" onClick={tap} disabled={!running || watch.current.automatic} style={{ padding: '10px 14px' }}>
               +1
             </button>
           </div>
@@ -400,8 +410,9 @@ export function Pendulum() {
       </div>
 
       <div className="tool-side">
-        <ToolHeader title="Pendulum rig" sub="Surface gravity from the period of a pendulum. The rig and stopwatch run in real time." />
-        <details className="panel panel-pad measurement-help"><summary>Time while measuring</summary><p>The bob and stopwatch use real elapsed time, even when the expedition is paused. An unpaused expedition advances one game second per real second here, consuming its usual air/time. Warp controls are disabled while using the rig.</p><p>Leaving the rig restores the saved warp setting; the expedition keeps its current pause/resume state. Leaving during timing abandons that unfinished timing.</p></details>
+        <ToolHeader title="Pendulum rig" sub={`Surface gravity from timing a pendulum · ${speed === .5 ? "½× practice pace" : "real time"}.`} />
+        <p className="panel panel-pad">{preferences.autoCount ? "Automatic full-cycle counter: choose the start and stop at the same swing endpoint. Partial cycles are not counted; a poorly aligned stop still biases the timing." : "Manual counting. You can enable a full-cycle counter in Access."} {speed === .5 && "Slow practice: bob, watch and expedition clock all advance at half pace; results are unscored practice."}</p>
+        <details className="panel panel-pad measurement-help"><summary>Time while measuring</summary><p>The bob and stopwatch use the same elapsed experiment time, even when the expedition clock is paused. Access and photography pause all three. Slow practice scales all three by ½. An unpaused expedition advances one game second per real second here, consuming its usual air/time. Warp controls are disabled while using the rig.</p><p>Leaving the rig restores the saved warp setting; the expedition keeps its current pause/resume state. Leaving during timing abandons that unfinished timing.</p></details>
         <div className="panel panel-pad stack" aria-label="Pendulum conditions">
           <b>Wind protection</b>
           <button className="btn small" aria-pressed={screen} disabled={running || !!ask} onClick={() => { const s = useGame.getState(); s.set({ instrumentSetup: { ...s.instrumentSetup, pendulumScreen: !screen } }); stopSwing(); }}>{screen ? 'Remove windscreen' : 'Fit windscreen'}</button>
@@ -474,6 +485,9 @@ export function Pendulum() {
                 onClick={() => {
                   const already = (useGame.getState().pendulumMilestones ?? []).includes('twentySwings');
                   const observation = { key: 'g' as const, value: result.g, at: result.environment.at, note: `L ${fmt(result.L, 3)} m · ${result.N} sw · ${fmt(result.amp, 0)}°`, pendulum: { length: result.L, period: result.T, swings: result.N, time: result.time, technique: result.technique }, environment: result.environment };
+                  const current = useGame.getState();
+                  const methods = [...(result.technique.counter ? ['pendulum-auto-count'] : []), ...(result.technique.practiceSpeed ? ['pendulum-half-speed'] : [])];
+                  if (methods.length) current.set({ accessUsed: [...new Set([...current.accessUsed, ...methods])] });
                   addReading(observation);
                   comparePendulumTrial(observation);
                   setResult(null);
@@ -509,7 +523,7 @@ export function Pendulum() {
           <p className="muted">
             You timed {fmt(ask.time, 2)} s. A full swing is there and back. {taps ? `You tapped ${taps}.` : ''}
           </p>
-          <input className="input" autoFocus inputMode="numeric" value={nInput} onChange={(e) => setNInput(e.target.value.replace(/\D/g, ''))} />
+          <input aria-label="Number of full swings" className="input" autoFocus inputMode="numeric" value={nInput} onChange={(e) => setNInput(e.target.value.replace(/\D/g, ''))} />
           {lRead === null && <p className="amber" style={{ fontSize: 13 }}>You haven’t measured the string length yet — cancel, measure it on the scale, then time the swings again.</p>}
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
             <button className="btn" onClick={() => setAsk(null)}>
@@ -560,7 +574,7 @@ function Scale({ trueL, nominal, value, onChange, disabled }: { trueL: number; n
     onChange(x0 + (p.x / e.currentTarget.width) * span);
   };
   return (
-    <div style={{ height: 96, position: 'relative', borderRadius: 10, overflow: 'hidden', border: '1px solid var(--panel-border)' }}>
+    <div className="stack"><div style={{ height: 96, position: 'relative', borderRadius: 10, overflow: 'hidden', border: '1px solid var(--panel-border)' }}>
       <CanvasView
         aria-label="Length scale; align the hairline with the bob centre" aria-disabled={disabled}
         onPointerDown={(e) => {
@@ -610,6 +624,9 @@ function Scale({ trueL, nominal, value, onChange, disabled }: { trueL: number; n
           }
         }}
       />
+    </div>
+    <label className="field">Scale hairline · metres<input type="number" min={x0} max={x0 + span} step={.0005} aria-label="Length scale hairline in metres" disabled={disabled} value={value ?? ''} placeholder={nominal.toFixed(3)} onChange={e => { const n = e.target.valueAsNumber; if (Number.isFinite(n)) onChange(Math.max(x0, Math.min(x0 + span, n))); }} /></label>
+    <details><summary>Read the visible ruler ticks</summary><p>The bob centre falls between {(Math.floor(trueL * 1000) / 1000).toFixed(3)} and {(Math.ceil(trueL * 1000) / 1000).toFixed(3)} m on the millimetre scale. Place your hairline within that interval; the ruler does not resolve a more exact length.</p></details>
     </div>
   );
 }

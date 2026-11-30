@@ -1,3 +1,5 @@
+import { PhotoButton } from './common/PhotoMode';
+import { ResumeButton } from './common/ResumeRecap';
 import { PacingReportButton } from './common/PacingReport';
 import { useMemo, useState } from 'react';
 import { DAY } from '../engine/constants';
@@ -177,6 +179,7 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
       {menu && (
         <Modal top onClose={() => setMenu(false)}>
           <h2>Expedition</h2>
+          <div className="row cruise-wrap"><PhotoButton /><ResumeButton /></div>
           <button className="btn small" onClick={() => { s.set({ schoolOpen: { chapter: s.chapter } }); setMenu(false); }}>Open Flight School</button>
           <dl className="kv" style={{ margin: '8px 0 12px' }}>
             <dt>System seed</dt>
@@ -237,7 +240,7 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
             <button
               className="btn"
               onClick={() => {
-                useGame.setState({ phase: 'title', savedT: clock.t });
+                useGame.setState({ phase: 'title', resumePhase: s.phase, savedT: clock.t });
                 setMenu(false);
               }}
             >

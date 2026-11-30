@@ -1,3 +1,4 @@
+import { feedback } from '../../game/feedback';
 import { recordHandling } from '../../game/handlingRecords';
 import { CREW, dutyOperator } from '../../game/narrativeState';
 import { ROVER_KWH_PER_EQUIVALENT_M } from '../../engine/resourceFlows';
@@ -51,7 +52,7 @@ export function RoverDrive() {
   const [anchor, setAnchor] = useState<number>();
   const [notice, setNotice] = useState('');
   const [showRig, setShowRig] = useState(false);
-  const reducedMotion = s.settings.flightReducedMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reducedMotion = s.accessibility.reducedMotion || s.accessibility.reducedFlicker || (s.settings.flightReducedMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [brake, setBrake] = useState(false);
   const leaving = useRef(false);
   const ground = (x: number) => tr.height(x) + bumps(x);
@@ -92,6 +93,12 @@ export function RoverDrive() {
   useEffect(() => {
     const set = (e: KeyboardEvent, v: boolean) => {
       const k = e.key.toLowerCase();
+      if (useGame.getState().accessibility.toggleHolds && ['arrowleft', 'a', 'arrowright', 'd'].includes(k)) {
+        if (e.target instanceof HTMLElement && e.target.closest('input,select,textarea,button')) return;
+        e.preventDefault();
+        if (v && !e.repeat) { const right = k === 'arrowright' || k === 'd'; const active = right ? input.current.right : input.current.left; input.current.left = !right && !active; input.current.right = right && !active; }
+        return;
+      }
       if (v && (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) return;
       if (k === 'arrowleft' || k === 'a') input.current.left = v;
       else if (k === 'arrowright' || k === 'd') input.current.right = v;
@@ -103,6 +110,7 @@ export function RoverDrive() {
     const up = (e: KeyboardEvent) => set(e, false);
     const release = () => { input.current = { left: false, right: false, brake: false }; };
     window.addEventListener('blur', release);
+    window.addEventListener('stranded-pause', release);
     document.addEventListener('visibilitychange', release);
     window.addEventListener('keydown', dn);
     window.addEventListener('keyup', up);
@@ -118,6 +126,7 @@ export function RoverDrive() {
     return () => {
       stopInstrument();
       window.removeEventListener('blur', release);
+      window.removeEventListener('stranded-pause', release);
       document.removeEventListener('visibilitychange', release);
       window.removeEventListener('keydown', dn);
       window.removeEventListener('keyup', up);
@@ -204,6 +213,7 @@ export function RoverDrive() {
       Object.assign(S,motion);
       S.wheel += (S.x - before) / WHEEL_R;
       if (direction) S.face = direction;
+      if (motion.obstruction === 'grip') feedback('Wheel slip · available traction exceeded', 'action', 12000);
     }
     if (direction && Math.abs(S.x) >= REGION_LIMIT - 121) {
       const edge = REGIONAL_SITES.find(p => p.kind === 'edge' && Math.sign(p.x) === Math.sign(S.x));
@@ -244,7 +254,8 @@ export function RoverDrive() {
     <div className="screen drive">
       <CanvasView
         draw={({ ctx, w, h, dpr, dt, now }) => {
-          setInstrument('rover', Math.min(0.85, Math.abs(st.current.v) / vmax), Math.min(1, Math.abs(st.current.v) / vmax + Math.abs(climbSlope(st.current.x)) * 0.25));
+          const material = groundAt(sys.seed, st.current.x, tr);
+          setInstrument(material === 'sand' ? 'rover-sand' : material === 'ice' ? 'rover-ice' : material === 'scree' ? 'rover-rock' : 'rover', Math.min(.85, Math.abs(st.current.v) / vmax), Math.min(1, Math.abs(st.current.v) / vmax + Math.abs(climbSlope(st.current.x)) * .5 + st.current.hitch * .2));
           step(Math.min(dt, 0.05));
           const R = st.current;
           const span = 60 * (1 + (warp - 1) / 20); // metres across the screen
@@ -469,9 +480,9 @@ export function RoverDrive() {
         {tow && <div className="row surface-wrap"><button className="btn small primary" disabled={Math.abs(hud.v) > .35 || Math.abs(hud.slope) > .23} onClick={redeploy}>Redeploy camp here</button><button className="btn small" onClick={delegateTow}>Let {CREW[dutyOperator(s,'tow')].name} tow the rest</button></div>}
       </section>}
       <div className="drive-controls">
-        <HoldBtn label="◀" name="Drive left" on={(v) => (input.current.left = v)} />
+        <HoldBtn active={input.current.left} label="◀" name="Drive left" on={(v) => (input.current.left = v, v && (input.current.right = false))} />
         <button className="btn small drive-brake" aria-pressed={brake} onClick={()=>setBrake(!brake)}>Brake hold</button>
-        <HoldBtn label="▶" name="Drive right" on={(v) => (input.current.right = v)} />
+        <HoldBtn active={input.current.right} label="▶" name="Drive right" on={(v) => (input.current.right = v, v && (input.current.left = false))} />
       </div>
       <div className="drive-top">
         <div className="drive-warp panel">
@@ -501,7 +512,9 @@ export function RoverDrive() {
   );
 }
 
-function HoldBtn({ label, name, on }: { label: string; name: string; on: (v: boolean) => void }) {
+function HoldBtn({ active, label, name, on }: { active: boolean; label: string; name: string; on: (v: boolean) => void }) {
+  const toggle = useGame(s => s.accessibility.toggleHolds);
+  if (toggle) return <button className="btn icon-big" aria-label={`${name} · tap to toggle`} aria-pressed={active} onKeyDown={e => { if (e.repeat && e.key === 'Enter') e.preventDefault(); }} onClick={() => on(!active)}>{label}<small>{active ? 'Release' : 'Hold'}</small></button>;
   return (
     <button
       className="btn icon-big" aria-label={name}

@@ -1,3 +1,4 @@
+import { measurementMethodLabel } from './accessibility';
 import { DAY } from '../engine/constants';
 import { chapterOf } from './campaign';
 import { clock } from './clock';
@@ -20,6 +21,7 @@ export function expeditionRecord(s: GameState, revealed = false, at = clock.t): 
   if (s.narrative.pod !== 'monitored') add('pod', at, 'Ada’s repair watch · snapshot', s.narrative.pod === 'sealed' ? 'The thermal coupling was sealed with two spare parts. The pod lamp is steady.' : 'The one-part brace is fitted. Ada maintains the closer monitoring watch.', 'Ada');
   for (const p of s.predictions.filter(p=>p.result)) add(`prediction-${p.id}`, p.due, p.fieldTrial ? 'An estimate met an observation' : 'A forecast checked', `${p.kind} · ${p.result!.z <= 1 ? 'comparison fell inside' : 'comparison fell outside'} the committed range. Original range and result remain in the forecast log.`);
   if (s.arrival?.at !== undefined) add('arrival', s.arrival.at, 'A new horizon', `${s.arrival.site} · ${s.arrival.landing} landing${s.arrival.precision === undefined ? '' : ` · ${s.arrival.precision.toFixed(1)} m from the selected pad`}.`);
+  if (s.accessUsed?.length) add('access-methods', at, 'Measurement methods', s.accessUsed.map(measurementMethodLabel).join(', ') + '. Control preferences do not change scientific difficulty or impose flight penalties.');
   const m = s.memories ?? freshMemories();
   return { identity, title: s.names.star ? `${s.names.star} system` : `System ${s.seed}`, navigator: s.navigatorName || 'Navigator',
     ship: s.appearance?.shipAlias.trim() || 'Kestrel', chapterName: chapterOf(s.chapter).title, elapsed: at,

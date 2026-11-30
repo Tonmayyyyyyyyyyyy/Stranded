@@ -1,9 +1,13 @@
+import { measurementMethodLabel } from '../game/accessibility';
+import { AccessButton } from './common/AccessButton';
+import { ResumeButton } from './common/ResumeRecap';
+import { presentation } from '../game/accessibility';
 import { Adventures } from './Adventures';
 import { readExpeditionLink } from '../game/shareExpedition';
 import { preserveExpedition } from '../game/expeditionRecords';
 import { canRecordPacing } from '../game/pacing';
 import { PacingReportButton } from './common/PacingReport';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { DAY, DEG } from '../engine/constants';
 import { generateSystem } from '../engine/system';
 import { starCatalog } from '../engine/sky';
@@ -43,6 +47,7 @@ export function Title() {
   const [campaign, setCampaign] = useState(false);
   const [roam, setRoam] = useState(false);
   const [settings, setSettings] = useState<Settings>({ ...s.settings, pacingStudy: false });
+  useEffect(() => setSettings(p => ({ ...p, sound: s.settings.sound, musicVolume: s.settings.musicVolume, effectsVolume: s.settings.effectsVolume })), [s.settings.sound, s.settings.musicVolume, s.settings.effectsVolume]);
   const [seedText, setSeedText] = useState('');
   const [expeditionChapter, setExpeditionChapter] = useState(1);
   const demo = useMemo(() => {
@@ -63,7 +68,7 @@ export function Title() {
       <CanvasView
         draw={({ ctx, w, h, dpr, now, dt }) => {
           // A slow dusk time-lapse over the demo system.
-          tRef.current += dt * 900;
+          if (!presentation.reducedMotion) tRef.current += dt * 900;
           const sd = demo.sys.home.siderealDay;
           const t = 40 * DAY + 0.53 * sd + (tRef.current % (sd * 0.25));
           paintSky(ctx, { az: 250 * DEG, alt: 18 * DEG, fov: (w > h ? 95 : 70) * DEG, w, h }, demo.sys, demo.cat, demo.land, t, now, dpr);
@@ -83,9 +88,7 @@ export function Title() {
             Flight School: guided practice, unscored · Free Roam: no score or deadline
           </p>
           {canContinue && (
-            <button className="btn primary big" onClick={() => useGame.setState({ phase: 'play' })}>
-              {inTutorial ? 'Continue Flight School' : 'Continue'}
-            </button>
+            <ResumeButton className="btn primary big" label={inTutorial ? 'Continue Flight School' : 'Continue'} onResume={() => useGame.setState({ phase: s.resumePhase ?? 'play' })} />
           )}
           <button className={`btn big ${canContinue ? '' : 'amber'}`} onClick={() => s.set({ schoolOpen: {} })}>
             🎓 Flight School <span style={{ fontWeight: 500, fontSize: 13, opacity: 0.8 }}>· start here</span>
@@ -103,7 +106,7 @@ export function Title() {
             <button className="btn" onClick={() => setHow(true)}>
               How to play
             </button>
-            <ArchiveButton className="btn" />
+            <ArchiveButton className="btn" /><AccessButton />
             <PacingReportButton top />
             {s.atlas.length > 0 && (
               <button className="btn" onClick={() => setAtlas(true)}>
@@ -115,7 +118,7 @@ export function Title() {
       </div>
 
       {adventures&&<Adventures onClose={()=>setAdventures(false)}/>}
-      {shared&&<Modal onClose={()=>setShared(null)}><h2>A shared expedition</h2><p>System {shared.identity.seed} · chapter {shared.identity.chapter} · {shared.identity.mode}. Rules {shared.identity.rules}, scoring {shared.identity.scoring}.</p><p>Modifiers: {shared.identity.challenges.join(', ')||'none'} · survival {shared.identity.survival?'on':'off'}. Sender’s assistance: {shared.identity.assisted?'assisted':'standard'}. Your assistance is recorded from your own flight.</p><p>No numerical answers or story discoveries are included.</p>{!shared.compatible&&<p className="callout warn">This setup uses a different engine/scoring version. It cannot be reproduced by this build.</p>}{!chapterUnlocked(s,shared.identity.chapter)&&<p>Complete the preceding campaign chapters to unlock this system.</p>}{shared.identity.challenges.length>0&&!challengesUnlocked(s)&&<p>Unlock Astronomer modifiers before launching this setup.</p>}<button className="btn primary" disabled={!shared.compatible||!chapterUnlocked(s,shared.identity.chapter)||shared.identity.challenges.length>0&&!challengesUnlocked(s)} onClick={()=>{if(okToReplace()){startRun(shared.identity.seed,{...s.settings,difficulty:shared.identity.mode,survival:shared.identity.survival,challenges:shared.identity.challenges,freeRoam:false,showTruth:false,campaignRun:false,flightPractice:undefined},shared.identity.chapter);setShared(null);}}}>Launch this setup</button></Modal>}
+      {shared&&<Modal onClose={()=>setShared(null)}><h2>A shared expedition</h2><p>System {shared.identity.seed} · chapter {shared.identity.chapter} · {shared.identity.mode}. Rules {shared.identity.rules}, scoring {shared.identity.scoring}.</p><p>Modifiers: {shared.identity.challenges.join(', ')||'none'} · survival {shared.identity.survival?'on':'off'}. Sender’s assistance: {shared.identity.assisted?'assisted':'standard'}. Your assistance is recorded from your own flight.</p><p>Sender’s recorded measurement methods: {shared.identity.methods?.map(measurementMethodLabel).join(', ') || 'Standard manual methods'}. Your methods are recorded when you keep your own readings.</p><p>No numerical answers or story discoveries are included.</p>{!shared.compatible&&<p className="callout warn">This setup uses a different engine/scoring version. It cannot be reproduced by this build.</p>}{!chapterUnlocked(s,shared.identity.chapter)&&<p>Complete the preceding campaign chapters to unlock this system.</p>}{shared.identity.challenges.length>0&&!challengesUnlocked(s)&&<p>Unlock Astronomer modifiers before launching this setup.</p>}<button className="btn primary" disabled={!shared.compatible||!chapterUnlocked(s,shared.identity.chapter)||shared.identity.challenges.length>0&&!challengesUnlocked(s)} onClick={()=>{if(okToReplace()){startRun(shared.identity.seed,{...s.settings,difficulty:shared.identity.mode,survival:shared.identity.survival,challenges:shared.identity.challenges,freeRoam:false,showTruth:false,campaignRun:false,flightPractice:undefined},shared.identity.chapter);setShared(null);}}}>Launch this setup</button></Modal>}
       {setup && (
         <Modal onClose={() => setSetup(false)}>
           <h2>Single expedition</h2>

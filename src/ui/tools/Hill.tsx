@@ -1,3 +1,4 @@
+import { presentationNow } from '../../game/presentationPause';
 import { RadiusCrossCheck } from '../common/RadiusCrossCheck';
 import { useEffect, useRef, useState } from 'react';
 import { shadowAvailable } from '../../game/shadowObservation';
@@ -86,7 +87,7 @@ export function Hill() {
     const next = hillPitch(view.current.pitch + delta);
     if (next !== view.current.pitch) { view.current.pitch = next; view.current.adjusted = true; sfx('detent'); }
   };
-  const brace = () => { if (!moving) { view.current.braceUntil = performance.now() + 4000; sfx('detent'); } };
+  const brace = () => { if (!moving) { view.current.braceUntil = presentationNow() + 4000; sfx('detent'); } };
 
   const ppdFor = (hpx: number) => hpx / (4 / zoom);
   const read = () => {
@@ -104,7 +105,7 @@ export function Hill() {
     const used = apply ? correctHorizon(h, apparent, calibration.k, calibration.sigmaK) : raw;
     if (!raw || !used) return toast('The angle or refraction estimate is outside this model. Check the inputs.');
     const environment: MeasurementEnvironment = { instrument: 'horizon', at: atTime, rawValue: raw.radius, horizon: {
-      height: h, station: stations[at].name, aim: { braced: performance.now() < view.current.braceUntil, tripod, stepDeg: res, zoom, adjusted: view.current.adjusted }, rawAngle: apparent, usedAngle: used.angle, damp: instrumentHumidK(s, atTime) > 0, legacyCompensated,
+      height: h, station: stations[at].name, aim: { steady: s.accessibility.steadyPointing, braced: presentationNow() < view.current.braceUntil, tripod, stepDeg: res, zoom, adjusted: view.current.adjusted }, rawAngle: apparent, usedAngle: used.angle, damp: instrumentHumidK(s, atTime) > 0, legacyCompensated,
       ...(apply ? { correction: { source: treatment === 'manual' ? 'player' : 'echo-humidity', ...calibration, sigmaValue: used.sigmaValue, ...(treatment === 'auto' ? { sampledAt: atTime } : sampleAt !== null ? { sampledAt: sampleAt } : {}) } } : {}),
     } };
     setResult({ theta: used.angle, R: used.radius, h, untouched: !view.current.adjusted, environment });
@@ -154,7 +155,7 @@ export function Hill() {
             const V = view.current;
             const tt = now / 1000;
             // Hand sway: smooth, quasi-periodic. Bracing and a tripod steady it.
-            const amp = 0.012 * (tripod ? 0.2 : 1) * (now < V.braceUntil ? 0.3 : 1);
+            const amp = 0.012 * (s.accessibility.steadyPointing ? 0 : 1) * (tripod ? 0.2 : 1) * (now < V.braceUntil ? 0.3 : 1);
             V.sway = amp * (Math.sin(tt * 1.3) + 0.6 * Math.sin(tt * 2.9 + 1) + 0.3 * Math.sin(tt * 7.1 + 2)) / 1.9;
             const ppd = ppdFor(hp);
             const eff = V.pitch + V.sway;
@@ -331,6 +332,7 @@ export function Hill() {
                 className="btn primary"
                 onClick={() => {
                   s.addReading({ key: 'R1', value: result.R, at: result.environment.at, note: `${result.environment.horizon!.station} · θ ${fmt(result.theta / DEG, 3)}°`, environment: result.environment });
+                  if (result.environment.horizon?.aim?.steady) s.set({ accessUsed: [...new Set([...useGame.getState().accessUsed, 'horizon-steady-hands'])] });
                   setResult(null);
                   sfx('good');
                 }}
@@ -366,6 +368,6 @@ function PitchReadout({ view, res, tripod }: { view: React.MutableRefObject<Hill
     return () => clearInterval(id);
   }, []);
   const v = Math.round(view.current.pitch / res) * res;
-  const remaining = braceSeconds(view.current.braceUntil, performance.now());
+  const remaining = braceSeconds(view.current.braceUntil, presentationNow());
   return <><output className="readout" aria-label="Instrument pitch">{v.toFixed(3)}°</output><div className="hill-stability" aria-live="off"><span>{tripod ? 'Tripod fitted' : 'Hand-held'}</span><span aria-label="Brace status">{remaining > 0 ? `Braced · ${remaining.toFixed(1)} s` : 'Unbraced'}</span><meter aria-label="Brace time remaining" min={0} max={4} value={remaining} /></div></>;
 }

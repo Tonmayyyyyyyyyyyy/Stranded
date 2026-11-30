@@ -1,0 +1,29 @@
+import type { GameState } from './store';
+import { activeMission } from './missions';
+import { scheduledEvents } from './scheduledEvents';
+import { chapterOf } from './campaign';
+import { PREDICTION_KINDS } from './predictions';
+import { QUANTITY_INFO } from '../engine/chain';
+import { sig, toDisplay } from './format';
+import { DAY } from '../engine/constants';
+import { ROVER_KWH_PER_EQUIVALENT_M } from '../engine/resourceFlows';
+
+/** Only the saved player record. Never calls world generation or reads prediction truth. */
+export function resumeRecap(s: GameState, at: number) {
+  const phase = s.phase === 'title' ? s.resumePhase ?? 'play' : s.phase;
+  const mission = activeMission(s), reading = s.readings.filter(r => r.kept).at(-1);
+  const forecast = s.predictions.filter(p => !p.result && !p.missed).at(-1);
+  const next = scheduledEvents(s, at)[0], plant = s.surface.economy;
+  const finding = s.narrative.findings.filter(f => f.question.trim()).at(-1);
+  return {
+    title: chapterOf(s.chapter).title, day: at / DAY + 1,
+    objective: phase !== 'play' ? `You were in ${phase}. Resume the saved scene when ready.` : mission?.short ?? 'Your working model is ready to review for the journey home.',
+    reading: reading ? `${QUANTITY_INFO[reading.key].symbol}: ${sig(toDisplay(reading.key, reading.value), 5)} ${QUANTITY_INFO[reading.key].unit} · day ${(reading.at / DAY + 1).toFixed(2)}${reading.note ? ` · ${reading.note}` : ''}` : 'No kept instrument reading yet.',
+    event: next ? `${next.label} · day ${(next.at / DAY + 1).toFixed(2)} · ${next.source}. ${next.id === 'plant-check' ? 'Estimate; changing power or inputs changes completion.' : 'Saved schedule, not an astronomical guarantee.'}` : 'No future operation has been scheduled.',
+    forecast: forecast ? `${PREDICTION_KINDS[forecast.kind].title} Your saved estimate: ${sig(forecast.value, 5)} ± ${sig(forecast.sigma, 3)} ${PREDICTION_KINDS[forecast.kind].unit}. Still awaiting your comparison.` : undefined,
+    rover: `${s.surface.roverX === null ? 'At camp' : `${Math.round(s.surface.roverX)} m on the regional route`} · ${(s.surface.roverBattery * ROVER_KWH_PER_EQUIVALENT_M).toFixed(2)} kWh drive reserve${s.surface.task ? ` · ${s.surface.task.kind} in progress` : ''}.`,
+    plant: plant ? `${plant.order ? `${plant.order.target}: ${plant.order.produced.toFixed(1)} / ${plant.order.amount.toFixed(1)} kg` : 'No active production order'} · ${plant.bank.toFixed(1)} kWh battery · ${plant.water.toFixed(1)} kg liquid water · ${plant.oxygen.toFixed(1)} kg stored oxygen.` : 'The resource plant has not been commissioned in this save.',
+    supplies: s.settings.freeRoam ? 'Free Roam · no expedition deadline.' : `Cabin reserves: ${s.survival.o2.toFixed(1)} days air · ${s.survival.food.toFixed(1)} days food. These are the saved gauges, not a forecast of the full journey.`,
+    question: finding ? { observation: finding.observation, question: finding.question } : undefined,
+  };
+}

@@ -115,7 +115,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   const mars = !!sys.features.real && !arrival;
   const manualRequired = arrival && manualFlightRequired(s);
   const attitudePolicy = flightAttitudePolicy(s);
-  const reducedMotion = s.settings.flightReducedMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reducedMotion = s.accessibility.reducedMotion || s.accessibility.reducedFlicker || (s.settings.flightReducedMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [assistDialog, setAssistDialog] = useState(false);
   const [viewOptions, setViewOptions] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -1361,7 +1361,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         {hop && <p>After takeoff, simulated flight seconds use supplies. Pausing leaves the flight and supplies where they are.</p>}
         <p>Land nearly upright, with little sideways drift and vertical speed below {assist ? 5 : 4} m/s. The instruments show the current conditions.</p>
       </FlightToolbar>}
-      <div className="prologue-echo panel">
+      <div className="prologue-echo panel" role="region" aria-label="Flight instructions" tabIndex={0} data-flight-reading>
         <span className="mono blue" style={{ fontSize: 11, letterSpacing: '0.14em' }}>
           ECHO
         </span>
@@ -1432,7 +1432,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       {stage === 'descent' && <AttitudeIndicator angle={hud.tilt} label="Tilt" value={`${Math.round(hud.tilt)}°`}>{attitudeControls}</AttitudeIndicator>}
 
       {stage === 'descent' && (
-        <div className="prologue-hud panel">
+        <div className="prologue-hud panel" role="region" aria-label="Flight telemetry · scroll for all readings" tabIndex={0} data-flight-reading>
           <dl className="kv">
             <dt>Altitude</dt>
             <dd>{hud.alt > 1000 ? `${(hud.alt / 1000).toFixed(2)} km` : `${hud.alt.toFixed(0)} m`}</dd>

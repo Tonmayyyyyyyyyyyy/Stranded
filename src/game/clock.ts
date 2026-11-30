@@ -1,3 +1,4 @@
+import { isPresentationPaused } from './presentationPause';
 // The game clock lives outside React so canvases can read it every frame
 // without causing re-renders. React components subscribe at a low rate.
 
@@ -25,14 +26,15 @@ export const clock = {
   paused: false,
   /** When set, the clock runs at real time regardless of warp (pendulum, stopwatch). */
   realtime: false,
+  instrumentRate: 1,
   /** Hard stop: the clock will not advance past this time (e.g. "wait until"). */
   stopAt: Infinity as number,
   /** Pause (instead of slowing down) when stopAt is reached. */
   pauseAtStop: false,
   listeners: new Set<Listener>(),
   get rate() {
-    if (this.paused) return 0;
-    return this.realtime ? 1 : WARPS[this.warpIndex].rate;
+    if (this.paused || isPresentationPaused()) return 0;
+    return this.realtime ? this.instrumentRate : WARPS[this.warpIndex].rate;
   },
   emit() {
     this.listeners.forEach((l) => l());

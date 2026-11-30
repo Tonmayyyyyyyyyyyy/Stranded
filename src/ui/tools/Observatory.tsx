@@ -1,3 +1,5 @@
+import { presentationNow } from '../../game/presentationPause';
+import { canvasDpr } from '../../game/accessibility';
 import { automaticFitsAllowed } from '../../game/challenges';
 import { coordinateAt, REGIONAL_SITES } from '../../engine/surfaceRegion';
 import { siteLocation } from '../../engine/flightSites';
@@ -127,7 +129,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
   const auroraWatching = tab === 'sky' && watchOpen === 'aurora';
   const meteorWatching = tab === 'sky' && watchOpen === 'meteors';
   const wideWatch = meteorWatching || auroraWatching || flareWatching;
-  const reducedAuroraMotion = !!s.settings.skyReducedFlicker || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reducedAuroraMotion = (s.accessibility.reducedFlicker || s.accessibility.reducedMotion || !!s.settings.skyReducedFlicker) || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const watching = tab === 'moon' && watchOpen;
   const meteorActive = !s.tutorial.active && mode === 'sky' && tab === 'sky' && meteorWatchStatus(sys, s, t).active;
   const auroraActive = !s.tutorial.active && mode === 'sky' && tab === 'sky' && auroraView(sys, s, land, t, auroraPhase.current).direction;
@@ -167,7 +169,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
   const rules = useMode();
   const obscured = (at: number) => { const weather = opticalWeather(sys, useGame.getState(), at); return weather.flare || weather.cloudy; };
   const skyLights = visibleSkyLights(sys, catalog, t, { ...cam.current, w: viewSize.current.w, h: viewSize.current.h }, land, obscured(t));
-  const panSky = (az: number, alt: number) => { cam.current.az += az * DEG; cam.current.alt = Math.max(-5 * DEG, Math.min(85 * DEG, cam.current.alt + alt * DEG)); lastMotion.current = performance.now(); refreshCamera((n) => n + 1); };
+  const panSky = (az: number, alt: number) => { cam.current.az += az * DEG; cam.current.alt = Math.max(-5 * DEG, Math.min(85 * DEG, cam.current.alt + alt * DEG)); lastMotion.current = presentationNow(); refreshCamera((n) => n + 1); };
   const zoomSky = (factor: number) => { cam.current.fov = Math.max(15 * DEG, Math.min(120 * DEG, cam.current.fov * factor)); refreshCamera((n) => n + 1); };
   const selectLight = (ref: SkyRef) => {
     if (!visibleSkyLights(sys, catalog, clock.t, { ...cam.current, w: viewSize.current.w, h: viewSize.current.h }, land, obscured(clock.t)).some((light) => light.key === skyKey(ref))) return;
@@ -437,13 +439,13 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
     if (p.alt <= skyline(land, p.az)) return;
     cam.current.az = p.az; cam.current.alt = Math.max(-5 * DEG, Math.min(85 * DEG, p.alt)); refreshCamera((n) => n + 1);
   };
-  const nudgeImage = (x: number, y: number) => { aim.current = { a: aim.current.a + x * fov * .06, b: aim.current.b + y * fov * .06 }; lastMotion.current = performance.now(); refreshCamera((n) => n + 1); };
+  const nudgeImage = (x: number, y: number) => { aim.current = { a: aim.current.a + x * fov * (s.accessibility.steadyPointing ? .015 : .06), b: aim.current.b + y * fov * (s.accessibility.steadyPointing ? .015 : .06) }; lastMotion.current = presentationNow(); refreshCamera((n) => n + 1); };
   const adjustWire = (direction: number, fine = false) => {
     const selected = wireRef.current;
     if (selected === 'pan') return;
     const key = selected === 'A' ? 'x1' : 'x2';
-    calip.current[key] = nudgeWire(calip.current[key], direction * wireStep * (fine ? .1 : 1), microAxis.current.field || fov);
-    lastMotion.current = performance.now(); refreshCamera((n) => n + 1);
+    calip.current[key] = nudgeWire(calip.current[key], direction * wireStep * (fine || s.accessibility.steadyPointing ? .1 : 1), microAxis.current.field || fov);
+    lastMotion.current = presentationNow(); refreshCamera((n) => n + 1);
   };
   useEffect(() => {
     const release = () => { scopePointer.current = null; calip.current.dragging = 0; };
@@ -475,7 +477,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
   // Pick the light nearest a tap in the wide view.
   const pick = (px: number, py: number, w: number, h: number) => {
     let best: Sel | null = null;
-    let bd = 30 * Math.min(2, window.devicePixelRatio || 1);
+    let bd = 30 * canvasDpr(window.devicePixelRatio || 1) * (s.accessibility.largeTargets ? 1.5 : 1);
     for (const light of visibleSkyLights(sys, catalog, clock.t, { ...cam.current, w, h }, land, obscured(clock.t))) { const distance = Math.hypot(light.x - px, light.y - py); if (distance < bd) [bd, best] = [distance, light.ref]; }
     if (best) selectLight(best);
   };
@@ -507,7 +509,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
     <div className={`tool ${wideWatch ? 'moon-watch-active wide-sky-watch-active' : watching || phaseWatching ? 'moon-watch-active' : tab === 'moon' && moonChartFocus ? 'moon-analysis-focus' : tab === 'orbit' ? 'orbit-analysis-focus' : ''}${flareWatching || tab === 'stars' ? ' flare-watch-active' : ''}${tab === 'stars' ? ' wide-sky-watch-active stellar-watch-active' : ''}`}>
       {tab !== 'orbit' && <div className="tool-stage" data-tut="obs-stage">
         {mode === 'sky' ? (
-          <CanvasView
+          <CanvasView photoSource="Observing-site sky" photoLocation={`${sys.site.lat / DEG}° latitude · ${sys.site.lon / DEG}° longitude${s.surface.outpost?.active ? " · field observatory" : " · camp"}`} photoConditions={obscured(clock.t) ? "Obscured by the observing conditions" : "Visible sky at the exposure time"}
             tabIndex={0} role="img" aria-label="Wide sky; arrow keys pan and plus or minus zoom"
             onKeyDown={(e) => { if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-', '_'].includes(e.key)) { e.preventDefault(); if (e.key === 'ArrowLeft') panSky(-5, 0); else if (e.key === 'ArrowRight') panSky(5, 0); else if (e.key === 'ArrowUp') panSky(0, 5); else if (e.key === 'ArrowDown') panSky(0, -5); else zoomSky(e.key === '+' || e.key === '=' ? .8 : 1.25); } }}
             onPointerDown={(e) => {
@@ -517,13 +519,13 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
               gesture.current = { ...cam.current, x: e.clientX, y: e.clientY, dist: pts.length > 1 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0 };
             }}
             onPointerMove={(e) => {
-              if (gesture.current) lastMotion.current = performance.now();
+              if (gesture.current) lastMotion.current = presentationNow();
               if (!ptr.current.has(e.pointerId)) return;
               ptr.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
               const g = gesture.current;
               if (!g) return;
               const pts = [...ptr.current.values()];
-              const dpr = window.devicePixelRatio || 1;
+              const dpr = e.currentTarget.width / Math.max(1, e.currentTarget.getBoundingClientRect().width);
               if (pts.length > 1 && g.dist > 0) {
                 const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
                 cam.current.fov = Math.max(15 * DEG, Math.min(120 * DEG, (g.fov * g.dist) / d));
@@ -544,7 +546,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
             }}
             onPointerCancel={(e) => { ptr.current.delete(e.pointerId); gesture.current = null; }}
             onWheel={(e) => (cam.current.fov = Math.max(15 * DEG, Math.min(120 * DEG, cam.current.fov * (e.deltaY > 0 ? 1.1 : 0.9))))}
-            draw={({ ctx, w, h, dpr, now, canvas }) => {
+            draw={({ ctx, w, h, dpr, now, canvas, photograph }) => {
               viewSize.current = { w, h, dpr };
               setInstrument('scope', now - lastMotion.current < 120 ? 0.6 : 0);
               const camera = { az: cam.current.az, alt: cam.current.alt, fov: cam.current.fov, w, h };
@@ -552,11 +554,19 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
               const meteors = s.tutorial.active ? [] : visibleMeteorTrails(sys, useGame.getState(), at);
               auroraPhase.current = reducedAuroraMotion ? 0 : now / 1000;
               const aurora = s.tutorial.active || !auroraStorm(sys, at) ? [] : auroraView(sys, useGame.getState(), land, at, auroraPhase.current).ribbons;
-              const { scene, P } = paintSky(ctx, camera, sys, catalog, land, at, now, dpr, { showEcliptic: showEcl && !wideWatch, reduceFlicker: !!s.settings.skyReducedFlicker, meteors, aurora });
+              const { scene, P } = paintSky(ctx, camera, sys, catalog, land, at, now, dpr, { showEcliptic: !photograph && showEcl && !wideWatch, reduceFlicker: (s.accessibility.reducedFlicker || s.accessibility.reducedMotion || !!s.settings.skyReducedFlicker), meteors, aurora });
               if (obscured(clock.t)) {
                 ctx.fillStyle = flareAt(sys, clock.t) ? 'rgba(40,8,12,.92)' : 'rgba(54,61,73,.97)'; ctx.fillRect(0, 0, w, h);
+                if (photograph) return;
                 ctx.fillStyle = '#e2e8f3'; ctx.textAlign = 'center'; ctx.font = `600 ${14 * dpr}px Inter`;
                 ctx.fillText(flareAt(sys, clock.t) ? 'Flare glare — wait for clear observing conditions' : 'Cloud cover — comparison lights are obscured', w / 2, h / 2); return;
+              }
+              if (photograph) {
+                if (relayVisible(clock.t)) {
+                  const rd = toLocalDir(relayTopocentric(sys, clock.t, sys.site), scene.frame), rp = P.project(rd);
+                  if (rp && Math.asin(Math.max(-1, Math.min(1, rd[2]))) > skyline(land, Math.atan2(rd[0], rd[1]))) { ctx.fillStyle = 'rgba(235,240,255,.85)'; ctx.beginPath(); ctx.arc(rp.x, rp.y, 1.4 * dpr, 0, Math.PI * 2); ctx.fill(); }
+                }
+                return;
               }
               // Let Flight School point at the blue planet.
               const tp = P.project(scene.target);
@@ -649,14 +659,14 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
                 const axis = microAxis.current;
                 const along = (p.x - c.width / 2) * axis.x + (p.y - c.height / 2) * axis.y;
                 const x1 = C.x1 * scopeK.current, x2 = C.x2 * scopeK.current;
-                const selected = wireRef.current === 'pan' ? 'pan' : pickWire(along, x1, x2, Math.min(window.devicePixelRatio || 1, 2), wireRef.current);
+                const selected = wireRef.current === 'pan' ? 'pan' : pickWire(along, x1, x2, canvasDpr(window.devicePixelRatio || 1) * (s.accessibility.largeTargets ? 1.5 : 1), wireRef.current);
                 chooseWire(selected); wireGrab.current = selected === 'A' ? along - x1 : selected === 'B' ? along - x2 : 0;
                 C.dragging = selected === 'A' ? 1 : selected === 'B' ? 2 : 3;
               }
               (C.start as { y?: number }).y = p.y;
             }}
             onPointerMove={(e) => {
-              if (calip.current.dragging) lastMotion.current = performance.now();
+              if (calip.current.dragging) lastMotion.current = presentationNow();
               const C = calip.current;
               if (!C.dragging || scopePointer.current !== e.pointerId) return;
               const p = canvasPoint(e);
@@ -670,7 +680,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
               } else {
                 // Fine pointing: drag moves the telescope by a quarter of the screen motion.
                 const sy = (C.start as { y?: number }).y ?? p.y;
-                aim.current = { a: C.start.a - ((p.x - C.start.x) / k) * 0.25, b: C.start.b + ((p.y - sy) / k) * 0.25 };
+                aim.current = { a: C.start.a - ((p.x - C.start.x) / k) * (s.accessibility.steadyPointing ? .06 : .25), b: C.start.b + ((p.y - sy) / k) * (s.accessibility.steadyPointing ? .06 : .25) };
               }
             }}
             onPointerUp={(e) => { if (scopePointer.current === e.pointerId) { scopePointer.current = null; calip.current.dragging = 0; } }}
@@ -707,7 +717,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
                   seeing: SEEING * seeingFactor(useGame.getState(), tt),
                   realTime: now,
                   brightStars: catalog,
-                  reduceFlicker: !!s.settings.skyReducedFlicker,
+                  reduceFlicker: (s.accessibility.reducedFlicker || s.accessibility.reducedMotion || !!s.settings.skyReducedFlicker),
                   extraLights: [
                     ...(sys.giant ? [{ dir: unit(topocentric(sys, 'giant', tt, sys.site)), radius: Math.asin(sys.giant.radius / Math.hypot(...topocentric(sys, 'giant', tt, sys.site))), style: 'giant' as const, color: [255, 236, 200] as [number, number, number] }] : []),
                     ...(relayVisible(tt) ? [{ dir: unit(relayTopocentric(sys, tt, sys.site)), radius: 0, color: [235, 240, 255] as [number, number, number] }] : []),
@@ -750,8 +760,8 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
               }
               if (!eclipseWatching && !phaseWatching) {
                 // Reticle.
-                ctx.strokeStyle = 'rgba(255,90,90,0.85)';
-                ctx.lineWidth = dpr;
+                ctx.strokeStyle = s.accessibility.highContrast ? '#ffe5a8' : 'rgba(255,90,90,0.85)';
+                ctx.lineWidth = (s.accessibility.largeTargets ? 2 : 1) * dpr;
                 const g = 10 * dpr;
                 ctx.beginPath();
                 ctx.moveTo(w / 2 - 60 * dpr, h / 2);
@@ -773,7 +783,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
                   ctx.beginPath(); ctx.moveTo(X - ay * span, Y + ax * span); ctx.lineTo(X + ay * span, Y - ax * span); ctx.stroke();
                   const tagX = X - ay * span * .55, tagY = Y + ax * span * .55;
                   ctx.fillStyle = active ? '#ffc46b' : color;
-                  ctx.beginPath(); ctx.arc(tagX, tagY, 9 * dpr, 0, TAU); ctx.fill();
+                  ctx.beginPath(); ctx.arc(tagX, tagY, (s.accessibility.largeTargets ? 14 : 9) * dpr, 0, TAU); ctx.fill();
                   ctx.fillStyle = '#07101d'; ctx.font = `700 ${11 * dpr}px Inter`; ctx.textAlign = 'center'; ctx.fillText(key, tagX, tagY + 4 * dpr);
                 }
               }

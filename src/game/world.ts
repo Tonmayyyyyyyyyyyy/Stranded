@@ -11,6 +11,26 @@ let cacheKey = '';
 export const RULESET_VERSION = 12;
 let cached: { system: StarSystem; catalog: CatalogStar[]; solarDay: number } | null = null;
 
+/** Precompute expensive solvability searches away from the UI thread. */
+export async function prepareWorld(seed: number, difficulty: Difficulty, chapter = 1, signal?: AbortSignal) {
+  const key = `${seed}:${difficulty}:${chapter}`;
+  if (cacheKey === key && cached) return cached;
+  if (typeof Worker === 'undefined') return world(seed, difficulty, chapter);
+  const value = await new Promise<NonNullable<typeof cached>>((resolve, reject) => {
+    const worker = new Worker(new URL('../workers/world.worker.ts', import.meta.url), { type: 'module' });
+    const abort = () => { worker.terminate(); reject(new DOMException('Charting cancelled', 'AbortError')); };
+    const finish = () => { worker.terminate(); signal?.removeEventListener('abort', abort); };
+    if (signal?.aborted) { abort(); return; }
+    signal?.addEventListener('abort', abort, { once: true });
+    worker.onmessage = e => { finish(); if (e.data.error) reject(new Error(e.data.error)); else resolve(e.data); };
+    worker.onerror = e => { finish(); reject(new Error(e.message || 'The charting worker could not start.')); };
+    worker.postMessage({ seed, difficulty, chapter });
+  });
+  if (signal?.aborted) throw new DOMException('Charting cancelled', 'AbortError');
+  cacheKey = key; cached = value;
+  return value;
+}
+
 export function world(seed: number, difficulty: Difficulty, chapter = 1) {
   const key = `${seed}:${difficulty}:${chapter}`;
   if (key !== cacheKey || !cached) {

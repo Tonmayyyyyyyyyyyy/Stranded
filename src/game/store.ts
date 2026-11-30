@@ -1,4 +1,5 @@
 import { unfinishedCard } from './expeditionRecords';
+import { freshAccessibility, normalizeAccessibility, type Accessibility } from './accessibility';
 import { freshAdventures, type AdventureProfile } from './adventures';
 import { freshAppearance, freshMemories, type Appearance, type ExpeditionMemories } from './expeditionRecord';
 import { freshNarrative, nextNarrative, crewVoice, type Voice, type Narrative, type NarrativeArchive } from './narrativeState';
@@ -182,6 +183,10 @@ export type EclipseImage = 'steady' | 'dim' | 'shadow' | 'dark';
 export interface EclipseSighting { at: number; image: EclipseImage; note: string; observer?: ObservationSite }
 
 export interface GameState {
+  accessibility: Accessibility;
+  /** Methods actually used during this expedition; never cleared by changing a toggle. */
+  accessUsed: string[];
+  resumePhase?: Phase;
   phase: Phase;
   screen: Screen;
   settings: Settings;
@@ -336,6 +341,9 @@ export const freshSurvival = (lifeDays: number): SurvivalState => ({
 
 const initial = {
   phase: 'title' as Phase,
+  accessibility: freshAccessibility(),
+  accessUsed: [] as string[],
+  resumePhase: undefined as Phase | undefined,
   screen: 'hub' as Screen,
   settings: { difficulty: 'navigator' as Difficulty, survival: false, formulas: true, sound: true },
   seed: 1,
@@ -455,6 +463,7 @@ export const useGame = create<GameState>()(
         clock.paused = false;
         clock.warpIndex = 3;
         clock.stopAt = Infinity;
+        clock.instrumentRate = 1;
         set({
           ...initial,
           narrative: nextNarrative(get(), chapter, settings.campaignRun !== false && !settings.freeRoam),
@@ -462,6 +471,7 @@ export const useGame = create<GameState>()(
           navigatorName: get().navigatorName ?? '',
           adventures: get().adventures ?? freshAdventures(),
           appearance: get().appearance ?? freshAppearance(),
+          accessibility: normalizeAccessibility(get().accessibility),
           memories: freshMemories(),
           storyPreference: get().storyPreference ?? 'scenes',
           phase: 'prologue',
@@ -520,7 +530,7 @@ export const useGame = create<GameState>()(
       migrate: (old) => ({ ...(old as object), tutorial: { active: false, step: 0, flags: [], lessons: [] } }) as unknown as GameState,
       merge: (saved, current) => {
         const data = saved as Partial<GameState>;
-        return { ...current, ...data, adventures: data.adventures ?? freshAdventures(), appearance: { ...freshAppearance(), ...data.appearance }, memories: { ...freshMemories(), ...data.memories }, narrative: { ...freshNarrative(data.chapter ?? 1), ...data.narrative }, narrativeArchive: data.narrativeArchive ?? { findings: [], read: [] } };
+        return { ...current, ...data, accessibility: normalizeAccessibility(data.accessibility), accessUsed: data.accessUsed ?? [], adventures: data.adventures ?? freshAdventures(), appearance: { ...freshAppearance(), ...data.appearance }, memories: { ...freshMemories(), ...data.memories }, narrative: { ...freshNarrative(data.chapter ?? 1), ...data.narrative }, narrativeArchive: data.narrativeArchive ?? { findings: [], read: [] } };
       },
       partialize: (s) => {
         const { set: _a, go: _b, newGame: _c, addReading: _d, toggleReading: _e, removeReading: _f, setSheet: _g, say: _h, dismissEcho: _i, unlock: _j, ...rest } = s;

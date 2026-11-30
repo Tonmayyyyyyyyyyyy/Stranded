@@ -37,7 +37,7 @@ with sync_playwright() as p:
    const outputs={};
    const scenes=['explore','focus','flight','story','success','failure','flight-mix','flight-max'];
    const cues=['click','tick','measure','shutter','radio','log','good','bad','unlock','launch','chute','touchdown','metal','detent','wood','scan'];
-   for(const kind of [...scenes,...cues,'engine','texture-wind','texture-rover','texture-pendulum','texture-scope']) {
+   for(const kind of [...scenes,...cues,'engine','texture-wind','texture-rover','texture-rover-sand','texture-rover-rock','texture-rover-ice','texture-pendulum','texture-scope']) {
      const isScene=scenes.includes(kind), length=isScene ? 128*STEP_SECONDS+2 : kind==='engine'?5:3;
      const c=new OfflineAudioContext(2,Math.ceil(length*24000),24000);
      const comp=c.createDynamicsCompressor(); comp.threshold.value=-12; comp.knee.value=12; comp.ratio.value=5; comp.attack.value=.003; comp.release.value=.18;comp.connect(c.destination);
@@ -105,9 +105,9 @@ with sync_playwright() as p:
  page.get_by_role('button',name='Menu',exact=True).click();page.wait_for_timeout(400)
  page.screenshot(path=str(OUT/'mobile-audio-settings.png'))
  assert page.get_by_role('slider',name='Music volume').is_visible()
- page.get_by_role('button',name='Sound',exact=True).click()
+ page.get_by_role('switch',name='Sound',exact=True).click()
  page.wait_for_timeout(400);assert meter()['rms']<.0001
- page.get_by_role('button',name='Sound',exact=True).click()
+ page.get_by_role('switch',name='Sound',exact=True).click()
  page.wait_for_timeout(600);assert meter()['rms']>.0001
  assert page.evaluate('window.__audio.length')==1,'duplicate audio contexts'
  assert meter()['live']<64,'voices not being released'

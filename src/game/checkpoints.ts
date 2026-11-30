@@ -25,7 +25,7 @@ interface Store {
   prelaunch: Snapshot | null;
 }
 
-const KEEP: (keyof GameState)[] = ['appearance', 'adventures', 'narrativeArchive', 'navigatorName', 'storyPreference', 'codex', 'achievements', 'atlas', 'logs', 'campaign', 'tutorial', 'training', 'transitArchive', 'schoolRewards', 'radiusFieldNote', 'radiusDiscoveries', 'checkpointsUsed', 'rewindsUsed', 'debriefSeen', 'pacingRecord', 'relayTag', 'runId', 'cadetHelp', 'piloting', 'pendulumMilestones', 'sharpEyeAwards', 'sharpEyeNotified'];
+const KEEP: (keyof GameState)[] = ['accessibility', 'accessUsed', 'appearance', 'adventures', 'narrativeArchive', 'navigatorName', 'storyPreference', 'codex', 'achievements', 'atlas', 'logs', 'campaign', 'tutorial', 'training', 'transitArchive', 'schoolRewards', 'radiusFieldNote', 'radiusDiscoveries', 'checkpointsUsed', 'rewindsUsed', 'debriefSeen', 'pacingRecord', 'relayTag', 'runId', 'cadetHelp', 'piloting', 'pendulumMilestones', 'sharpEyeAwards', 'sharpEyeNotified'];
 
 function read(): Store {
   const runId = useGame.getState().runId;
@@ -70,7 +70,7 @@ function restore(snap: Snapshot) {
   clock.t = snap.t;
   clock.stopAt = Infinity;
   clock.paused = true;
-  useGame.setState({ ...snap.state, narrative: snap.state.narrative ?? freshNarrative(snap.state.chapter ?? current.chapter), foldJump: null, sharpEyeAwards: current.sharpEyeAwards ?? {}, sharpEyeNotified: current.sharpEyeNotified ?? [], moonStudies: snap.state.moonStudies ?? [], occultations: snap.state.occultations ?? [], eclipseSightings: snap.state.eclipseSightings ?? [], phaseSightings: snap.state.phaseSightings ?? [], flareSessions: snap.state.flareSessions ?? [], parallaxPair: snap.state.parallaxPair ?? null, roverOuting: snap.state.roverOuting ?? null, constellationSketches: snap.state.constellationSketches ?? [], meteorPhotos: snap.state.meteorPhotos ?? [], auroraPhotos: snap.state.auroraPhotos ?? [], parallaxInvestigations: snap.state.parallaxInvestigations ?? [], hintsSeen, hintsUsed, checksUsed, verificationHistory: current.verificationHistory ?? [], penaltyDv: (snap.state.penaltyDv ?? 0) + spentSinceSave, phase: 'play', outcome: null, savedT: snap.t });
+  useGame.setState({ ...snap.state, settings: { ...(snap.state.settings ?? current.settings), sound: current.settings.sound, musicVolume: current.settings.musicVolume, effectsVolume: current.settings.effectsVolume }, narrative: snap.state.narrative ?? freshNarrative(snap.state.chapter ?? current.chapter), foldJump: null, sharpEyeAwards: current.sharpEyeAwards ?? {}, sharpEyeNotified: current.sharpEyeNotified ?? [], moonStudies: snap.state.moonStudies ?? [], occultations: snap.state.occultations ?? [], eclipseSightings: snap.state.eclipseSightings ?? [], phaseSightings: snap.state.phaseSightings ?? [], flareSessions: snap.state.flareSessions ?? [], parallaxPair: snap.state.parallaxPair ?? null, roverOuting: snap.state.roverOuting ?? null, constellationSketches: snap.state.constellationSketches ?? [], meteorPhotos: snap.state.meteorPhotos ?? [], auroraPhotos: snap.state.auroraPhotos ?? [], parallaxInvestigations: snap.state.parallaxInvestigations ?? [], hintsSeen, hintsUsed, checksUsed, verificationHistory: current.verificationHistory ?? [], penaltyDv: (snap.state.penaltyDv ?? 0) + spentSinceSave, phase: 'play', outcome: null, savedT: snap.t });
 }
 
 export const listSlots = () => read().slots;
