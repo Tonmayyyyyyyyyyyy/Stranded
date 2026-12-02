@@ -31,7 +31,7 @@ SETUP = """async()=>{
 }"""
 
 def open_wait_options(page):
-    page.get_by_role('button',name='Next event',exact=True).click()
+    page.locator('.hud-time-button').click()
     menu = page.get_by_role('region',name='Scheduled events',exact=True)
     options = menu.get_by_text('While you wait', exact=True)
     if not options.locator('..').evaluate('el=>el.open'):

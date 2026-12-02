@@ -173,7 +173,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
   const zoomSky = (factor: number) => { cam.current.fov = Math.max(15 * DEG, Math.min(120 * DEG, cam.current.fov * factor)); refreshCamera((n) => n + 1); };
   const selectLight = (ref: SkyRef) => {
     if (!visibleSkyLights(sys, catalog, clock.t, { ...cam.current, w: viewSize.current.w, h: viewSize.current.h }, land, obscured(clock.t)).some((light) => light.key === skyKey(ref))) return;
-    setSel(ref); aim.current = { a: (Math.random() - .5) * .4 * DEG, b: (Math.random() - .5) * .4 * DEG };
+    setSel(ref); aim.current = { a: 0, b: 0 };
     if (ref.kind === 'target') flag('obs-sel-target');
     sfx('click');
   };
@@ -186,8 +186,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
   const pointAt = (kind: 'star' | 'target' | 'relay', fovDeg: number, tabId?: Tab) => {
     sfx('detent');
     setSel({ kind });
-    const off = Math.min(0.12, fovDeg / 12) * DEG;
-    aim.current = { a: (Math.random() - 0.5) * off, b: (Math.random() - 0.5) * off };
+    aim.current = { a: 0, b: 0 };
     setMode('scope');
     setFovLog(Math.log10(fovDeg));
     if (tabId) setTab(tabId);
@@ -1104,7 +1103,7 @@ function YearPanel({ canLog, reason, onLog, onPoint, locked = false, status }: {
       <YearPlot analysis={analysis} manual={manual} band={band} onBand={setBand} />
       {pts.length > 0 && <>
         <div className="faint">Drag across the chart to select dates, or use these range fields. Excluded observations remain visible.</div>
-        <div className="row year-date-range"><label className="field">From day<input className="input" type="number" step="any" value={band?.[0] ?? pts[0].x} onChange={(e) => { if (e.target.value !== '' && Number.isFinite(Number(e.target.value))) setBand([Number(e.target.value), band?.[1] ?? pts.at(-1)!.x]); }} /></label><label className="field">To day<input className="input" type="number" step="any" value={band?.[1] ?? pts.at(-1)!.x} onChange={(e) => { if (e.target.value !== '' && Number.isFinite(Number(e.target.value))) setBand([band?.[0] ?? pts[0].x, Number(e.target.value)]); }} /></label></div>
+        <div className="row year-date-range"><label className="field">From day<input className="input" type="number" step="any" value={Number((band?.[0] ?? pts[0].x).toFixed(4))} onChange={(e) => { if (e.target.value !== '' && Number.isFinite(Number(e.target.value))) setBand([Number(e.target.value), band?.[1] ?? pts.at(-1)!.x]); }} /></label><label className="field">To day<input className="input" type="number" step="any" value={Number((band?.[1] ?? pts.at(-1)!.x).toFixed(4))} onChange={(e) => { if (e.target.value !== '' && Number.isFinite(Number(e.target.value))) setBand([band?.[0] ?? pts[0].x, Number(e.target.value)]); }} /></label></div>
         <button className="btn small" onClick={() => setBand(null)}>Use all observing dates</button>
         <details className="measurement-help"><summary>Observation log and conditions</summary><table className="log"><thead><tr><th>Day</th><th>Chart position (°)</th><th>Image / source</th></tr></thead><tbody>{pts.map((p, i) => <tr key={`${p.x}:${i}`}><td>{fmt(p.x, 3)}</td><td>{fmt(p.y, 3)}</td><td>{p.observation.environment?.seeing ? p.observation.environment.seeing.factor > 1.5 ? 'Turbulent' : 'Steadier' : 'Not recorded'}{p.observation.source === 'echo' ? ' · ECHO supplied' : p.observation.source === 'manual' ? ' · manual' : p.observation.source === 'tracker' ? ' · tracker sample' : ' · source not recorded'}</td></tr>)}</tbody></table></details>
       </>}

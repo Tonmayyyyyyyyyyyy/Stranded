@@ -10,6 +10,17 @@ export function observedMotion(observations: TimedValue[], cadence: number): Mot
 }
 export type MotionDirection = 'east' | 'west' | 'unresolved';
 export const motionDirection = (delta: number): MotionDirection => Math.abs(delta) <= .01 + 1e-9 ? 'unresolved' : delta > 0 ? 'east' : 'west';
+/** A recorded outer-planet loop needs forward, backward, then forward motion. */
+export function hasRecordedRetrogradeLoop(observations:TimedValue[]) {
+  const points=yearPoints(observations);let stage=0;
+  for(let i=1;i<points.length;i++) {
+    const delta=points[i].y-points[i-1].y;
+    if(stage===0&&delta>.01)stage=1;
+    else if(stage===1&&delta<-.01)stage=2;
+    else if(stage===2&&delta>.01)return true;
+  }
+  return false;
+}
 export interface RetroStudy {
   anchorAt: number; anchorValue: number; prediction: MotionDirection;
   result?: { at: number; delta: number; direction: MotionDirection };

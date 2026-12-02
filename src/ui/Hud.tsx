@@ -1,11 +1,14 @@
 import { JourneyOptions } from './common/JourneyOptions';
 import { JournalButton } from './ExpeditionAlbum';
+import { SaveButton } from './common/SaveSettings';
+import { holdPresentation } from '../game/presentationPause';
+import { saveProblem, subscribeSaveProblem, saveReadOnly } from '../game/saveStorage';
 import { leaveFlightPractice } from './common/flightPractice';
 import { ExperienceNotes } from './common/ExperienceNotes';
 import { PhotoButton } from './common/PhotoMode';
 import { ResumeButton } from './common/ResumeRecap';
 import { PacingReportButton } from './common/PacingReport';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DAY } from '../engine/constants';
 import { variantOf } from '../engine/chapters';
 import { stellarEvidence } from '../game/stellarFix';
@@ -19,7 +22,7 @@ import { fmt } from '../game/format';
 import { flag } from '../game/tutorial';
 import { Modal, Toggle, toast, useClockState, useGameTime } from './common/widgets';
 import { useMode } from '../game/modes';
-import { SLOTS, listSlots, loadSlot, saveSlot } from '../game/checkpoints';
+import { SLOTS, listSlots, loadSlot, saveSlot, hasCheckpointUndo, undoCheckpointLoad } from '../game/checkpoints';
 import { flightReadiness, navigationModel, navigationProgress, quantityName, weakestValue } from '../game/readiness';
 import { flareAt } from '../engine/flares';
 import { AudioSettings } from './common/AudioSettings';
@@ -33,6 +36,7 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
   const mode = useMode();
   const { system: sys } = currentWorld();
   const [menu, setMenu] = useState(false);
+  useEffect(()=>menu?holdPresentation():undefined,[menu]);
   const hud=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
     const root=document.documentElement,prior=root.style.getPropertyValue('--hud-h');
@@ -68,7 +72,7 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
     <>
       <div className="hud" ref={hud}>
         <ClockPanel className={`panel hud-block hud-time${s.tutorial.active ? '' : ' hud-time-button'}`} data-tut="hud-time"
-          type={s.tutorial.active ? undefined : 'button'} aria-label={s.tutorial.active ? undefined : 'Next event'}
+          type={s.tutorial.active ? undefined : 'button'} aria-label={s.tutorial.active ? undefined : `Expedition day ${dayNumber(t)} · ${hhmm(sol)} local solar time · open next event`}
           title={s.tutorial.active ? undefined : 'Open scheduled events'} onClick={s.tutorial.active ? undefined : () => setEventsOpen(true)}>
           <span className="hud-clock-icon" style={{ fontSize: 20 }}>{flare ? '🔥' : sys.features.locked ? '🌒' : night ? '🌙' : '☀️'}</span>
           <span className="hud-clock-readout">
@@ -102,7 +106,7 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
             className="btn small hide-phone"
             onClick={() => (togglePause(), flag('warp-changed'))}
             style={{ minWidth: 40 }}
-            aria-label="Pause"
+            aria-label={clock.paused?'Resume time':'Pause time'}
           >
             {clock.paused ? '▶' : '❚❚'}
           </button>
@@ -191,7 +195,7 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
       {menu && (
         <Modal top onClose={() => setMenu(false)}>
           <h2>Expedition</h2><JourneyOptions onNavigate={() => setMenu(false)} />{s.practiceReturn && <button className="btn" onClick={leaveFlightPractice}>Return to my preserved expedition</button>}
-          <div className="row cruise-wrap"><PhotoButton /><ResumeButton /><ExperienceNotes /></div><JournalButton />
+          <div className="row cruise-wrap"><PhotoButton /><ResumeButton /><ExperienceNotes /><SaveButton /></div><JournalButton />
           <button className="btn small" onClick={() => { s.set({ schoolOpen: { chapter: s.chapter } }); setMenu(false); }}>Open Flight School</button>
           <dl className="kv" style={{ margin: '8px 0 12px' }}>
             <dt>System seed</dt>
@@ -273,6 +277,9 @@ function CheckpointPanel({ onDone }: { onDone: () => void }) {
   const mode = useMode();
   const used = useGame((s) => s.checkpointsUsed);
   const [slots, setSlots] = useState(listSlots);
+  const [pending,setPending]=useState<number|null>(null);
+  useSyncExternalStore(subscribeSaveProblem,saveProblem);
+  const readOnly=saveReadOnly();
   if (mode.checkpoints <= 0) {
     return (
       <div className="faint" style={{ fontSize: 12, padding: '10px 0' }}>
@@ -291,16 +298,18 @@ function CheckpointPanel({ onDone }: { onDone: () => void }) {
         </span>
       </div>
       <div className="faint" style={{ fontSize: 12 }}>Loading keeps unlocked hints and spent hint/verification costs.</div>
+      {readOnly&&<p role="status">Checkpoint changes are disabled in this tab. Reload to use the latest expedition.</p>}
+      {hasCheckpointUndo()&&<button className="btn small" disabled={readOnly} onClick={()=>{if(undoCheckpointLoad()){toast('Returned to the expedition from before the last checkpoint load.');onDone();}}}>Undo last checkpoint load</button>}
       {Array.from({ length: SLOTS }, (_, i) => {
         const snap = slots[i];
         return (
           <div key={i} className="row between" style={{ gap: 8 }}>
             <span className="muted" style={{ fontSize: 13, flex: 1 }}>
-              Slot {i + 1}: {snap ? `day ${fmt(snap.t / DAY, 1)}` : 'empty'}
+              Slot {i + 1}: {snap ? `expedition day ${fmt(snap.t / DAY + 1, 2)} · saved ${new Date(snap.savedAt).toLocaleString()}` : 'empty'}
             </span>
             <button
               className="btn small"
-              disabled={finite && left <= 0}
+              disabled={readOnly || finite && left <= 0}
               onClick={() => {
                 if (saveSlot(i)) {
                   setSlots(listSlots());
@@ -312,19 +321,15 @@ function CheckpointPanel({ onDone }: { onDone: () => void }) {
             </button>
             <button
               className="btn small"
-              disabled={!snap}
-              onClick={() => {
-                if (loadSlot(i)) {
-                  toast(`Back to day ${fmt(snap!.t / DAY, 1)}`);
-                  onDone();
-                }
-              }}
+              disabled={readOnly || !snap}
+              onClick={() => setPending(i)}
             >
               Load
             </button>
           </div>
         );
       })}
+      {pending!==null&&<Modal label="Load checkpoint" onClose={()=>setPending(null)}><h2>Return to this checkpoint?</h2><p>Slot {pending+1} · expedition day {fmt(slots[pending]!.t/DAY+1,2)}. Measurements and operations after that point will be rolled back. Unlocked hints and spent verification costs remain. You can undo this load from the checkpoint menu.</p><div className="row"><button className="btn primary" onClick={()=>setPending(null)}>Keep current progress</button><button className="btn" disabled={readOnly} onClick={()=>{if(loadSlot(pending)){toast(`Back to expedition day ${fmt(slots[pending]!.t/DAY+1,2)}`);setPending(null);onDone();}else toast('Could not load this checkpoint. Reload if another tab changed the expedition.');}}>Load checkpoint</button></div></Modal>}
     </div>
   );
 }
@@ -386,7 +391,7 @@ function ReadinessBlock({ t, end, budget }: { t: number; end: number; budget: nu
                   : <span><b>{flight.summary.succeeded} of {flight.summary.attempted}</b> simulations reached capture within the fuel budget.</span>}
                 <span className="muted">{flight.summary.unsuccessful} unsuccessful · {flight.summary.unassessable} unassessable</span>
                 <details className="measurement-help"><summary>What this covers</summary>
-                  <p>These trials use the ranges on your sheet, assuming independent errors between inputs. They cover automatic transfer and capture. Check the arrival deadline and any manual flight separately.</p>
+                  <p>These trials use the ranges on your sheet, assuming independent errors between inputs. Direct routes include noisy optical sightings and the same fitted correction used in live cruise. Giant assists use the ideal automatic encounter model. Check the arrival deadline and any manual flight separately.</p>
                 </details>
               </>}
             </section></>}

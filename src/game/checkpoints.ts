@@ -9,6 +9,7 @@ import { clock } from './clock';
 import { useGame, type GameState } from './store';
 import { VERIFICATION_COST } from './verification';
 import { modeOf } from './modes';
+import { canWriteSave } from './saveStorage';
 
 const KEY = 'stranded-checkpoints-v1';
 export const SLOTS = 3;
@@ -25,6 +26,7 @@ interface Store {
   prelaunch: Snapshot | null;
   savedUses?: number;
   rewindUses?: number;
+  beforeLoad?: Snapshot | null;
 }
 
 const KEEP: (keyof GameState)[] = ['crewWelcome', 'accessibility', 'accessUsed', 'appearance', 'adventures', 'narrativeArchive', 'navigatorName', 'storyPreference', 'codex', 'achievements', 'atlas', 'logs', 'campaign', 'tutorial', 'training', 'transitArchive', 'schoolRewards', 'radiusFieldNote', 'radiusDiscoveries', 'checkpointsUsed', 'rewindsUsed', 'debriefSeen', 'pacingRecord', 'relayTag', 'runId', 'cadetHelp', 'piloting', 'pendulumMilestones', 'sharpEyeAwards', 'sharpEyeNotified'];
@@ -42,6 +44,7 @@ function read(): Store {
 }
 
 function write(st: Store) {
+  if (!canWriteSave()) return false;
   try {
     localStorage.setItem(KEY, JSON.stringify(st));
     return true;
@@ -78,6 +81,7 @@ function restore(snap: Snapshot) {
 export const listSlots = () => read().slots;
 
 export function saveSlot(i: number) {
+  if (!canWriteSave()) return false;
   const current = useGame.getState();
   if (!Number.isInteger(i) || i < 0 || i >= SLOTS || current.phase !== 'play' || current.debriefSeen || current.checkpointsUsed >= modeOf(current.settings.difficulty).checkpoints) return false;
   const st = read();
@@ -91,15 +95,31 @@ export function saveSlot(i: number) {
 }
 
 export function loadSlot(i: number) {
+  if (!canWriteSave()) return false;
   const current = useGame.getState();
   if (!Number.isInteger(i) || i < 0 || i >= SLOTS || current.debriefSeen || !modeOf(current.settings.difficulty).checkpoints) return false;
   const st = read(), snap = st.slots[i];
-  if (snap) { restore(snap); useGame.setState({ checkpointsUsed: Math.max(current.checkpointsUsed, st.savedUses ?? 0), rewindsUsed: Math.max(current.rewindsUsed, st.rewindUses ?? 0) }); }
+  if (snap) {
+    st.beforeLoad=snapshot();
+    if(!write(st)) return false;
+    restore(snap); useGame.setState({ checkpointsUsed: Math.max(current.checkpointsUsed, st.savedUses ?? 0), rewindsUsed: Math.max(current.rewindsUsed, st.rewindUses ?? 0) });
+  }
   return !!snap;
+}
+export const hasCheckpointUndo = () => {
+  const snap=read().beforeLoad;
+  return !!snap && snap.state?.seed===useGame.getState().seed && Number.isFinite(snap.t) && snap.t>=0;
+};
+export function undoCheckpointLoad() {
+  if(!canWriteSave()||!hasCheckpointUndo()) return false;
+  const st=read(),snap=st.beforeLoad!;st.beforeLoad=null;
+  if(!write(st))return false;
+  restore(snap);return true;
 }
 
 /** Called right before a launch; the snapshot sits at the launch planner. */
 export function savePrelaunch() {
+  if (!canWriteSave()) return;
   const st = read();
   st.prelaunch = snapshot();
   write(st);
@@ -114,6 +134,7 @@ export function canRewindToLaunch() {
 }
 
 export function rewindToLaunch() {
+  if (!canWriteSave()) return false;
   if (!canRewindToLaunch()) return false;
   const st = read(), snap = st.prelaunch;
   if (!snap) return false;
@@ -130,6 +151,7 @@ export function rewindToLaunch() {
 }
 
 export function clearCheckpoints() {
+  if (!canWriteSave()) return;
   try {
     localStorage.removeItem(KEY);
   } catch {

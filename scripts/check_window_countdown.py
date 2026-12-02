@@ -33,7 +33,7 @@ with sync_playwright() as p:
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.goto('http://127.0.0.1:5178/', wait_until='networkidle')
         page.evaluate(SETUP)
-        page.get_by_role('button', name='Next event', exact=True).click()
+        page.locator('.hud-time-button').click()
         guide = page.locator('details').filter(has=page.get_by_text('Which clock is this?', exact=True))
         assert guide.get_attribute('open') is None
         guide.locator('summary').click()

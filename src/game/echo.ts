@@ -78,13 +78,13 @@ export const ECHO: Record<string, EchoLine> = {
   retrograde: {
     id: 'retrograde',
     coach: true,
-    text: 'It’s moving backwards against the stars! Retrograde. We are overtaking it on the inside track. The middle of this loop is opposition.',
+    text: 'The tracker recorded backward motion against the stars: retrograde. Inspect those dated sightings for the loop and its middle, which estimates opposition.',
     mood: 'happy',
   },
   parallax: {
     id: 'parallax',
     coach: true,
-    text: 'Opposition is close — the planet is as near as it gets. Send the rover east. When both cameras see the planet at once, its position shifts against the stars. That shift is parallax: d = B / p.',
+    text: 'Near a recorded opposition the planet is especially close. Plan a rover baseline with a large component sideways to your view, then image from both sites simultaneously. The shift against the stars gives d ≈ B⊥ / p. Check the current geometry before travelling.',
     mood: 'alert',
   },
   moon: {

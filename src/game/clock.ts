@@ -48,7 +48,6 @@ export function subscribeClock(l: Listener) {
 
 export function setWarp(i: number) {
   clock.warpIndex = Math.max(0, Math.min(WARPS.length - 1, i));
-  clock.paused = false;
   clock.emit();
 }
 

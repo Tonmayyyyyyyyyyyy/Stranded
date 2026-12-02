@@ -26,7 +26,7 @@ def restore_check(page):
 def start(page, title, module):
     library(page).get_by_role('button', name='Open · '+title, exact=True).click()
     page.wait_for_function('(id)=>__game.getState().schoolSession?.id===id', arg=module, timeout=60000)
-    card = page.get_by_role('dialog', name='Flight School', exact=True)
+    card = page.get_by_role('region', name='Flight School guide', exact=True)
     if card.get_by_role('button', name='Minimise', exact=True).count():
         card.get_by_role('button', name='Minimise', exact=True).click()
     return card
@@ -132,7 +132,7 @@ with sync_playwright() as p:
         assert page.evaluate('__game.getState().readingPredictions.star.comparison===undefined')
         page.reload(wait_until='networkidle')
         page.get_by_role('button', name='Year', exact=True).click()
-        card = page.get_by_role('dialog', name='Flight School', exact=True)
+        card = page.get_by_role('region', name='Flight School guide', exact=True)
         if card.get_by_role('button', name='Minimise', exact=True).count():
             card.get_by_role('button', name='Minimise', exact=True).click()
         practice.get_by_role('button', name='Advance to prediction time', exact=True).click()
@@ -151,7 +151,7 @@ with sync_playwright() as p:
         page.get_by_role('button', name='Optional prediction exercise', exact=True).click()
         assert page.get_by_role('region', name='Swing prediction practice').is_visible()
         assert page.evaluate('Object.keys(__game.getState().readingPredictions).length') == 0
-        page.get_by_role('dialog', name='Flight School', exact=True).get_by_role('button', name='Next', exact=True).click()
+        page.get_by_role('region', name='Flight School guide', exact=True).get_by_role('button', name='Next', exact=True).click()
         assert page.evaluate("__game.getState().tutorial.step") > 0
         # Next opens the horizon lesson in an effect; await it before exiting.
         page.get_by_role('button', name='Close lesson', exact=True).click()

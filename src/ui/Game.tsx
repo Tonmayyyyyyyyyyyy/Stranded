@@ -27,6 +27,8 @@ import { toast } from './common/widgets';
 import { ResourceWorkshop } from './tools/ResourceWorkshop';
 const Gnomon = lazy(() => import('./tools/Gnomon').then(module => ({ default: module.Gnomon })));
 import { isCadetExpedition } from '../game/cadetGuidance';
+import { dialogOpen } from './common/dialogFocus';
+import { focusAndReveal } from './common/focus';
 
 const NAV: { screen: Screen; label: string; ico: string }[] = [
   { screen: 'hub', label: 'Camp', ico: '⛺' },
@@ -50,6 +52,15 @@ export function Game() {
   const stellar = useGame(s => s.chapter === 8);
   const [openStars, setOpenStars] = useState(false);
   const [launchWindow, setLaunchWindow] = useState<number | null>(null);
+  const workspace=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const root=workspace.current!;
+    let focused=false;
+    const focus=()=>{if(focused||dialogOpen()||document.activeElement?.closest('.tut-card'))return;const target=root.querySelector('h1,h2,canvas[tabindex]');if(target){focused=true;focusAndReveal(target);}};
+    const observer=new MutationObserver(focus);observer.observe(root,{childList:true,subtree:true});focus();
+    const timer=setTimeout(()=>observer.disconnect(),2000);
+    return()=>{clearTimeout(timer);observer.disconnect();};
+  },[screen]);
 
   useLayoutEffect(() => {
     const s = useGame.getState();
@@ -71,8 +82,8 @@ export function Game() {
   }, []);
 
   return (
-    <div className={`screen game-screen${firstDiscovery ? " first-discovery-screen" : ""}`}>
-      <div className="game-workspace">
+    <div className={`screen game-screen${firstDiscovery ? " first-discovery-screen" : ""}${tutorial?' has-school-guide':''}`}>
+      <div className="game-workspace" ref={workspace}>
       <Suspense fallback={<div className="panel panel-pad" role="status">Opening instrument…</div>}>
       {screen === 'hub' && <Hub />}
       {screen === 'crew' && <Crew />}
@@ -94,6 +105,7 @@ export function Game() {
       <Hud onLaunchWindow={(at) => { setLaunchWindow(at); go('launch'); }} />
       {screen === 'hub' && !tutorial && <MissionPanel />}
       </div>
+      <div className="game-guide-slot" data-school-guide-slot />
       {!tutorial && screen !== 'crew' && screen !== 'codex' && <Echo />}
       <div className="game-feedback-slot" data-feedback-slot />
       {(!firstDiscovery || screen !== 'pendulum') && <nav className="nav panel" data-tut="nav">

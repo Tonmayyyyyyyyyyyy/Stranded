@@ -31,7 +31,7 @@ with sync_playwright() as p:
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.goto('http://127.0.0.1:5179/', wait_until='networkidle')
         page.evaluate(SETUP)
-        clock_button = page.get_by_role('button', name='Next event', exact=True)
+        clock_button = page.locator('.hud-time-button')
         clock_button.focus()
         clock_button.press('Enter')
         menu = page.get_by_role('region', name='Scheduled events', exact=True)

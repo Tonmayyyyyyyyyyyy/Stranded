@@ -8,7 +8,7 @@ import shutil
 from playwright.sync_api import sync_playwright, expect
 
 out=Path('/tmp/stranded-moon');out.mkdir(exist_ok=True)
-def guide(page): return page.get_by_role('dialog',name='Flight School',exact=True)
+def guide(page): return page.get_by_role('region',name='Flight School guide',exact=True)
 def expand(page):
     page.wait_for_timeout(180)
     b=guide(page).get_by_role('button',name='Expand',exact=True)

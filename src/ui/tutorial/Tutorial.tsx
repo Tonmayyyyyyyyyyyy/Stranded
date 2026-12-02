@@ -1,7 +1,8 @@
 import { LessonArtifactContext } from './lessonArtifact';
 import type { DiscoveryArtifact } from '../../game/schoolRewards';
 import { SchoolProgress } from '../SchoolRewards';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { sfx } from '../../game/audio';
 import { anchors, exitTutorial } from '../../game/tutorial';
 import { clock, setWarp } from '../../game/clock';
@@ -13,6 +14,9 @@ import { finishSchoolExercise, schoolExerciseComplete } from './schoolPractice';
 import { leaveFlightPractice } from '../common/flightPractice';
 import { Modal } from '../common/widgets';
 import { holdPresentation } from '../../game/presentationPause';
+import { localSolarHours } from '../../game/time';
+import { currentWorld } from '../../game/sim';
+import { hasRecordedRetrogradeLoop } from '../../game/observedMotion';
 
 /** Render **bold** markup. */
 export function rich(text: string): ReactNode {
@@ -113,7 +117,7 @@ export function Tutorial() {
   const [mini, setMini] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const card = useRef<HTMLDivElement>(null);
-  useEffect(()=>{if(card.current)card.current.scrollTop=0;},[idx]);
+  useLayoutEffect(()=>{if(card.current){card.current.scrollTop=0;const h=card.current.querySelector<HTMLElement>('h3');if(h){h.tabIndex=-1;h.focus({preventScroll:true});}}},[idx]);
   const [extra, setExtra] = useState<'warn' | 'tip' | null>(null);
   const done = step.done ? step.done(s) : false;
   const goalSteps = STEPS.slice(first, last + 1).filter((item) => item.done);
@@ -149,7 +153,7 @@ export function Tutorial() {
   useEffect(() => {
     step.onEnter?.();
     if (clock.warpIndex > 3 && clock.stopAt === Infinity) setWarp(3);
-    setMini(!!step.compact && window.innerWidth <= 860);
+    setMini(false);
     setExtra(null);
     if (step.autoLesson && step.lesson) setLesson(step.lesson);
     // Scroll the target into view if it lives in a scrolling side panel.
@@ -234,7 +238,7 @@ export function Tutorial() {
   const chapters = [...new Set(STEPS.map((x) => x.chapter))];
   const chapterNo = chapters.indexOf(step.chapter) + 1;
 
-  return (
+  const guide = (
     <>
       {ring && <div className={`tut-ring ${dim ? '' : 'soft'}`} style={ring} />}
       {arrow && (
@@ -242,7 +246,7 @@ export function Tutorial() {
           {arrow.ch}
         </div>
       )}
-      <div ref={card} className={`tut-card panel ${mini ? 'mini' : ''} ${box ? '' : 'free'} ${observationGuide ? 'observation-guide' : ''}`} style={cardStyle} role="dialog" aria-label="Flight School">
+      <div ref={card} className={`tut-card panel ${mini ? 'mini' : ''} ${box ? '' : 'free'} ${observationGuide ? 'observation-guide' : ''}`} style={cardStyle} role="region" aria-label="Flight School guide">
         <div className="row between tut-card-header">
           <span className="meter-label" style={{ color: 'var(--amber)' }}>
             🎓 Flight School · {session ? `${idx - first + 1}/${last - first + 1}` : `${chapterNo}/${chapters.length}`} {step.chapter}
@@ -263,6 +267,8 @@ export function Tutorial() {
           {step.title} {done && step.done && <span className="tut-done">✓</span>}
         </h3>
         <div className="body">
+          {originalStep.chapter==='Radius'&&(localSolarHours(currentWorld().system,clock.t)<6||localSolarHours(currentWorld().system,clock.t)>18)&&<p className="callout tip">The hill is currently dark. Use the local solar clock to choose daylight before aiming at the horizon. Changing warp speed keeps time paused until you resume it.</p>}
+          {['Opposition','Synodic period'].includes(originalStep.chapter)&&!hasRecordedRetrogradeLoop(s.track)&&<p className="callout tip">Your saved tracker sightings do not yet show forward → backward → forward motion. Leave the tracker on and collect a complete loop. If you passed one before starting the tracker, record a later loop; the observations cannot be recovered retroactively.</p>}
           {session && <SchoolProgress completed={goalsComplete} total={predictionKind ? 1 : goalSteps.length} />}
           {session && <p className="school-context">Unscored practice. Prerequisite observations may be supplied for this exercise; your expedition is preserved. Completing this guide records practice, not a skill certification.</p>}
           {session?.id === 'basic' && (step.id === 'pend-send' || step.id === 'year-send') && <p className="school-context">Optional: try the prediction practice in this instrument’s panel before continuing. It is skippable and has no points.</p>}
@@ -367,12 +373,12 @@ export function Tutorial() {
             <h2>Leave Flight School?</h2>
             <p className="muted">{session ? 'Your expedition will be restored. Return now to leave this exercise in progress, or explicitly skip it for now. You can repeat it from Flight School at any time.' : 'You can keep playing this system without the guide, or go back to the title screen. Lessons stay available in the Codex.'}</p>
             <div className="row" style={{ justifyContent: 'flex-end' }}>
-              <button className="btn" onClick={() => setConfirmExit(false)}>
+                <button className="btn primary" onClick={() => setConfirmExit(false)}>
                 Stay
               </button>
               {session ? <>
                 <button className="btn" onClick={()=>{leaveFlightPractice();useGame.getState().set({schoolOpen:{}});}}>Return to library</button>
-                <button className="btn primary" onClick={() => finishSchoolExercise(true)}>Skip exercise for now</button>
+                <button className="btn" onClick={() => finishSchoolExercise(true)}>Skip exercise for now</button>
               </> : <><button className="btn" onClick={() => (exitTutorial(), setConfirmExit(false))}>
                 Continue without guide
               </button>
@@ -385,6 +391,8 @@ export function Tutorial() {
       )}
     </>
   );
+  const host=s.phase==='play'?document.querySelector('[data-school-guide-slot]'):null;
+  return host?createPortal(guide,host):guide;
 }
 
 export type { TutStep };

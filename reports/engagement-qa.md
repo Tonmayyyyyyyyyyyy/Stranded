@@ -30,7 +30,7 @@ Screenshots, synthetic saves and feedback stay in `work/`. Do not edit app sourc
 
 ## Verified functional run
 
-- **455 tests in 79 files passed**, with TypeScript and the production build passing.
+- **472 tests in 82 files passed**, with TypeScript and the production build passing.
 - The real first-discovery loop, intermediate reload, original expedition restoration, local notes download, route navigation and formula restrictions passed with zero JavaScript errors.
 - Desktop and 390×744 touch entry passed; 130% text kept the guide within the phone width and its control-finding button operated. Free Roam and the preserved-expedition return remain accessible.
 - The broader presentation regression and desktop/mobile crew-story regression passed. Production offline restart/update passed with 86 cached local files and retained save/recovery/photo data.
@@ -61,3 +61,5 @@ Check text enlargement, keyboard/touch, reduced motion and preferred motor contr
 Functional checks establish that the offered flows work and preserve scientific/state boundaries. They do not establish universal enjoyment, a ten-minute first success for every person, a required 10–15-minute activity change, educational effectiveness, native-device comfort or retention improvement. The new experience must be tested with intended players before making those claims. Online boards, cooperative sessions and wall-clock notifications remain separate deferred proposals.
 
 The 2026-12-02 [Antigravity repair pass](antigravity-repairs-qa.md) replaces floating dock/message overlap with reserved layout space, fixes nested lesson focus and stopwatch shortcuts, adds a complete station list and improves practice/Journal discovery. Fresh journeys default to Cadet while existing run preferences are retained.
+
+The 2026-12-02 [Claude repair pass](claude-repairs-qa.md) adds recovery-safe backup/checkpoint operations, live-policy transfer forecasts, reserved guide space, independent repeat gates and assistance/focus/keyboard corrections. Native-device and human-experience claims remain outside these synthetic checks.

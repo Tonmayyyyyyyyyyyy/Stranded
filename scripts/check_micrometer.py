@@ -13,7 +13,7 @@ def wire(page,key):return page.get_by_label(f'Wire {key} position',exact=True)
 def value(page,key):return float(wire(page,key).inner_text())
 def scope(page):return page.locator('[data-tut="obs-stage"] canvas')
 def library(page):return page.get_by_role('region',name='Flight School library',exact=True)
-def guide(page):return page.get_by_role('dialog',name='Flight School',exact=True)
+def guide(page):return page.get_by_role('region',name='Flight School guide',exact=True)
 def expand(page):
     page.wait_for_timeout(200)
     b=guide(page).get_by_role('button',name='Expand',exact=True)

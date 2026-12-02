@@ -153,7 +153,7 @@ export function Pendulum() {
       setResult(null);
       sfx('click');
     } else {
-      const time = Math.max(0, ((presentationNow() - watch.current.start) * watch.current.speed + lag) / 1000);
+      const time = Math.round(Math.max(0, ((presentationNow() - watch.current.start) * watch.current.speed + lag) / 1000)*100)/100;
       watch.current.running = false;
       setRunning(false);
       setElapsed(time);
@@ -528,9 +528,9 @@ export function Pendulum() {
           <div data-tut="pend-count">
           <h2>How many full swings?</h2>
           <p className="muted">
-            You timed {fmt(ask.time, 2)} s. A full swing is there and back. {taps ? `You tapped ${taps}.` : ''}
+            You timed {fmt(ask.time, 2)} s. A full swing is there and back. {taps ? `${watch.current.automatic?'The automatic counter recorded':'You tapped'} ${taps}.` : ''} Count only complete cycles between matching endpoints; stopping partway through the next swing does not add a full cycle.
           </p>
-          <input aria-label="Number of full swings" className="input" autoFocus inputMode="numeric" value={nInput} onChange={(e) => setNInput(e.target.value.replace(/\D/g, ''))} />
+          <input aria-label="Number of full swings" className="input" autoFocus onFocus={e=>e.currentTarget.select()} inputMode="numeric" value={nInput} onChange={(e) => setNInput(e.target.value.replace(/\D/g, ''))} />
           {lRead === null && <p className="amber" style={{ fontSize: 13 }}>You haven’t measured the string length yet — cancel, measure it on the scale, then time the swings again.</p>}
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
             <button className="btn" onClick={() => setAsk(null)}>
@@ -572,6 +572,9 @@ const fmtWatch = (s: number) => {
 
 /** A magnified ruler at the bob: drag the hairline onto the bob's centre. */
 function Scale({ trueL, nominal, value, onChange, disabled }: { trueL: number; nominal: number; value: number | null; onChange: (v: number) => void; disabled: boolean }) {
+  const [draft,setDraft]=useState(value?.toString()??'');
+  const editing=useRef(false);
+  useEffect(()=>{if(!editing.current)setDraft(value?.toString()??'');},[value,nominal]);
   const span = 0.1; // m shown
   const x0 = nominal - span / 2;
   const toX = (L: number, w: number) => ((L - x0) / span) * w;
@@ -625,15 +628,16 @@ function Scale({ trueL, nominal, value, onChange, disabled }: { trueL: number; n
           ctx.beginPath();
           ctx.arc(bx, by, Math.min(r, h * 0.24), 0, Math.PI * 2);
           ctx.fill();
-          if (value !== null) {
-            const x = toX(value, w);
+          {
+            const x = toX(value ?? nominal, w);
             ctx.fillStyle = '#e02f4a';
             ctx.fillRect(x - 0.75 * dpr, 0, 1.5 * dpr, h);
           }
         }}
       />
     </div>
-    <label className="field">Scale hairline · metres<input type="number" min={x0} max={x0 + span} step={.0005} aria-label="Length scale hairline in metres" disabled={disabled} value={value ?? ''} placeholder={nominal.toFixed(3)} onChange={e => { const n = e.target.valueAsNumber; if (Number.isFinite(n)) onChange(Math.max(x0, Math.min(x0 + span, n))); }} /></label>
+    <label className="field">Scale hairline · metres<input type="number" min={x0} max={x0 + span} step={.0005} aria-label="Length scale hairline in metres" disabled={disabled} value={draft} placeholder={nominal.toFixed(3)} onFocus={()=>editing.current=true} onChange={e => {setDraft(e.target.value);const n=e.target.valueAsNumber;if(Number.isFinite(n)&&n>=x0&&n<=x0+span)onChange(n);}} onBlur={()=>{editing.current=false;const n=Number(draft);if(draft!==''&&Number.isFinite(n)&&n>=x0&&n<=x0+span)onChange(n);else setDraft(value?.toString()??'');}} /></label>
+    {value===null&&<p className="faint">The red hairline starts at the nominal mark. Drag it onto the bob centre or enter your own scale reading before calculating.</p>}
     <details><summary>Read the visible ruler ticks</summary><p>The bob centre falls between {(Math.floor(trueL * 1000) / 1000).toFixed(3)} and {(Math.ceil(trueL * 1000) / 1000).toFixed(3)} m on the millimetre scale. Place your hairline within that interval; the ruler does not resolve a more exact length.</p></details>
     </div>
   );

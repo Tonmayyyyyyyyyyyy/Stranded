@@ -60,6 +60,8 @@ export function Ascent() {
   const { input } = controls;
   const manualRequired = manualFlightRequired(s);
   const [assistDialog, setAssistDialog] = useState(false);
+  const rescueOffered=useRef(false);
+  const [rescueReason,setRescueReason]=useState('');
   const doneRef = useRef(done); doneRef.current = done;
   const autoRef = useRef(savedAscent?.auto ?? false);
   useEffect(() => {
@@ -150,9 +152,11 @@ export function Ascent() {
     setRumble(appliedThrust.current * 0.7, 0.3);
     if (trail.current.length === 0 || Math.abs(trail.current[trail.current.length - 1].th - x.th) > 0.002) trail.current.push({ r: x.r, th: x.th });
     if (inOrbit(params, x)) finish(autoRef.current);
-    // Falling back, or far over budget: ECHO takes over.
-    else if (!autoRef.current && ((x.t > 60 && x.vr < -50 && x.r - params.R < 30e3) || x.dv > baseline * 1.8)) {
-      takeOver();
+    // Offer help once, paused. Control changes only after explicit acceptance.
+    else if (!autoRef.current && !rescueOffered.current && ((x.t > 60 && x.vr < -50 && x.r - params.R < 30e3) || x.dv > baseline * 1.8)) {
+      rescueOffered.current=true;controls.pause(true);
+      setRescueReason(x.dv>baseline*1.8?'Fuel use is well above the reference climb.':'The ship is falling toward the lower atmosphere.');
+      setAssistDialog(true);
       sfx('bad');
     }
   }
@@ -297,7 +301,7 @@ export function Ascent() {
           </div>
         </div>
       )}
-      {assistDialog && <FlightAssistDialog onCancel={() => setAssistDialog(false)} onConfirm={() => { takeOver(); setAssistDialog(false); controls.pause(false); }} />}
+      {assistDialog && <FlightAssistDialog reason={rescueReason} hardMode={manualRequired} onCancel={() => setAssistDialog(false)} onConfirm={() => { takeOver(); setAssistDialog(false); controls.pause(false); }} />}
       {done && (
         <div className="title-wrap">
           <div className="intro-card panel">
@@ -305,9 +309,7 @@ export function Ascent() {
             <HandlingSummary kind="ascent"/>
             <h2>{done.penalty <= 50 ? 'A clean ascent' : done.penalty <= 400 ? 'In orbit' : 'In orbit — the hard way'}</h2>
             <div style={{ margin: '6px 0 12px' }}>
-              {done.penalty <= 0
-                ? `You beat ECHO’s profile by ${fmt(-done.penalty, 0)} m/s — that fuel is saved for corrections.`
-                : `That cost ${fmt(done.penalty, 0)} m/s more than ECHO’s profile, taken from the fuel for corrections.`}
+              Actual difference from the reference climb: {fmt(done.dv-baseline,0)} m/s. {s.settings.flightPractice?'Practice uses no expedition fuel.':`This difficulty applies ${fmt(done.penalty,0)} m/s to the expedition fuel adjustment${Number.isFinite(cap)?`, capped at ${fmt(cap,0)} m/s for a forgiving climb`:''}.`}
             </div>
             {!practice && forecast && <p className="muted">
               {`Worksheet low point at orbit confirmation was ${coastAltitude(forecast.low)}.`}

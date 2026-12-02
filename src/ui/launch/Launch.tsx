@@ -8,7 +8,6 @@ import { variantOf } from '../../engine/chapters';
 import { DAY, DEG, G } from '../../engine/constants';
 import { ASCENT_ORBIT_ALTITUDE, ascentParameters, autopilotDv } from '../../engine/ascent';
 import { orbitalClimbAllowance, parkingBurnEstimate } from '../../engine/departure';
-import { simulateLaunch } from '../../engine/launch';
 import { lambert, propagate } from '../../engine/orbits';
 import {
   bestDirectTransfer,
@@ -44,6 +43,7 @@ import { toast, useGameTime } from '../common/widgets';
 import { flag, jumpTo } from '../../game/tutorial';
 import { manualFlightRequired } from '../../game/piloting';
 import { assessableModel, summarizeForecast, type ForecastSummary } from '../../game/forecast';
+import { navigationForecast } from '../../game/navigationForecast';
 
 import { navigationModel, navigationProgress } from '../../game/readiness';
 
@@ -200,7 +200,7 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
       });
       const byRoute = new Map<PlannedTransfer, McResult>();
       for (const route of forecastRoutes) {
-        const trials = systems.map(system => system ? simulateLaunch(system, route.plan) : null);
+        const trials = systems.map(system => system ? navigationForecast(system, route.plan,s.sheet) : null);
         const paths = trials.flatMap(trial => trial && trial.path.length > 1 &&
           trial.path.every(point => point.every(Number.isFinite)) ? [trial.path] : []);
         byRoute.set(route, { ...summarizeForecast(trials), paths });
@@ -443,8 +443,9 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
               <details style={{ fontSize: 12 }}><summary>What does this forecast include?</summary><div className="faint" style={{ marginTop: 8, lineHeight: 1.6 }}>
                 This plan is tested against 36 independently drawn models using Gaussian error bars on your primary inputs. Each sampled input is reused throughout the derived chain. Nonphysical models or numerically invalid outcomes remain unassessable attempts, rather than disappearing from the count. Success means the transfer simulator reports successful capture within the fuel budget; fuel remaining alone does not mean success.
                 <br />The draws assume different primary inputs are independent. Shared calibration errors, correlations, missing biases and an unsuitable orbit model are not captured. A small sample and smaller entered errors do not establish a calibrated probability.
-                <br />These trials cover the automatic transfer and capture model with the current fuel budget. They exclude the survival deadline, manual flight performance and later surface survival. See the ship supplies estimate for the selected route.
+                <br />Direct-route trials use the same three noisy telescope watches, fitted position and ECHO-executed correction as live cruise. They do not give ECHO the true target position for a perfect correction. Giant-assist trials retain the ideal automatic encounter model. The survival deadline, manual flight performance and later surface survival are excluded. See the ship supplies estimate for the selected route.
               </div></details>
+              {mc&&mc.unsuccessful>0&&<p className="callout warn">Some plausible models miss the encounter or exceed the fuel budget. Spare fuel cannot repair a mistimed encounter by itself. Improve distance, orbital timing and their uncertainties, compare another departure or route, and review your telescope fix before committing a correction.</p>}
             </div>
             <div data-tut="launch-go">
             {ready ? (

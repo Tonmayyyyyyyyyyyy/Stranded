@@ -79,6 +79,7 @@ export function finishSchoolExercise(skip = false) {
   const s = useGame.getState();
   const session = s.schoolSession;
   if (!session || (!skip && !schoolExerciseComplete(s))) return;
-  recordTraining(`exercise:${session.id}`, skip ? 'skipped' : 'completed', session.assisted);
+  const assisted=session.assisted||s.readings.some(r=>r.pendulum?.technique?.counter==='automatic'||r.pendulum?.technique?.source==='echo'||(r.pendulum?.technique?.practiceSpeed??1)!==1)||s.piloting.assisted.length>0;
+  recordTraining(`exercise:${session.id}`, skip ? 'skipped' : 'completed', assisted);
   leaveFlightPractice();
 }

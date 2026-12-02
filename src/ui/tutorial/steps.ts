@@ -7,7 +7,7 @@ import { DAY, DEG } from '../../engine/constants';
 import { clock, setWarp } from '../../game/clock';
 import { targetObservable } from '../../game/sim';
 import type { GameState, Screen } from '../../game/store';
-import { useGame } from '../../game/store';
+import { readingStats, useGame } from '../../game/store';
 import {
   darkNightNear,
   doHill,
@@ -62,7 +62,7 @@ export interface TutStep {
   dim?: boolean;
 }
 
-const kept = (s: GameState, k: string) => s.readings.filter((r) => r.key === k && r.kept).length;
+const kept = (s: GameState, k: string) => readingStats(s.readings,k as Parameters<typeof readingStats>[1])?.n??0;
 const has = (s: GameState, f: string) => s.tutorial.flags.includes(f);
 const opp = (i: number) => tutorialOppositions()[i];
 
@@ -251,7 +251,7 @@ export const STEPS: TutStep[] = [
     title: 'Repeat to beat the scatter',
     target: 'pend-log',
     screen: 'pendulum',
-    body: ['One reading is never enough. Do it **two more times** (Start → taps → Stop → Calculate → Keep). The log averages your kept readings.', 'The ☑ box includes or excludes a reading from the average; ✕ deletes it.'],
+    body: ['Make **two fresh releases**. For each: **Release → Start stopwatch → count full swings → Stop stopwatch → Calculate → Keep**. A fresh release records a separate observation. Timing the same release again revises that observation; it does not add an independent repeat.', 'The average must show **3 kept observations**. Use the ☑ box to include or exclude one; ✕ deletes it. Shared length calibration errors do not shrink with repeats.'],
     tip: 'Curious? Time just 1 swing once and compare — you will see how much worse it is. Then untick it.',
     done: (s) => kept(s, 'g') >= 3,
     doIt: { label: 'Add a reading for me', run: doPendulum },
@@ -574,7 +574,7 @@ export const STEPS: TutStep[] = [
     title: 'Lesson: parallax',
     lesson: 'parallax',
     autoLesson: true,
-    body: ['The blue planet is approaching **opposition** — the time when it is closest. That’s the best moment for the most important measurement: its distance, by **parallax**.'],
+    body: ['Near **opposition** the blue planet is closest, which helps parallax. Check your recorded tracker dates and current sky before planning a measurement; an earlier opposition may already have passed.'],
   },
   {
     id: 'go-rover',
@@ -829,7 +829,7 @@ export const STEPS: TutStep[] = [
     target: 'launch-departure',
     screen: 'launch',
     body: ['The slider picks a departure date. The **Window** buttons jump to the dates when the blue planet has the right lead angle φ for a Hohmann transfer.'],
-    tip: 'Try **Now** and watch the fuel numbers and chance of success get worse — leaving outside a window needs a faster, more expensive orbit.',
+    tip: 'Compare **Now** with a window: inspect fuel, flight time and simulated outcomes. A departure outside the cheapest window often costs more, but it can still succeed with enough reserve. A small trial count is not a guarantee.',
   },
   {
     id: 'launch-pork',
@@ -842,10 +842,10 @@ export const STEPS: TutStep[] = [
   {
     id: 'launch-fuel',
     chapter: 'Launch',
-    title: 'Fuel and chance of success',
+    title: 'Fuel and simulated outcomes',
     target: 'launch-fuel',
     screen: 'launch',
-    body: ['Your estimated costs: escaping the planet, braking into orbit, and the **margin** left for corrections. The **chance of success** comes from flying your plan through dozens of systems consistent with your error bars.'],
+    body: ['Your estimated costs: escaping the planet, braking into orbit, and the **margin** left for corrections. **Simulated outcomes** test your plan in systems sampled from your stated errors, using optical navigation and a fitted correction on direct routes. They are conditional model trials, not a measured probability. Spare fuel alone cannot guarantee a correctly timed encounter.'],
     warn: 'If your error bars are dishonestly small, this forecast is dishonestly optimistic too.',
   },
   {
@@ -885,14 +885,14 @@ export const STEPS: TutStep[] = [
     chapter: 'Debrief',
     title: 'Where your fuel went',
     target: 'results-budget',
-    body: ['For each measurement, ECHO re-flew your mission as if that one number had been perfect. The longest bar is the measurement to improve next time.'],
+    body: ['Each bar compares two replanned routes at the same departure and flight time in the ideal correction model: your recorded inputs, then one input replaced by its revealed value. These independent comparisons are not shares of the actual fuel total. They help you investigate a measurement; interactions and navigation errors can still matter.'],
   },
   {
     id: 'debrief-table',
     chapter: 'Debrief',
     title: 'Your numbers vs the truth',
     target: 'results-table',
-    body: ['Now — and only now — you see the true values. “Off by” is in units of your own error bar: under 1σ (green) means your error bar was honest.'],
+    body: ['Now — and only now — you see the revealed values. “Off by” is in units of your own error bar: under 1σ (green) puts the revealed value inside your stated interval. One comparison alone cannot establish that an uncertainty method is well calibrated.'],
   },
   {
     id: 'graduate',

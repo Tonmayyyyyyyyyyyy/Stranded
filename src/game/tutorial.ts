@@ -1,5 +1,5 @@
 import { siteLocation } from '../engine/flightSites';
-import { selectedDistanceReading } from './distanceScale';
+import { DATED_QUANTITIES, selectedDistanceReading } from './distanceScale';
 import { conditionUncertainty } from './measurementEnvironment';
 import { projectedBaseline } from './parallaxObservation';
 import { analyzeYear, yearFitMessage } from './yearObservations';
@@ -186,8 +186,8 @@ export function doMoonFit() {
 /** Supply a selected dated separation, or average genuinely repeated fixed quantities. */
 export function sendFromReadings(k: PrimaryKey, minRel = 0.004) {
   const s = useGame.getState();
-  if (k === 'dPar') {
-    const reading = selectedDistanceReading(s.readings);
+  if (DATED_QUANTITIES.includes(k)) {
+    const reading = k==='dPar'?selectedDistanceReading(s.readings):s.readings.filter(r=>r.key===k&&r.kept&&Number.isFinite(r.value)&&r.value>0).at(-1);
     if (reading) s.setSheet(k, { value: reading.value, sigma: Math.abs(reading.value) * minRel, at: Number.isFinite(reading.at) ? reading.at : undefined });
     return;
   }
@@ -250,7 +250,7 @@ export function preflightCheck(): string[] {
       else report.push(`${info.label} (${info.symbol}): close, but your ± was far too small (truth ${z.toFixed(0)}σ away) — error bar widened.`);
     }
   }
-  useGame.setState({ sheet, tutorial: { ...useGame.getState().tutorial, note: report.length ? report : ['Every number passed. Your measurements are good enough to fly on. 🎉'] } });
+  useGame.setState({ sheet, ...(report.length&&s.schoolSession?{schoolSession:{...s.schoolSession,assisted:true}}:{}), tutorial: { ...useGame.getState().tutorial, note: report.length ? report : ['Every number passed. Your measurements are good enough to fly on. 🎉'] } });
   flag('preflight');
   return report;
 }

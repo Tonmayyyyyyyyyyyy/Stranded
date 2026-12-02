@@ -23,7 +23,7 @@ def records(page,pairs):
     page.evaluate('(pairs)=>__game.setState({starObs:pairs.map(([d,y])=>({at:d*86400,v:y*Math.PI/180}))})',pairs)
 
 def guide(page):
-    return page.get_by_role('dialog',name='Flight School',exact=True)
+    return page.get_by_role('region',name='Flight School guide',exact=True)
 
 def expand(page):
     page.wait_for_timeout(200)  # Let the new step apply its initial compact layout.
