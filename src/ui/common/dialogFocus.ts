@@ -1,6 +1,9 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
 const dialogs: HTMLElement[] = [];
+const subscribers = new Set<() => void>();
+export const activeDialog = () => dialogs.at(-1) ?? null;
+export const subscribeDialogs = (fn: () => void) => { subscribers.add(fn); return () => { subscribers.delete(fn); }; };
 const focusable = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>(
   'button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])',
 )).filter(e => !e.matches(':disabled,[aria-hidden="true"]') && e.getClientRects().length && !e.closest('[inert]'));
@@ -9,13 +12,14 @@ function refresh() {
   for (const [el, was] of originals) el.inert = was;
   originals.clear();
   const active = dialogs.at(-1);
-  if (!active) return;
+  if (!active) { subscribers.forEach(fn=>fn()); return; }
   for (const node of Array.from(document.body.children)) {
     if (!(node instanceof HTMLElement) || node.contains(active) || node.matches('script,style,[data-live-feedback]')) continue;
     originals.set(node, node.inert);
     node.inert = true;
   }
   dialogs.forEach((el, i) => { const layer = el.parentElement === document.body ? el : el.parentElement; if (layer) layer.style.zIndex = String(110 + i * 2); });
+  subscribers.forEach(fn=>fn());
 }
 export const dialogOpen = () => dialogs.length > 0;
 

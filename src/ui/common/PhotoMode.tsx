@@ -6,6 +6,8 @@ import { useGame } from '../../game/store';
 import { sfx } from '../../game/audio';
 import { Modal, toast } from './widgets';
 import { DAY } from '../../engine/constants';
+import { JournalButton } from '../ExpeditionAlbum';
+import { preserveExpedition } from '../../game/expeditionRecords';
 
 export function PhotoButton() {
   const [frame, setFrame] = useState<PhotoFrame | null>(null);
@@ -56,6 +58,7 @@ export function PhotoMode({ frame, onClose }: { frame: PhotoFrame; onClose: () =
         await savePhotoAsset(id, blob);
         const g = useGame.getState();
         if (g.runId === s.runId) g.set({ memories: { ...g.memories, photos: [...g.memories.photos, { id, at: frame.at, title, location: frame.location, caption, source: frame.source, conditions: frame.conditions }] } });
+        if (g.runId === s.runId) preserveExpedition(true);
         setStatus('Photograph downloaded and kept in your Navigator’s Journal.');
       } catch { setStatus('Photograph downloaded. Journal storage is unavailable; keep the downloaded file.'); }
     } catch { setStatus('The photograph could not be encoded. Try again at a smaller canvas detail setting.'); }
@@ -73,5 +76,6 @@ export function PhotoMode({ frame, onClose }: { frame: PhotoFrame; onClose: () =
     <label className="row"><input type="checkbox" checked={stamp} onChange={e => setStamp(e.target.checked)} />Include caption and location in the image</label>
     <div className="row cruise-wrap"><button className="btn primary" disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Save photograph'}</button><button className="btn" onClick={onClose}>Return to the expedition</button></div>
     <p role="status">{status}</p>
+    <JournalButton />
   </Modal>;
 }

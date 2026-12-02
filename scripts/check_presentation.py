@@ -44,14 +44,14 @@ with sync_playwright() as p:
  # Actual half-speed rig and stopwatch. Opening Access must freeze both.
  field(page,'pendulum');page.evaluate("(()=>{let g=__game.getState();g.set({accessibility:{...g.accessibility,autoCount:true,practiceSpeed:.5}});__clock.paused=false})()")
  page.get_by_label('Length scale hairline in metres').fill('1.5')
- page.get_by_role('button',name='Release',exact=True).click();page.get_by_role('button',name='Start',exact=True).click();t0=page.evaluate('__clock.t')
+ page.get_by_role('button',name='Release',exact=True).click();page.get_by_role('button',name='Start stopwatch',exact=True).click();t0=page.evaluate('__clock.t')
  page.wait_for_timeout(2400)
  watch=page.locator('[data-tut=pend-watch] .readout').inner_text();sim=page.evaluate('__clock.t')-t0
  seconds=float(watch.split(':')[1]);assert .85<seconds<1.7 and .8<sim<1.7,(watch,sim)
  page.keyboard.press('F2');page.wait_for_timeout(120);held=page.locator('[data-tut=pend-watch] .readout').inner_text();ct=page.evaluate('__clock.t');page.wait_for_timeout(500)
  assert held==page.locator('[data-tut=pend-watch] .readout').inner_text();assert page.evaluate('__clock.t')==ct
  page.keyboard.press('Escape');page.wait_for_timeout(7000)
- page.get_by_role('button',name='Stop',exact=True).click();count=page.get_by_label('Number of full swings').input_value();assert int(count)>0,count
+ page.get_by_role('button',name='Stop stopwatch',exact=True).click();count=page.get_by_label('Number of full swings').input_value();assert int(count)>0,count
  page.get_by_role('button',name='Calculate g',exact=True).click();page.get_by_role('button',name='Keep reading',exact=True).click()
  r=page.evaluate('__game.getState().readings.at(-1)');assert r['pendulum']['technique']['counter']=='automatic' and r['pendulum']['technique']['practiceSpeed']==.5
  assert set(page.evaluate('__game.getState().accessUsed'))=={'pendulum-auto-count','pendulum-half-speed'}

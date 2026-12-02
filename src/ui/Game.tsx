@@ -71,7 +71,8 @@ export function Game() {
   }, []);
 
   return (
-    <div className={`screen${firstDiscovery ? " first-discovery-screen" : ""}`}>
+    <div className={`screen game-screen${firstDiscovery ? " first-discovery-screen" : ""}`}>
+      <div className="game-workspace">
       <Suspense fallback={<div className="panel panel-pad" role="status">Opening instrument…</div>}>
       {screen === 'hub' && <Hub />}
       {screen === 'crew' && <Crew />}
@@ -92,6 +93,9 @@ export function Game() {
       </Suspense>
       <Hud onLaunchWindow={(at) => { setLaunchWindow(at); go('launch'); }} />
       {screen === 'hub' && !tutorial && <MissionPanel />}
+      </div>
+      {!tutorial && screen !== 'crew' && screen !== 'codex' && <Echo />}
+      <div className="game-feedback-slot" data-feedback-slot />
       {(!firstDiscovery || screen !== 'pendulum') && <nav className="nav panel" data-tut="nav">
         {NAV.filter(n => n.screen !== 'crew' || !tutorial && !freeRoam).map((n) => (
           <button key={n.screen} data-tut={`nav-${n.label.toLowerCase()}`} className={`btn ghost ${screen === n.screen ? 'active' : ''}`} onClick={() => { if (n.screen === 'observatory') setOpenStars(stellar); go(n.screen); }}>
@@ -100,7 +104,6 @@ export function Game() {
           </button>
         ))}
       </nav>}
-      {!tutorial && screen !== 'crew' && screen !== 'codex' && <Echo />}
       <ActCard />
     </div>
   );

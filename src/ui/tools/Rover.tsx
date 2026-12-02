@@ -385,7 +385,9 @@ function MapView({ dist, target, departAt, arriveAt, R, t }: { dist: number; tar
           ctx.arc(p.x, p.y, (5 + Math.sin(now / 300)) * dpr, 0, Math.PI * 2);
           ctx.fill();
           ctx.font = `600 ${12 * dpr}px Inter`;
-          ctx.fillText(label, p.x + 10 * dpr, p.y - 8 * dpr);
+          const together=Math.hypot(a.x-b.x,a.y-b.y)<35*dpr;
+          ctx.textAlign='left';
+          ctx.fillText(label, p.x + 10 * dpr, p.y + (together && label==='Rover'?18:-8) * dpr);
         }
         ctx.fillStyle = 'rgba(200,215,240,0.8)';
         ctx.font = `${12 * dpr}px Inter`;

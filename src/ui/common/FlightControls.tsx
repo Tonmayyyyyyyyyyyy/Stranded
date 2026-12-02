@@ -146,14 +146,13 @@ export function FlightToolbar({ title, status, controls, tools, children, inline
   const resume = () => { controls.pause(false); if (!inline) document.querySelector<HTMLElement>('.flight-screen')?.focus({ preventScroll: true }); };
   return <>
     <header className={inline ? "inline-flight-toolbar" : "flight-toolbar panel"}>
-      <div><span className="meter-label">{title}</span><span className="flight-status">{status}</span></div>
+      <div className="flight-heading"><div><span className="meter-label">{title}</span><span className="flight-status">{controls.paused ? 'Flight paused · '+status : status}</span></div>{controls.paused&&!help&&<button className="btn small primary" onClick={resume}>Ready to fly</button>}</div>
       <div className="row">
         {tools}<AccessButton />
         <button className="btn small" onClick={() => controls.paused ? resume() : controls.pause(true)} aria-label={controls.paused ? 'Resume flight' : 'Pause flight'}>{controls.paused ? '▶ Resume' : 'Ⅱ Pause'}</button>
         <button className="btn small ghost" onClick={() => { controls.pause(true); setHelp(true); }}>Controls</button>
       </div>
     </header>
-    {controls.paused && !help && <div className={inline ? "inline-flight-paused" : "flight-paused panel"} role="status"><span>Flight paused</span><button className="btn small primary" onClick={resume}>Ready to fly</button></div>}
     {help && <Modal onClose={() => setHelp(false)}>
       <h2>Flight controls</h2>
       <p className="muted">Hold to steer. In powered flight the throttle stays where you set it. Pausing sets manual thrust to idle.</p>

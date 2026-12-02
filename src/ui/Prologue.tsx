@@ -8,7 +8,7 @@ import type { HopSnapshot } from '../game/surfaceMissions';
 // becomes the camp. The prologue can't kill you: ECHO takes over before a
 // crash. See docs/DESIGN-V2.md §9.1 and docs/STORY.md §5.1.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { descentHandoff, entryCondition, entryGuidance, entryLoads, ENTRY_HEAT_LIMIT, stepEntry, type EntryState } from '../engine/entry';
 import { arrivalPlanet } from '../game/arrivalFlight';
 import { clock } from '../game/clock';
@@ -38,6 +38,7 @@ import { modeOf } from '../game/modes';
 import { currentWorld } from '../game/sim';
 import { useGame, type CampInfo } from '../game/store';
 import { FlightAssistDialog, FlightButton, FlightThrottle, FlightToolbar, useFlightControls } from './common/FlightControls';
+import { useFlightDeckLayout } from './common/useFlightDeckLayout';
 import { AttitudeIndicator } from './common/AttitudeIndicator';
 import { AttitudeGuide, holdExplanation } from './common/AttitudeGuide';
 import { Modal } from './common/widgets';
@@ -260,25 +261,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     return () => { clearInterval(timer); window.removeEventListener('pagehide', save); document.removeEventListener('visibilitychange', save); };
   }, [hop]);
   const [stage, setStage] = useState<Stage>(sim.current.stage);
-  const deck = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const root = deck.current;
-    if (!root) return;
-    const toolbar=root.querySelector<HTMLElement>('.flight-toolbar'), instructions=root.querySelector<HTMLElement>('.prologue-echo');
-    const controls=root.querySelector<HTMLElement>('.prologue-controls'), skip=root.querySelector<HTMLElement>('.prologue-skip');
-    const layout=()=>{
-      const box=root.getBoundingClientRect(), instructionTop=(toolbar?.getBoundingClientRect().bottom??box.top+66)-box.top+12;
-      const compact=box.height<=520&&box.width>=600;
-      const top=compact?instructionTop:instructionTop+(instructions?.getBoundingClientRect().height??0)+12;
-      const bottom=Math.min(controls?.getBoundingClientRect().top??box.bottom-100,skip?.getBoundingClientRect().top??box.bottom)-box.top;
-      root.style.setProperty('--landing-instructions-top',`${instructionTop}px`);
-      root.style.setProperty('--landing-readouts-top',`${top}px`);
-      root.style.setProperty('--landing-readouts-height',`${Math.max(80,bottom-top-12)}px`);
-    };
-    const observer=new ResizeObserver(layout);
-    [root,toolbar,instructions,controls,skip].forEach(el=>{if(el)observer.observe(el);});
-    layout();return()=>observer.disconnect();
-  },[stage]);
+  const deck = useFlightDeckLayout(stage);
   const [attitude, setAttitude] = useState<{ hold: AttitudeHold; retrogradeDrop: RetrogradeIssue | null }>({ hold: sim.current.hold, retrogradeDrop: null });
   const manualThrottle = stage === 'descent' && !echoFly && !sim.current.rescued;
   const controls = useFlightControls({

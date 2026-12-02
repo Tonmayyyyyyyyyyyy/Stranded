@@ -49,7 +49,7 @@ export function Title() {
   const [campaign, setCampaign] = useState(false);
   const [startingJourney, setStartingJourney] = useState(false);
   const [roam, setRoam] = useState(false);
-  const [settings, setSettings] = useState<Settings>({ ...s.settings, pacingStudy: false });
+  const [settings, setSettings] = useState<Settings>({ ...s.settings, ...(!s.runId ? { difficulty: 'cadet', formulas: true, survival: false } as const : {}), pacingStudy: false });
   useEffect(() => setSettings(p => ({ ...p, sound: s.settings.sound, musicVolume: s.settings.musicVolume, effectsVolume: s.settings.effectsVolume })), [s.settings.sound, s.settings.musicVolume, s.settings.effectsVolume]);
   const [seedText, setSeedText] = useState('');
   const [expeditionChapter, setExpeditionChapter] = useState(1);
@@ -67,7 +67,8 @@ export function Title() {
   };
 
   return (
-    <div className="screen">
+    <div className="screen title-screen">
+      <div className="title-access"><AccessButton /></div>
       <CanvasView
         draw={({ ctx, w, h, dpr, now, dt }) => {
           // A slow dusk time-lapse over the demo system.
@@ -115,7 +116,7 @@ export function Title() {
               </button>
             )}
           </div>
-          <button className="btn" onClick={startFirstDiscovery}>Try an instrument · unscored practice</button><div><AccessButton /></div>
+          <button className="btn" onClick={startFirstDiscovery}>Try an instrument · unscored practice</button>
         </div>
       </div>
 

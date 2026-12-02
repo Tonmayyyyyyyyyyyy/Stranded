@@ -33,9 +33,9 @@ def start(page, title, module):
 
 def time_and_keep(page):
     page.get_by_role('button', name='Release', exact=True).click()
-    page.get_by_role('button', name='Start', exact=True).click()
+    page.get_by_role('button', name='Start stopwatch', exact=True).click()
     page.wait_for_timeout(200)
-    page.get_by_role('button', name='Stop', exact=True).click()
+    page.get_by_role('button', name='Stop stopwatch', exact=True).click()
     page.locator('.modal input').fill('1')
     page.get_by_role('button', name='Calculate g', exact=True).click()
     page.get_by_role('button', name='Keep reading', exact=True).click()

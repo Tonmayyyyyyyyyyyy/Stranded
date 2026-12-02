@@ -80,6 +80,8 @@ export function Pendulum() {
   const [elapsed, setElapsed] = useState(0);
   const [ask, setAsk] = useState<null | { time: number; environment: MeasurementEnvironment; technique: PendulumTechnique }>(null);
   const [nInput, setNInput] = useState('');
+  const timerFocus = useRef<HTMLDivElement>(null);
+  const focusTimer = () => timerFocus.current?.focus({ preventScroll: true });
   const [result, setResult] = useState<null | { g: number; T: number; N: number; time: number; L: number; amp: number; environment: MeasurementEnvironment; technique: PendulumTechnique }>(null);
 
   const phys = useRef({ th: 0, om: 0, swinging: false, dragging: false, releaseAngle: 0, releaseId: '', trail: [] as { x: number; y: number }[] });
@@ -134,6 +136,7 @@ export function Pendulum() {
   }, []);
 
   const toggleWatch = () => {
+    focusTimer();
     // Worn stopwatch challenge: the button registers up to 0.2 s late.
     const lag = hasChallenge(useGame.getState(), 'stopwatch') ? Math.random() * 200 : 0;
     if (!watch.current.running) {
@@ -165,6 +168,7 @@ export function Pendulum() {
     }
   };
   const tap = () => {
+    focusTimer();
     if (watch.current.running && !watch.current.automatic) {
       setTaps((n) => n + 1);
       sfx('tick');
@@ -184,6 +188,7 @@ export function Pendulum() {
   });
 
   const release = () => {
+    focusTimer();
     phys.current.th = amp * DEG;
     phys.current.om = 0;
     phys.current.releaseAngle = amp;
@@ -194,6 +199,7 @@ export function Pendulum() {
     flag('pend-released');
   };
   const stopSwing = () => {
+    if (watch.current.running) toast('Bob motion stopped. Stop the stopwatch separately; release and time again for a complete observation.');
     sfx('metal');
     phys.current.swinging = false;
     phys.current.th = 0;
@@ -206,8 +212,7 @@ export function Pendulum() {
     // Leave room for the HUD on top and the stopwatch below.
     const dpr = canvasDpr(window.devicePixelRatio || 1);
     const top = (hudHeight() + 14) * dpr;
-    const landscape = window.matchMedia('(min-width: 700px) and (max-width: 860px) and (max-height: 500px)').matches;
-    const bottom = (landscape ? 190 : 140) * dpr;
+    const bottom = ((timerFocus.current?.offsetHeight ?? 140) + 24) * dpr;
     // A transient resize or a short stacked stage must never invert the rig.
     const ppm = Math.max(dpr, (h - top - bottom) / 3.3);
     return { px: w / 2, py: top, ppm };
@@ -387,26 +392,26 @@ export function Pendulum() {
           }}
         />
         {celebrate && <div className="panel panel-pad pendulum-milestone" role="status" aria-label="Twenty-swing celebration"><b>✦ Twenty-swing observation kept</b><div>Technique milestone · cosmetic · 0 score points</div></div>}
-        <div className="panel panel-pad stage-bottom" style={{ padding: '8px 12px' }} data-tut="pend-watch">
+        <div ref={timerFocus} tabIndex={0} role="group" aria-label="Pendulum stopwatch" aria-describedby="pendulum-shortcuts" className="panel panel-pad stage-bottom pendulum-watch" style={{ padding: '8px 12px' }} data-tut="pend-watch">
           <div className="pendulum-clock" aria-label="Pendulum clock status">
             <b>Stopwatch: experiment seconds{speed === .5 ? " · ½× pace" : " · real time"}</b>
             <span>{clock.paused ? 'Expedition paused' : `Expedition: ${speed}×`} · saved warp: {WARPS[clock.warpIndex].label}</span>
           </div>
-          <div className="row" style={{ justifyContent: 'center', gap: 10, flexWrap: 'nowrap' }}>
+          <div className="pendulum-timer-actions">
             <div style={{ textAlign: 'center' }}>
               <div className="readout" style={{ minWidth: 120, fontSize: 24 }}>{fmtWatch(elapsed)}</div>
               <div className="muted" style={{ fontSize: 12 }}>full swings {watch.current.automatic && running ? 'counted' : 'tapped'}: {taps}</div>
             </div>
             <button className={`btn big ${running ? 'danger' : 'primary'}`} onClick={toggleWatch} style={{ minWidth: 86, padding: '10px 14px' }}>
-              {running ? 'Stop' : 'Start'}
+              {running ? 'Stop stopwatch' : 'Start stopwatch'}
             </button>
             <button className="btn big" aria-label="Count one full swing" onClick={tap} disabled={!running || watch.current.automatic} style={{ padding: '10px 14px' }}>
               +1
             </button>
           </div>
           {interrupted && <div className="amber" role="status" style={{ fontSize: 11, textAlign: 'center' }}>Timing interrupted while hidden. Release the bob and time again.</div>}
-          <div className="faint hide-phone" style={{ fontSize: 11, textAlign: 'center', marginTop: 4 }}>
-            Space = start/stop · C = count a swing
+          <div id="pendulum-shortcuts" className="faint" style={{ fontSize: 11, textAlign: 'center', marginTop: 4 }}>
+            With the stopwatch focused: Space = start/stop · C = count a swing
           </div>
         </div>
       </div>
@@ -443,7 +448,7 @@ export function Pendulum() {
               Release
             </button>
             <button className="btn" onClick={stopSwing} disabled={running || !!ask}>
-              Stop pendulum
+              Stop bob motion
             </button>
           </div>
           <div className="hint">
@@ -469,7 +474,7 @@ export function Pendulum() {
               <dt>Gravity g</dt>
               <dd className="blue">{fmt(result.g, 4)} m/s²</dd>
             </dl>
-            <div className="muted" style={{ fontSize: 12 }}>Instrument result with {result.environment.wind?.protection === 'windscreen' ? 'your windscreen' : result.environment.wind?.protection === 'echo' ? 'ECHO physical stabilization' : 'an exposed rig'}; no numerical wind correction was applied.</div>
+            <div className="muted" style={{ fontSize: 12 }}>Instrument result with {result.environment.wind?.protection === 'windscreen' ? 'your windscreen' : result.environment.wind?.protection === 'echo' ? 'automatic ECHO physical stabilization for this difficulty' : 'an exposed rig'}; no numerical wind correction was applied.</div>
             <GravityMeaning value={result.g} source="This instrument result" />
             <SanityWarning
               attempt={result}
@@ -519,7 +524,7 @@ export function Pendulum() {
       </div>
 
       {ask && (
-        <Modal>
+        <Modal onClose={()=>setAsk(null)}>
           <div data-tut="pend-count">
           <h2>How many full swings?</h2>
           <p className="muted">
@@ -573,7 +578,8 @@ function Scale({ trueL, nominal, value, onChange, disabled }: { trueL: number; n
   const drag = useRef(false);
   const set = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const p = canvasPoint(e);
-    onChange(x0 + (p.x / e.currentTarget.width) * span);
+    const measured = Math.max(x0, Math.min(x0 + span, x0 + (p.x / e.currentTarget.width) * span));
+    onChange(Number((Math.round(measured / .0005) * .0005).toFixed(4)));
   };
   return (
     <div className="stack"><div style={{ height: 96, position: 'relative', borderRadius: 10, overflow: 'hidden', border: '1px solid var(--panel-border)' }}>

@@ -1,10 +1,11 @@
 import { JourneyOptions } from './common/JourneyOptions';
+import { JournalButton } from './ExpeditionAlbum';
 import { leaveFlightPractice } from './common/flightPractice';
 import { ExperienceNotes } from './common/ExperienceNotes';
 import { PhotoButton } from './common/PhotoMode';
 import { ResumeButton } from './common/ResumeRecap';
 import { PacingReportButton } from './common/PacingReport';
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DAY } from '../engine/constants';
 import { variantOf } from '../engine/chapters';
 import { stellarEvidence } from '../game/stellarFix';
@@ -32,6 +33,13 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
   const mode = useMode();
   const { system: sys } = currentWorld();
   const [menu, setMenu] = useState(false);
+  const hud=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const root=document.documentElement,prior=root.style.getPropertyValue('--hud-h');
+    const measure=()=>root.style.setProperty('--hud-h',`${(hud.current?.getBoundingClientRect().height??54)+16}px`);
+    const observer=new ResizeObserver(measure);observer.observe(hud.current!);measure();
+    return()=>{observer.disconnect();if(prior)root.style.setProperty('--hud-h',prior);else root.style.removeProperty('--hud-h');};
+  },[]);
   const [eventsOpen, setEventsOpen] = useState(false);
   const ClockPanel = s.tutorial.active ? 'div' : 'button';
   const end = lifeSupportEnd(s, sys);
@@ -58,7 +66,7 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
 
   return (
     <>
-      <div className="hud">
+      <div className="hud" ref={hud}>
         <ClockPanel className={`panel hud-block hud-time${s.tutorial.active ? '' : ' hud-time-button'}`} data-tut="hud-time"
           type={s.tutorial.active ? undefined : 'button'} aria-label={s.tutorial.active ? undefined : 'Next event'}
           title={s.tutorial.active ? undefined : 'Open scheduled events'} onClick={s.tutorial.active ? undefined : () => setEventsOpen(true)}>
@@ -78,6 +86,7 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
               )}
               {!s.tutorial.active && <span className="hud-time-caret hide-phone" aria-hidden="true"> ▾</span>}
             </span>
+            <span className="compact-life">Life: {s.tutorial.active||s.settings.freeRoam?'∞':`${fmt(daysLeft,0)} d`}</span>
           </span>
         </ClockPanel>
         <div className="panel hud-block warp" data-tut="hud-warp">
@@ -182,13 +191,13 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
       {menu && (
         <Modal top onClose={() => setMenu(false)}>
           <h2>Expedition</h2><JourneyOptions onNavigate={() => setMenu(false)} />{s.practiceReturn && <button className="btn" onClick={leaveFlightPractice}>Return to my preserved expedition</button>}
-          <div className="row cruise-wrap"><PhotoButton /><ResumeButton /><ExperienceNotes /></div>
+          <div className="row cruise-wrap"><PhotoButton /><ResumeButton /><ExperienceNotes /></div><JournalButton />
           <button className="btn small" onClick={() => { s.set({ schoolOpen: { chapter: s.chapter } }); setMenu(false); }}>Open Flight School</button>
           <dl className="kv" style={{ margin: '8px 0 12px' }}>
             <dt>System seed</dt>
             <dd>{s.seed}</dd>
             <dt>Mode</dt>
-            <dd>{s.settings.freeRoam ? 'Free Roam' : mode.name}</dd>
+            <dd>{s.firstDiscovery ? 'Instrument practice · unscored' : s.settings.freeRoam ? 'Free Roam · unscored' : mode.name}</dd>
             <dt>Survival mode</dt>
             <dd>{s.settings.survival ? 'on' : 'off'}</dd>
             <dt>Fuel budget</dt>

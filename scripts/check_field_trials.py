@@ -5,9 +5,9 @@ from playwright.sync_api import expect, sync_playwright
 def measure(page, seconds, keep=True):
     page.locator('[data-tut="pend-scale"] canvas').click(position={'x': 100, 'y': 20})
     page.get_by_role('button', name='Release', exact=True).click()
-    page.get_by_role('button', name='Start', exact=True).click()
+    page.get_by_role('button', name='Start stopwatch', exact=True).click()
     page.wait_for_timeout(seconds * 1000)
-    page.get_by_role('button', name='Stop', exact=True).click()
+    page.get_by_role('button', name='Stop stopwatch', exact=True).click()
     page.locator('.modal input').fill('5')
     page.get_by_role('button', name='Calculate g', exact=True).click()
     if keep:

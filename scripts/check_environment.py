@@ -22,10 +22,10 @@ def setup(page, mode, screen, episode='wind', chapter=1, legacy=False):
 def keep_timing(page):
     page.locator('[data-tut="pend-scale"] canvas').click(position={'x':100,'y':20})
     page.get_by_role('button',name='Release',exact=True).click()
-    page.get_by_role('button',name='Start',exact=True).click()
+    page.get_by_role('button',name='Start stopwatch',exact=True).click()
     assert page.get_by_role('button',name='Remove windscreen',exact=True).is_disabled()
     page.wait_for_timeout(250)
-    page.get_by_role('button',name='Stop',exact=True).click()
+    page.get_by_role('button',name='Stop stopwatch',exact=True).click()
     page.locator('.modal input').fill('1')
     page.get_by_role('button',name='Calculate g',exact=True).click()
     # Changing setup after the measurement must not rewrite its provenance.

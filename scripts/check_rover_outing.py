@@ -59,6 +59,7 @@ with sync_playwright() as p:
         expect(page.get_by_role('slider', name='Rover route distance in kilometres')).to_have_value('500')
         page.get_by_role('button', name='Drive', exact=True).click()
         page.reload(wait_until='networkidle')
+        if page.get_by_role('button',name='Resume expedition',exact=True).count():page.get_by_role('button',name='Resume expedition',exact=True).click()
         assert page.evaluate('__game.getState().roverOuting') == saved
         assert page.evaluate('__game.getState().parallaxPair===null')
         outing.get_by_role('button', name='Wait to planned time', exact=True).click()

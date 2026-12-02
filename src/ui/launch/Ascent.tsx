@@ -18,6 +18,7 @@ import { currentWorld } from '../../game/sim';
 import { useGame } from '../../game/store';
 import { drawStarship } from '../../render/ship';
 import { CanvasView } from '../common/CanvasView';
+import { useFlightDeckLayout } from '../common/useFlightDeckLayout';
 import { FlightAssistDialog, FlightButton, FlightThrottle, FlightToolbar, useFlightControls } from '../common/FlightControls';
 import { flightSensitivity } from '../../game/flightInput';
 import { completeManualFlight, manualFlightRequired, markFlightAssisted } from '../../game/piloting';
@@ -156,8 +157,9 @@ export function Ascent() {
     }
   }
 
+  const deck = useFlightDeckLayout(done);
   return (
-    <div className="screen flight-screen ascent-screen" role="region" aria-label="Ascent flight" tabIndex={-1}>
+    <div ref={deck} className="screen flight-screen ascent-screen" role="region" aria-label="Ascent flight" tabIndex={-1}>
       <CanvasView
         draw={({ ctx, w, h, dpr, dt }) => {
           update(Math.min(dt, 0.05));

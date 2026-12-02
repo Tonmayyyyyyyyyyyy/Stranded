@@ -2,16 +2,17 @@ import { LessonArtifactContext } from './lessonArtifact';
 import type { DiscoveryArtifact } from '../../game/schoolRewards';
 import { SchoolProgress } from '../SchoolRewards';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { sfx } from '../../game/audio';
 import { anchors, exitTutorial } from '../../game/tutorial';
 import { clock, setWarp } from '../../game/clock';
 import { useGame } from '../../game/store';
-import { LESSONS, type LessonId } from './lessons';
+import { LESSONS, lessonNeedsPractice, type LessonId } from './lessons';
 import { STEPS, type TutStep } from './steps';
 import { recordTraining } from '../../game/training';
 import { finishSchoolExercise, schoolExerciseComplete } from './schoolPractice';
 import { leaveFlightPractice } from '../common/flightPractice';
+import { Modal } from '../common/widgets';
+import { holdPresentation } from '../../game/presentationPause';
 
 /** Render **bold** markup. */
 export function rich(text: string): ReactNode {
@@ -58,13 +59,14 @@ export function LessonModal({ id, onClose }: { id: LessonId; onClose: () => void
   const L = LESSONS[id];
   const artifact = useRef<DiscoveryArtifact | undefined>(undefined);
   const attempt = useMemo(() => `${id}:${Date.now()}`, [id]);
-  const requiresPractice = ['cruise-navigation', 'course-correction', 'atmospheric-entry', 'max-q', 'landing-latitude', 'ice-prospecting', 'energy-loops', 'mars-chemistry'].includes(id);
+  const requiresPractice = lessonNeedsPractice(id);
   const [practiceComplete, setPracticeComplete] = useState(false);
   const registerArtifact = useCallback((value?: DiscoveryArtifact) => {
     artifact.current = value ? { ...value, attempt } : undefined;
     if (requiresPractice) setPracticeComplete(!!value);
   }, [requiresPractice, attempt]);
   useEffect(() => {
+    const release = holdPresentation();
     const wasPaused = clock.paused;
     const runId = useGame.getState().runId;
     clock.paused = true;
@@ -72,30 +74,22 @@ export function LessonModal({ id, onClose }: { id: LessonId; onClose: () => void
     const s = useGame.getState();
     if (!s.tutorial.lessons.includes(id)) useGame.setState({ tutorial: { ...s.tutorial, lessons: [...s.tutorial.lessons, id] } });
     recordTraining(`lesson:${id}`, 'started');
-    return () => { if (useGame.getState().runId === runId) { clock.paused = wasPaused; clock.emit(); } };
+    return () => { release(); if (useGame.getState().runId === runId) { clock.paused = wasPaused; clock.emit(); } };
   }, [id]);
-  // Portal to <body> so the lesson sits above every screen's stacking context.
-  return createPortal(
-    <div className="lesson-back" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="lesson-modal panel">
+  return <Modal className="lesson-modal" backdropClassName="lesson-back" closeLabel="Close lesson" onClose={onClose} label={L.title}>
         <div className="row between" style={{ marginBottom: 6 }}>
           <span className="chip">
             {L.icon} Interactive lesson
           </span>
-          <button className="btn small ghost" onClick={onClose} aria-label="Close lesson">
-            ✕
-          </button>
         </div>
+        {requiresPractice && <p className="callout tip">Try the activity below. “Got it” becomes available after you make the required observation or complete its trial. You can close the lesson and return later.</p>}
         <LessonArtifactContext.Provider value={registerArtifact}><L.C /></LessonArtifactContext.Provider>
         <div className="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
           <button className="btn primary" disabled={requiresPractice && !practiceComplete} onClick={() => { recordTraining(`lesson:${id}`, 'completed', false, artifact.current); onClose(); }}>
             Got it
           </button>
         </div>
-      </div>
-    </div>,
-    document.body,
-  );
+    </Modal>;
 }
 
 export function Tutorial() {
@@ -118,6 +112,8 @@ export function Tutorial() {
   const [lesson, setLesson] = useState<LessonId | null>(null);
   const [mini, setMini] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(()=>{if(card.current)card.current.scrollTop=0;},[idx]);
   const [extra, setExtra] = useState<'warn' | 'tip' | null>(null);
   const done = step.done ? step.done(s) : false;
   const goalSteps = STEPS.slice(first, last + 1).filter((item) => item.done);
@@ -232,6 +228,7 @@ export function Tutorial() {
     cardStyle.maxHeight = `max(72px, calc(${box.y - 16}px - var(--hud-h) - var(--safe-top)))`;
   }
 
+  if (mini && !phone && !box) { cardStyle.left=16;cardStyle.top='calc(var(--hud-h) + 8px + var(--safe-top))';cardStyle.bottom='auto';cardStyle.transform='none'; }
   const missingTarget = step.target && !box && step.screen && s.screen !== step.screen && s.phase === 'play';
   const progress = (idx - first + 1) / (last - first + 1);
   const chapters = [...new Set(STEPS.map((x) => x.chapter))];
@@ -245,8 +242,8 @@ export function Tutorial() {
           {arrow.ch}
         </div>
       )}
-      <div className={`tut-card panel ${mini ? 'mini' : ''} ${box ? '' : 'free'} ${observationGuide ? 'observation-guide' : ''}`} style={cardStyle} role="dialog" aria-label="Flight School">
-        <div className="row between">
+      <div ref={card} className={`tut-card panel ${mini ? 'mini' : ''} ${box ? '' : 'free'} ${observationGuide ? 'observation-guide' : ''}`} style={cardStyle} role="dialog" aria-label="Flight School">
+        <div className="row between tut-card-header">
           <span className="meter-label" style={{ color: 'var(--amber)' }}>
             🎓 Flight School · {session ? `${idx - first + 1}/${last - first + 1}` : `${chapterNo}/${chapters.length}`} {step.chapter}
           </span>
@@ -366,8 +363,7 @@ export function Tutorial() {
       </div>
       {lesson && <LessonModal id={lesson} onClose={() => setLesson(null)} />}
       {confirmExit && (
-        <div className="modal-back" style={{ zIndex: 96 }} onPointerDown={(e) => e.target === e.currentTarget && setConfirmExit(false)}>
-          <div className="modal panel">
+        <Modal onClose={()=>setConfirmExit(false)}>
             <h2>Leave Flight School?</h2>
             <p className="muted">{session ? 'Your expedition will be restored. Return now to leave this exercise in progress, or explicitly skip it for now. You can repeat it from Flight School at any time.' : 'You can keep playing this system without the guide, or go back to the title screen. Lessons stay available in the Codex.'}</p>
             <div className="row" style={{ justifyContent: 'flex-end' }}>
@@ -375,7 +371,7 @@ export function Tutorial() {
                 Stay
               </button>
               {session ? <>
-                <button className="btn" onClick={leaveFlightPractice}>Return to library</button>
+                <button className="btn" onClick={()=>{leaveFlightPractice();useGame.getState().set({schoolOpen:{}});}}>Return to library</button>
                 <button className="btn primary" onClick={() => finishSchoolExercise(true)}>Skip exercise for now</button>
               </> : <><button className="btn" onClick={() => (exitTutorial(), setConfirmExit(false))}>
                 Continue without guide
@@ -385,8 +381,7 @@ export function Tutorial() {
               </button>
               </>}
             </div>
-          </div>
-        </div>
+        </Modal>
       )}
     </>
   );

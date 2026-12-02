@@ -20,7 +20,7 @@ function EchoLineView({ speaker, text, mood, onDone, inTool }: { speaker: Voice;
       <CrewPortrait who={speaker} size={50} />
       <div style={{ flex: 1 }}>
         <div className="name">{CREW[speaker].name}</div>
-        <div className="text">{tw.shown}</div>
+        <div className="text crew-message-text"><span aria-hidden="true" className="message-size">{text}</span><span>{tw.shown}</span></div>
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button className="btn small primary" onClick={(e) => (e.stopPropagation(), tw.done ? onDone() : tw.finish())}>
             {tw.done ? 'Got it' : 'Skip'}
