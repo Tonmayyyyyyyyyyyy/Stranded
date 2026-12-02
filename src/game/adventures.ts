@@ -16,7 +16,7 @@ export const ADVENTURES:Adventure[]=[
  {id:'blue-crossing',title:'The Blue Crossing',crew:'june',tag:'Ice driving · momentum',intro:'“Follow the blue poles across the shelf. Small changes before the turn. The ice does not care how hard you ask it to stop.”',goal:'Drive through the three survey gates in order, stop within 22 m of the far shelter below 0.7 m/s, then press E or Couple / collect / dock to finish. Ice offers much less traction than rock; enter the turns slowly.',science:'The ice zone reduces both acceleration and braking. Momentum cannot be cancelled instantly; stopping distance is approximately v²/(2a). Marked routes avoid the fragile edge.',epilogue:'June plants the final route flag. “The next crossing will be easier. Because somebody came first.”'},
 ];
 export const ADVENTURE_VERSION=1;
-export interface AdventureState {id:AdventureId;version:number;seed:number;t:number;x:number;y:number;vx:number;vy:number;energy:number;impulse:number;integrity:number;stage:number;hold:number;travel:number;handled:number;aim:number;elevation:number;load:number;assisted:boolean;done:boolean;failed:string;note:string;trace:[number,number][];frames:{at:number;aim:number;elevation:number}[];bearings:{x:number;y:number;angle:number}[];}
+export interface AdventureState {id:AdventureId;version:number;seed:number;t:number;x:number;y:number;vx:number;vy:number;energy:number;impulse:number;integrity:number;stage:number;hold:number;travel:number;handled:number;aim:number;elevation:number;load:number;assisted:boolean;done:boolean;failed:string;note:string;trace:[number,number][];frames:{at:number;aim:number;elevation:number}[];bearings:{x:number;y:number;angle:number;at?:number}[];}
 export interface AdventureControls {x:number;y:number;brake:boolean;throttle:number;action:boolean;aim:number;elevation:number;load:number;}
 export interface AdventureResult {id:AdventureId;seed:number;version:number;stars:number;assisted:boolean;elapsed:number;energy:number;integrity:number;travel:number;frames:AdventureState['frames'];trace:[number,number][];}
 export interface AdventureProfile {saves:Partial<Record<AdventureId,AdventureState>>;results:AdventureResult[];}
@@ -84,7 +84,7 @@ function step(s:AdventureState,u:AdventureControls,dt:number):AdventureState {
  }else if(s.id==='ghost-signal'){
    const target=ghostPosition(s),bearing=Math.atan2(target.x-s.x,s.y-target.y)*180/Math.PI;
    if(s.stage<3){const p=stations[s.stage];const lock=near(s,p.x,p.y,20)&&speed(s)<.25&&Math.abs(angleDifference(s.aim,bearing))<6;
-     s.hold=lock?s.hold+dt:0;if(s.hold>=2){s.bearings.push({x:s.x,y:s.y,angle:s.aim});s.stage++;s.hold=0;s.handled++;s.note=s.stage<3?'Bearing stored. Move to the next station.':'Three timed bearings acquired; the drone’s position beacon is decoded. Follow it and recover the recorder slowly.';}
+     s.hold=lock?s.hold+dt:0;if(s.hold>=2){s.bearings.push({x:s.x,y:s.y,angle:s.aim,at:s.t});s.stage++;s.hold=0;s.handled++;s.note=s.stage<3?'Bearing stored. Move to the next station.':'Three timed bearings acquired; the drone’s position beacon is decoded. Follow it and recover the recorder slowly.';}
    }else if(u.action&&near(s,target.x,target.y,24)&&stopped){s.done=true;s.note='Signal recorder recovered.';}
  }else if(isCamera(s)){
    const inPosition=near(s,390,105,24),steady=speed(s)<.25,aimed=Math.abs(angleDifference(s.aim,90))<4&&Math.abs(s.elevation-starAltitude(s))<3;

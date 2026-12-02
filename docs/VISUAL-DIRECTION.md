@@ -42,3 +42,5 @@ Keep the visual/scientific review separate from playability and enjoyment. One d
 ## Implemented follow-up
 
 Shared naturalistic crew portraits, vehicle/building bodies and terrain materials now serve the reported camp, flight, driving, dialogue and adventure scenes. Vale’s recorded exposure and eclipse memories use procedural angular geometry; giant/blue phase imagery follows the actual observer and capture date. See [asset provenance and rendering limits](ART-ASSETS.md) and the [before/after evidence](../reports/internal-playtest-followup.md). These changes address the reported scenes; they do not certify every later environment, native Apple rendering or human aesthetic acceptance.
+
+The [omission audit](../reports/playtest-omission-audit.md) also replaces the remaining flat parachute wedges with curved, shaded fabric panels and seams, while retaining chute/drag state and suspension anchors.

@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest';
-import { ADVENTURES,advanceAdventure,newAdventure,adventureResult,freshAdventures,keepAdventure,recorderPosition, type AdventureState, type AdventureControls } from '../src/game/adventures';
+import { ADVENTURES,advanceAdventure,newAdventure,adventureResult,freshAdventures,keepAdventure,recorderPosition,ghostPosition,stations, type AdventureState, type AdventureControls } from '../src/game/adventures';
 const input:AdventureControls={x:0,y:0,brake:false,throttle:0,action:false,aim:90,elevation:2,load:900};
 const seconds=(s:AdventureState,n:number,u:Partial<AdventureControls>={})=>{for(let i=0;i<n*10;i++)s=advanceAdventure(s,{...input,...u},.1);return s;};
 describe('nine hands-on crew adventures',()=>{
@@ -21,6 +21,23 @@ describe('nine hands-on crew adventures',()=>{
  it('uses traction for braking and vibration for fragile transport',()=>{
    const ice=seconds({...newAdventure('blue-crossing'),x:220,y:90,vx:3},3,{brake:true}),rock=seconds({...newAdventure('blue-crossing'),x:40,y:90,vx:3},3,{brake:true});expect(ice.vx).toBeGreaterThan(rock.vx+1);
    const rough=seconds({...newAdventure('glass-garden'),stage:1,x:230,y:170,vx:4},5),smooth=seconds({...newAdventure('glass-garden'),stage:1,x:230,y:80,vx:4},5);expect(rough.integrity).toBeLessThan(smooth.integrity);
+ });
+ it('retains acquisition times and entered bearings for a moving source without inventing legacy dates',()=>{
+   let s={...newAdventure('ghost-signal'),t:30};
+   for(const p of stations){
+     s={...s,x:p.x,y:p.y,vx:0,vy:0};
+     for(let i=0;i<21;i++){
+       const target=ghostPosition(s),aim=Math.atan2(target.x-s.x,s.y-target.y)*180/Math.PI;
+       s=advanceAdventure(s,{...input,aim},.1);
+     }
+     s={...s,t:s.t+20};
+   }
+   expect(s.bearings).toHaveLength(3);
+   s.bearings.forEach((b,i)=>{expect(b.at!).toBeGreaterThanOrEqual(32+i*22.1-1e-9);expect(b.at!).toBeLessThan(32.05+i*22.1);});
+   const saved=JSON.parse(JSON.stringify(keepAdventure(freshAdventures(),s))).saves['ghost-signal'];
+   expect(saved.bearings).toEqual(s.bearings);
+   const legacy={...s,bearings:[{x:155,y:130,angle:-45}]};
+   expect(keepAdventure(freshAdventures(),legacy).saves['ghost-signal']!.bearings[0].at).toBeUndefined();
  });
  it('gates photographs on site, steady aim and observing phase',()=>{
    const s={...newAdventure('dawn-vale'),t:145};expect(advanceAdventure(s,{...input,action:true},.1).done).toBe(false);

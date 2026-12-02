@@ -4,6 +4,8 @@
 
 The coordinator reviewed the six saved handoffs, action records, notes, reported screenshots and consolidated findings. There are no six final reports: the agents stopped with a workspace-credit error. No new independent persona run or complete campaign is claimed here.
 
+The subsequent [omission audit](playtest-omission-audit.md) found and addressed the leftover canopy, numeric/timestamped bearing log and assistance-disclosure omissions. It also records two unverified usability concerns from the narrative reports.
+
 ## Changes addressing the remaining findings
 
 | Finding | Implemented change | Evidence / boundary |
