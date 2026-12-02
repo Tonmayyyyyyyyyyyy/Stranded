@@ -219,11 +219,11 @@ function NodePanel({ k, derivedEst, onSelectInput }: { k: QuantityKey; derivedEs
           <div className="row" style={{ alignItems: 'flex-end' }}>
             <div className="field" style={{ flex: 1.3 }}>
               <label>Value ({info.unit})</label>
-              <input key={`v-${k}-${e?.value}`} className="input" inputMode="decimal" defaultValue={e ? sig(toDisplay(k, e.value), 7) : ''} onBlur={(ev) => edit('value', ev.target.value)} />
+              <input aria-label={`${info.symbol} value in ${info.unit}`} key={`v-${k}-${e?.value}`} className="input" inputMode="decimal" defaultValue={e ? sig(toDisplay(k, e.value), 7) : ''} onBlur={(ev) => edit('value', ev.target.value)} />
             </div>
             <div className="field" style={{ flex: 1 }}>
               <label>± error</label>
-              <input key={`s-${k}-${e?.sigma}`} className="input" inputMode="decimal" defaultValue={e ? sig(toDisplay(k, e.sigma), 3) : ''} onBlur={(ev) => edit('sigma', ev.target.value)} />
+              <input aria-label={`${info.symbol} uncertainty in ${info.unit}`} key={`s-${k}-${e?.sigma}`} className="input" inputMode="decimal" defaultValue={e ? sig(toDisplay(k, e.sigma), 3) : ''} onBlur={(ev) => edit('sigma', ev.target.value)} />
             </div>
           </div>
           {s.settings.freeRoam && s.settings.showTruth && (
@@ -234,15 +234,15 @@ function NodePanel({ k, derivedEst, onSelectInput }: { k: QuantityKey; derivedEs
           )}
           {DATED_QUANTITIES.includes(k as PrimaryKey) && <>
             <ObservationDate at={e?.at} />
-            <label className="field">Observation day (optional)<input className="input" aria-label="Observation day" type="number" step="any" key={`at-${k}-${e?.at}`} defaultValue={e?.at !== undefined && Number.isFinite(e.at) ? String(e.at / DAY) : ''} disabled={!e} onBlur={(ev) => {
+            <label className="field">Elapsed observing day (optional; 0 = expedition Day 1)<input className="input" aria-label="Elapsed observing day" type="number" step="any" key={`at-${k}-${e?.at}`} defaultValue={e?.at !== undefined && Number.isFinite(e.at) ? Number((e.at / DAY).toFixed(4)) : ''} disabled={!e} onBlur={(ev) => {
               if (!e) return;
               const text = ev.target.value, day = Number(text);
               if (text !== '' && (!Number.isFinite(day) || !Number.isFinite(day * DAY))) return;
               s.setSheet(k as PrimaryKey, { ...e, at: text === '' ? undefined : day * DAY }); checkMissions();
             }} /></label>
           </>}
-          {stats && k === 'dPar' && <div className="faint">{stats.n} kept dated observation{stats.n === 1 ? '' : 's'} in the rover log. The selected separation is sent with its own date.</div>}
-          {stats && k !== 'dPar' && (
+          {stats && DATED_QUANTITIES.includes(k as PrimaryKey) && <div className="faint">{stats.n} kept dated observation{stats.n === 1 ? '' : 's'} in the instrument log. Use the selected observation with its own date; changing quantities from different dates are not averaged.</div>}
+          {stats && !DATED_QUANTITIES.includes(k as PrimaryKey) && (
             <div className="muted" style={{ fontSize: 12 }}>
               Log: {stats.n} kept reading{stats.n > 1 ? 's' : ''}, mean {sig(toDisplay(k, stats.mean), 5)}
               {stats.n > 1 ? `, scatter-based error ±${sig(toDisplay(k, stats.se), 2)}` : ''} {info.unit}

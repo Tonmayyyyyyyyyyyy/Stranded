@@ -7,6 +7,7 @@ import { resumeRecap } from '../src/game/resumeRecap';
 import { STEPS } from '../src/ui/tutorial/steps';
 import { sendFromReadings } from '../src/game/tutorial';
 import { finishSchoolExercise } from '../src/ui/tutorial/schoolPractice';
+import { reviewEvidence } from '../src/game/evidenceReview';
 
 it('keeps both paused and running states when the selected warp changes',()=>{
  const before={paused:clock.paused,warpIndex:clock.warpIndex};
@@ -38,4 +39,8 @@ it('labels Basic Training assistance from automatic counting even when no teachi
   useGame.setState({practiceReturn:null,schoolSession:{id:'basic',start:0,end:STEPS.length-1,completedSteps:STEPS.map(step=>step.id),assisted:false},readings:[{id:'counted',key:'g',at:1,value:9.8,kept:true,note:'',pendulum:{length:1.5,period:2.46,technique:{source:'manual',releaseId:'one',angle:6,turns:20,counter:'automatic'}}}] as never});
   finishSchoolExercise();expect(useGame.getState().training['exercise:basic']?.assisted).toBe(true);expect(useGame.getState().schoolRewards.patches['exercise:basic'].assisted).toBe(true);
  }finally{useGame.setState(s);vi.unstubAllGlobals();}
+});
+it('does not recommend a fictitious cross-date angular mean in crew evidence review',()=>{
+ const s=useGame.getState(),review=reviewEvidence({...s,sheet:{alpha2:{value:18*DEG/3600,sigma:DEG/3600,at:150*DAY}},readings:[{id:'a',key:'alpha2',kept:true,value:28.3*DEG/3600,at:100*DAY,note:''},{id:'b',key:'alpha2',kept:true,value:18*DEG/3600,at:150*DAY,note:''}]},'alpha2','standard')!;
+ expect(review.facts.join(' ')).not.toContain('23.15');expect(review.facts.join(' ')).not.toContain('average');expect(review.next.join(' ')).toContain('one dated observation');
 });

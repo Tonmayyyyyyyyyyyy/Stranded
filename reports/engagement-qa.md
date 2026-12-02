@@ -30,7 +30,7 @@ Screenshots, synthetic saves and feedback stay in `work/`. Do not edit app sourc
 
 ## Verified functional run
 
-- **472 tests in 82 files passed**, with TypeScript and the production build passing.
+- **473 tests in 82 files passed**, with TypeScript and the production build passing.
 - The real first-discovery loop, intermediate reload, original expedition restoration, local notes download, route navigation and formula restrictions passed with zero JavaScript errors.
 - Desktop and 390×744 touch entry passed; 130% text kept the guide within the phone width and its control-finding button operated. Free Roam and the preserved-expedition return remain accessible.
 - The broader presentation regression and desktop/mobile crew-story regression passed. Production offline restart/update passed with 86 cached local files and retained save/recovery/photo data.

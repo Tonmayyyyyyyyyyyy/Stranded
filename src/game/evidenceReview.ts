@@ -1,6 +1,7 @@
 import { DAY } from '../engine/constants';
 import { deriveAll, derivedFor, keysFor, QUANTITY_INFO, uncertaintyBudget, type ChainVariant, type Estimate, type PrimaryKey, type QuantityKey } from '../engine/chain';
 import { readingStats, type GameState } from './store';
+import { DATED_QUANTITIES, observationDay } from './distanceScale';
 import { conditionUncertainty } from './measurementEnvironment';
 import { showQuantity, sig, toDisplay } from './format';
 const uncertainty = (key: QuantityKey, value: number) => `${sig(toDisplay(key, value), 2)} ${QUANTITY_INFO[key].unit}`;
@@ -22,7 +23,13 @@ export function reviewEvidence(s: Evidence, key: QuantityKey, variant: ChainVari
   const def = derivedFor(variant)[key as keyof ReturnType<typeof derivedFor>];
   const relevant = def ? def.inputs : [key as PrimaryKey];
   const readings = s.readings.filter((r) => relevant.includes(r.key) && r.kept);
-  const stats = readingStats(readings, key as PrimaryKey);
+  const dated=DATED_QUANTITIES.includes(key as PrimaryKey);
+  const stats = dated?null:readingStats(readings, key as PrimaryKey);
+  if(dated){
+    facts.push(`${readings.length} kept dated observations are available. Your entry is ${showQuantity(key,e.value)} at ${observationDay(e.at)}.`);
+    why.push('A changing distance or angular size belongs to its observing epoch. Averaging different dates does not create a single physical observation.');
+    next.push('Choose one dated observation, or document a justified model-based reduction to a common epoch. Record the corresponding date and uncertainty.');
+  }
   if (key === 'R1' && s.shadows.length) {
     facts.push(`${s.shadows.length} saved shadow observations are available for an independent radius method.`);
     why.push('The shadow method needs matched local-noon observations and a known north–south baseline. A horizon result is not an independent calibration of itself.');
