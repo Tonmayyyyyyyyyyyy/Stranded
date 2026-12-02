@@ -80,19 +80,19 @@ export function Title() {
           {canContinue && (
             <ResumeButton className="btn primary big" label={inTutorial ? 'Continue Flight School' : 'Continue'} onResume={() => useGame.setState({ phase: s.resumePhase ?? 'play' })} />
           )}
-          <button className={`btn big ${canContinue ? '' : 'primary'}`} onClick={() => { setStartingJourney(true); setCampaign(true); }}>Start journey</button>
+          <button className={`btn big menu-primary-route ${canContinue ? '' : 'primary'}`} onClick={() => { setStartingJourney(true); setCampaign(true); }}>Start journey</button>
           <p className="muted" style={{fontSize:12,margin:0}}>Landing → camp → your first discovery. Meet the crew and begin the journey home.</p>
-          <button className={`btn big ${canContinue ? '' : 'amber'}`} onClick={() => s.set({ schoolOpen: {} })}>
-            🎓 Flight School <span style={{ fontWeight: 500, fontSize: 13, opacity: 0.8 }}>· guided practice</span>
+          <button className={`btn big school-primary-route ${canContinue ? '' : 'amber'}`} onClick={() => s.set({ schoolOpen: {} })}>
+            Flight School <span style={{ fontWeight: 500, fontSize: 13, opacity: 0.8 }}>· guided practice</span>
           </button>
           <button className="btn big" onClick={() => { setStartingJourney(false); setCampaign(true); }}>
-            📖 Campaign
+            Campaign
           </button>
           <button className="btn big" onClick={() => setSetup(true)}>
             Single expedition
           </button>
           <button className="btn big" onClick={() => setRoam(true)}>
-            🔭 Free Roam
+            Free Roam
           </button>
           <button className="btn big" onClick={()=>setAdventures(true)}>Crew adventures · nine short journeys</button>
           <div className="row" style={{ gap: 8, justifyContent: 'center' }}>
@@ -158,7 +158,7 @@ export function Title() {
       )}
 
       {roam && <FreeRoamModal onClose={() => setRoam(false)} />}
-      {campaign && <CampaignModal initialChapter={startingJourney ? 1 : undefined} settings={settings} setSettings={setSettings} onClose={() => setCampaign(false)} />}
+      {campaign && <CampaignModal journey={startingJourney} initialChapter={startingJourney ? 1 : undefined} settings={settings} setSettings={setSettings} onClose={() => setCampaign(false)} />}
 
       {atlas && (
         <Modal onClose={() => setAtlas(false)} className="atlas-modal">
@@ -345,12 +345,14 @@ function ModeSettings({ settings, setSettings, chapter }: { settings: Settings; 
 
 /** Chapters in order; each opens when the previous one is completed. Lessons are optional. */
 function CampaignModal({
+  journey = false,
   initialChapter,
   settings,
   setSettings,
   onClose,
 }: {
   initialChapter?: number;
+  journey?: boolean;
   settings: Settings;
   setSettings: (s: Settings) => void;
   onClose: () => void;
@@ -411,7 +413,7 @@ function CampaignModal({
             Chapter {ch.n}
           </div>
           <h2>{ch.title}</h2>
-          <div className="stack" style={{ gap: 6, margin: '6px 0 10px' }}>
+          {journey&&ch.n===1?<section className="journey-brief"><h3>Your first goal: land safely</h3><p>Steady the ship, choose a landing site and bring the crew down. Then meet them at camp and make your first gravity measurement. Each next step opens when you need it.</p><details><summary>Where this chapter leads</summary>          <div className="stack" style={{ gap: 6, margin: '6px 0 10px' }}>
             <div style={{ fontSize: 14 }}>
               <b>New idea:</b> {ch.idea}
             </div>
@@ -419,11 +421,19 @@ function CampaignModal({
               <b>The catch:</b> {ch.twist}
             </div>
           </div>
+</details></section>:<div className="stack" style={{ gap: 6, margin: '6px 0 10px' }}>
+            <div style={{ fontSize: 14 }}>
+              <b>New idea:</b> {ch.idea}
+            </div>
+            <div className="muted" style={{ fontSize: 13 }}>
+              <b>The catch:</b> {ch.twist}
+            </div>
+          </div>}
           {(
             <div className="callout tip" style={{ margin: '0 0 10px' }}>
               <b>Optional training</b>
               <button className="btn small" onClick={() => s.set({ schoolOpen: { chapter: ch.n } })}>Train first · recommended modules</button>
-              <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+              {journey&&ch.n===1?<details><summary>See the optional lessons</summary>              <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
                 {ch.lessons.map((l) => (
                   <button key={l} className="btn small" onClick={() => setLesson(l)}>
                     {LESSONS[l].icon} {LESSONS[l].title}
@@ -431,12 +441,21 @@ function CampaignModal({
                   </button>
                 ))}
               </div>
+</details>:<div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                {ch.lessons.map((l) => (
+                  <button key={l} className="btn small" onClick={() => setLesson(l)}>
+                    {LESSONS[l].icon} {LESSONS[l].title}
+                    {s.tutorial.lessons.includes(l) ? ' ✓' : ''}
+                  </button>
+                ))}
+              </div>}
               <div className="faint" style={{ fontSize: 12, marginTop: 6 }}>
                 Training is optional. Start the chapter when you’re ready; every module remains open in Flight School.
               </div>
             </div>
           )}
-          <ModeSettings settings={settings} setSettings={setSettings} chapter={ch.n} />
+          {journey&&ch.n===1?<><p className="muted">Current mode: <b>{MODES[settings.difficulty].name}</b> · {settings.survival?'supplies are limited':'no life-support deadline'}. You can pause to read and practise.</p><details className="journey-settings"><summary>Difficulty, supplies and sound</summary>          <ModeSettings settings={settings} setSettings={setSettings} chapter={ch.n} />
+</details></>:<ModeSettings settings={settings} setSettings={setSettings} chapter={ch.n} />}
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
             <button
               className="btn primary big"

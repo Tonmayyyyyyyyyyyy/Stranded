@@ -1,6 +1,6 @@
 # Visual direction and scientific image contract
 
-User direction, clarified 2 December 2026: **detailed, attractive graphics without a cartoon look anywhere; scientifically correct observation and instrument graphics.** Players should be able to see what to do without being overwhelmed. The [first internal persona round](../reports/internal-playtest-round-01.md) shows that the existing flat crew/environment illustration does not yet meet this direction.
+User direction, clarified 2 December 2026: **detailed, attractive graphics without a cartoon look anywhere; scientifically correct observation and instrument graphics.** Players should be able to see what to do without being overwhelmed. The [first internal persona round](../reports/internal-playtest-round-01.md) identified the original flat crew/environment illustration as an acceptance gap. The [implementation follow-up](../reports/internal-playtest-followup.md) replaces those reported assets and records the remaining coverage limits.
 
 ## Overall appearance
 
@@ -8,7 +8,7 @@ Use a grounded expedition aesthetic: believable anatomy and equipment proportion
 
 The current 2D/canvas architecture can support a substantial 2.5D material and lighting pass. This is a feasible starting point, not a declaration that adding textures alone will satisfy the brief. Judge the rendered result at native play size. Do not call the work complete while portraits, spacecraft, terrain or scenic rewards still read as cartoons.
 
-## Scene work still required
+## Scene acceptance criteria
 
 | Area | Concrete direction | Acceptance evidence |
 |---|---|---|
@@ -38,3 +38,7 @@ Surface patterns on fictional planets are illustrative, not a terrain map to inf
 For each scene change, compare actual before/after renders at matching state and framing. Test a correct geometry case, an intentionally misleading/poor-observation case and the smallest usable layout. Perform a real action—place wires, mark parallax, time swings, steer, route energy or take the photograph—rather than only opening the screen.
 
 Keep the visual/scientific review separate from playability and enjoyment. One detailed still does not demonstrate consistent art across the campaign; an automated pass does not establish human comfort; Apple-sized Chromium is not native Safari. Re-run unfamiliar-player tasks after the coordinated art pass, preserving the evidence and assistance used.
+
+## Implemented follow-up
+
+Shared naturalistic crew portraits, vehicle/building bodies and terrain materials now serve the reported camp, flight, driving, dialogue and adventure scenes. Vale’s recorded exposure and eclipse memories use procedural angular geometry; giant/blue phase imagery follows the actual observer and capture date. See [asset provenance and rendering limits](ART-ASSETS.md) and the [before/after evidence](../reports/internal-playtest-followup.md). These changes address the reported scenes; they do not certify every later environment, native Apple rendering or human aesthetic acceptance.

@@ -1,3 +1,4 @@
+import { drawEquipment } from './materials';
 import { personalColors } from './personalColors';
 // The ship: a lander-starship drawn in vector, shared by the prologue, the
 // landings and the camp. Nose up at angle 0; `size` is roughly its height.
@@ -26,6 +27,7 @@ export function drawStarship(ctx: CanvasRenderingContext2D, x: number, y: number
   const s = size;
   const t = o.now;
   const light = o.light ?? 1;
+  const lit = o.lights ?? true;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ang);
@@ -71,6 +73,8 @@ export function drawStarship(ctx: CanvasRenderingContext2D, x: number, y: number
     ctx.fill();
   }
 
+  const detailed = drawEquipment(ctx, 'ship', -.5 * s, -.66 * s, s, s, o.shade ?? 0, light);
+  if (!detailed) {
   // Hull: a tapered body with a rounded nose, lit from one side.
   const hull = new Path2D();
   hull.moveTo(0, -0.66 * s);
@@ -137,7 +141,6 @@ export function drawStarship(ctx: CanvasRenderingContext2D, x: number, y: number
   ctx.restore();
 
   // Cabin windows.
-  const lit = o.lights ?? true;
   for (const wx of [-0.09, 0, 0.09]) {
     ctx.fillStyle = lit ? '#8fe0ff' : '#2b3a4a';
     ctx.beginPath();
@@ -154,6 +157,12 @@ export function drawStarship(ctx: CanvasRenderingContext2D, x: number, y: number
   // Registry stripe.
   ctx.fillStyle = personalColors.accent;
   ctx.fillRect(-0.2 * s, -0.17 * s, 0.4 * s, 0.018 * s);
+
+  } else {
+    // A small registry panel retains the navigator's chosen livery.
+    ctx.fillStyle = personalColors.accent; ctx.globalAlpha = .65;
+    ctx.fillRect(-.18*s, .2*s, .12*s, .008*s); ctx.globalAlpha = 1;
+  }
 
   // Heat shield, glowing when hot.
   if (o.shield ?? true) {

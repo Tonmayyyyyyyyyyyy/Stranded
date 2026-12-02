@@ -1,3 +1,4 @@
+import { drawEquipment } from './materials';
 // The rover: a six-wheeled rocker-bogie explorer with a solar deck, a camera
 // mast with two "eyes", a dish antenna and headlights. Drawn side-on, facing
 // right; (x, y) is the ground point under its middle wheel, `size` ≈ its length.
@@ -28,16 +29,10 @@ export function drawRover(ctx: CanvasRenderingContext2D, x: number, y: number, s
 
   // Headlight beams (under everything else).
   if (o.lights) {
-    const bg = ctx.createLinearGradient(0.45 * s, 0, 2.6 * s, 0);
-    bg.addColorStop(0, 'rgba(255,240,200,0.4)');
-    bg.addColorStop(1, 'rgba(255,240,200,0)');
-    ctx.fillStyle = bg;
-    ctx.beginPath();
-    ctx.moveTo(0.46 * s, -0.42 * s);
-    ctx.lineTo(2.6 * s, -0.75 * s);
-    ctx.lineTo(2.6 * s, 0.05 * s);
-    ctx.closePath();
-    ctx.fill();
+    ctx.save(); ctx.translate(1.1*s, .025*s); ctx.scale(1,.12);
+    const pool=ctx.createRadialGradient(0,0,0,0,0,1.7*s);
+    pool.addColorStop(0,'rgba(245,235,206,.22)');pool.addColorStop(1,'rgba(245,235,206,0)');
+    ctx.fillStyle=pool;ctx.beginPath();ctx.arc(0,0,1.7*s,0,Math.PI*2);ctx.fill();ctx.restore();
   }
 
   // Rocker-bogie suspension.
@@ -93,6 +88,8 @@ export function drawRover(ctx: CanvasRenderingContext2D, x: number, y: number, s
     }
   }
 
+  const detailed = drawEquipment(ctx, 'rover', -.53*s, -1.1*s, 1.1*s, s, sh);
+  if (!detailed) {
   // Body: a warm, foil-wrapped box with dark trim.
   const body = ctx.createLinearGradient(0, -0.58 * s, 0, -0.34 * s);
   body.addColorStop(0, dim([246, 214, 150]));
@@ -155,9 +152,11 @@ export function drawRover(ctx: CanvasRenderingContext2D, x: number, y: number, s
     ctx.arc(ex * s + 0.006 * s, -1.03 * s, 0.01 * s, 0, Math.PI * 2);
     ctx.fill();
   }
+  }
+
   // Beacon on the mast and headlights.
   const blink = Math.sin(o.now / 350) > 0.3 ? 1 : 0.2;
-  dot(ctx, 0.22 * s, -1.1 * s, Math.max(1, 0.018 * s), [255, 190, 70], blink);
+  if (!detailed) dot(ctx, 0.22 * s, -1.1 * s, Math.max(1, 0.012 * s), [255, 190, 70], blink);
   if (o.lights) dot(ctx, 0.43 * s, -0.46 * s, Math.max(1, 0.022 * s), [255, 245, 215], 1);
   ctx.restore();
 }

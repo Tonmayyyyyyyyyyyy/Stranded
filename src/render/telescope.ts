@@ -119,7 +119,7 @@ export interface ScopeScene {
   brightStars?: CatalogStar[];
   reduceFlicker?: boolean;
   targetStyle?: 'blue' | 'giant';
-  extraLights?: { dir: Vec3; radius: number; style?: 'giant'; color: RGB }[];
+  extraLights?: { dir: Vec3; radius: number; style?: 'giant'; color: RGB; phase?: PlanetPhase }[];
 }
 
 export function drawScope(ctx: CanvasRenderingContext2D, view: ScopeView, sc: ScopeScene, dpr: number): ScopeProjector {
@@ -204,7 +204,13 @@ export function drawScope(ctx: CanvasRenderingContext2D, view: ScopeView, sc: Sc
   if (!sc.filter) for (const light of sc.extraLights ?? []) {
     const p = P.project(light.dir);
     if (!p) continue;
-    if (light.style === 'giant') drawPlanet(ctx, p.x, p.y, light.radius * P.k, seeingPx, sc.realTime, dpr, day, true);
+    if (light.style === 'giant' && light.phase) {
+      const radius=light.radius*P.k,phase=light.phase;
+      if(phase.elongation>sc.sunRadius+light.radius&&(!sc.glareSource||solarGlare(sc.glareSource,light.dir)<GLARE_LIMIT)){
+        if(phaseResolved(2*light.radius,sc.seeing,2*radius/dpr)){ctx.fillStyle=css(bg);ctx.beginPath();ctx.arc(p.x,p.y,radius,0,TAU);ctx.fill();drawPlanetPhase(ctx,phase,p.x,p.y,radius,seeingPx/2.355,sc.realTime,!!sc.phasePaused,'giant');}
+        else drawPhasePoint(ctx,phase,p.x,p.y,Math.max(1.3*dpr,seeingPx*.6),'giant');
+      }
+    } else if (light.style === 'giant') drawPlanet(ctx, p.x, p.y, light.radius * P.k, seeingPx, sc.realTime, dpr, day, true);
     else {
       const r = Math.max(1.2 * dpr, seeingPx * .55), glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3);
       glow.addColorStop(0, css(light.color, 1)); glow.addColorStop(1, css(light.color, 0));
@@ -224,8 +230,8 @@ export function drawScope(ctx: CanvasRenderingContext2D, view: ScopeView, sc: Sc
           // Diffuse sky stays visible in front of the dark hemisphere, which blocks background stars.
           ctx.fillStyle = css(bg);
           ctx.beginPath(); ctx.arc(p.x, p.y, radius, 0, TAU); ctx.fill();
-          drawPlanetPhase(ctx, phase, p.x, p.y, radius, seeingPx * 0.27, sc.realTime, !!sc.phasePaused);
-        } else drawPhasePoint(ctx, phase, p.x, p.y, Math.max(1.3 * dpr, seeingPx * 0.6));
+          drawPlanetPhase(ctx, phase, p.x, p.y, radius, seeingPx / 2.355, sc.realTime, !!sc.phasePaused, sc.targetStyle === 'giant' ? 'giant' : 'blue');
+        } else drawPhasePoint(ctx, phase, p.x, p.y, Math.max(1.3 * dpr, seeingPx * 0.6), sc.targetStyle === 'giant' ? 'giant' : 'blue');
       }
     } else if (p) drawPlanet(ctx, p.x, p.y, sc.targetRadius * P.k, seeingPx, sc.realTime, dpr, day, sc.targetStyle === 'giant');
   }

@@ -1,3 +1,4 @@
+import { drawEquipment, surfaceTexture } from './materials';
 import { personalColors } from './personalColors';
 // Hand-drawn vector props for the camp: the crashed ship, observatory, pendulum
 // rig, rover and the survey flag on the hill.
@@ -42,6 +43,8 @@ export function drawStation(ctx: CanvasRenderingContext2D, P: Projector, st: Sta
       break;
     }
     case 'observatory': {
+      const k = Math.max(0, Math.min(.85, (6-sunAlt)/24));
+      if (drawEquipment(ctx, 'observatory', x-.55*s, y-1.02*s, 1.1*s, 1.05*s, k)) break;
       ctx.translate(x, y);
       ctx.beginPath();
       ctx.rect(-0.38 * s, -0.42 * s, 0.76 * s, 0.42 * s);
@@ -224,18 +227,11 @@ export function drawRocks(ctx: CanvasRenderingContext2D, P: Projector, seed: num
     const p = P.project(dirFromAltAz(alt, az));
     if (!p || p.z < 0.2) continue;
     const r = size * P.scale;
-    ctx.fillStyle = col;
-    ctx.beginPath();
-    ctx.moveTo(p.x - r, p.y);
-    ctx.quadraticCurveTo(p.x - r * 0.8, p.y - r * 0.7, p.x - r * 0.1, p.y - r * 0.75);
-    ctx.quadraticCurveTo(p.x + r * 0.7, p.y - r * 0.6, p.x + r, p.y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = rim;
-    ctx.lineWidth = Math.max(1, r * 0.06);
-    ctx.beginPath();
-    ctx.moveTo(p.x - r * 0.75, p.y - r * 0.55);
-    ctx.quadraticCurveTo(p.x - r * 0.3, p.y - r * 0.78, p.x + r * 0.3, p.y - r * 0.68);
-    ctx.stroke();
+    ctx.save(); ctx.translate(p.x,p.y);
+    ctx.fillStyle='rgba(0,0,0,.24)';ctx.beginPath();ctx.ellipse(r*.25,r*.12,r*1.2,r*.2,0,0,Math.PI*2);ctx.fill();
+    const shape=new Path2D();shape.moveTo(-r,0);shape.lineTo(-r*.8,-r*.36);shape.lineTo(-r*.32,-r*.74);shape.lineTo(r*.25,-r*.68);shape.lineTo(r*.73,-r*.35);shape.lineTo(r,0);shape.closePath();
+    const face=ctx.createLinearGradient(-r,-r*.7,r,r*.1);face.addColorStop(0,rim);face.addColorStop(.42,col);face.addColorStop(1,css(mix(ground,[0,0,0],.72)));ctx.fillStyle=face;ctx.fill(shape);
+    ctx.save();ctx.clip(shape);surfaceTexture(ctx,'rock',{x:-r,y:-r,width:2*r,height:r*1.2},r*2,seed%13,0,.8);
+    ctx.restore();ctx.restore();
   }
 }

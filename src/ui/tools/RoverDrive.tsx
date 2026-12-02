@@ -1,3 +1,4 @@
+import { drawEquipment, surfaceTexture } from '../../render/materials';
 import { feedback } from '../../game/feedback';
 import { recordHandling } from '../../game/handlingRecords';
 import { CREW, dutyOperator } from '../../game/narrativeState';
@@ -307,6 +308,10 @@ export function RoverDrive() {
           gg.addColorStop(1, `rgb(${col.ground.map((v) => Math.round(v * 0.45)).join(',')})`);
           ctx.fillStyle = gg;
           ctx.fill();
+          ctx.save();ctx.clip();
+          surfaceTexture(ctx,surface==='ice'?'ice':surface==='sand'?'sand':surface==='scree'?'rock':'regolith',
+            {x:0,y:0,width:w,height:h},Math.max(12*dpr,8/mpp),X(0),Y(0),.85,.6);
+          ctx.restore();
           // Rocks.
           const cell = 4;
           for (let i = Math.floor((R.x - span) / cell); i <= Math.ceil((R.x + span) / cell); i++) {
@@ -336,7 +341,8 @@ export function RoverDrive() {
           for (const f of finds) {
             if (!s.surface.found.includes(f.id) || s.surface.collected.includes(f.id) || Math.abs(f.x - R.x) > span) continue;
             ctx.font = `${Math.max(16 * dpr, 1.2 / mpp)}px Inter`;
-            ctx.fillText(FIND_TEXT[f.kind].icon, X(f.x), Y(ground(f.x)) - 4 * dpr);
+            const fx=X(f.x),fy=Y(ground(f.x)),r=Math.max(5*dpr,.35/mpp);
+            ctx.fillStyle='#787e7e';ctx.fillRect(fx-r,fy-r*1.5,r*2,r*1.5);ctx.strokeStyle='#c2c9c4';ctx.lineWidth=dpr;ctx.strokeRect(fx-r,fy-r*1.5,r*2,r*1.5);ctx.beginPath();ctx.moveTo(fx-r*.4,fy-r*1.5);ctx.lineTo(fx+r*.4,fy-r*1.5);ctx.stroke();
           }
           if (target !== null && Math.abs(target - R.x) < span) {
             const fx = X(target);
@@ -370,8 +376,7 @@ export function RoverDrive() {
             if (s.surface.assembly === 'cradle') drawStarship(ctx,x,y-size*.55,0,size*1.23,{now,legs:0,shield:false,light:1});
             else {
               ctx.fillStyle='#1a2130';ctx.beginPath();ctx.arc(x-size*.29,y,7*dpr,0,2*Math.PI);ctx.arc(x+size*.29,y,7*dpr,0,2*Math.PI);ctx.fill();
-              ctx.fillStyle='#b28e69';ctx.fillRect(x-size*.42,y-size*.54,size*.84,size*.5);
-              ctx.fillStyle='#3f687d';ctx.fillRect(x+size*.12,y-size*.44,size*.21,size*.16);
+              if(!drawEquipment(ctx,'habitat',x-size*.55,y-size*.84,size*1.1,size,Math.max(0,Math.min(.85,(6-sunAlt)/20)))){ctx.fillStyle='#8c8a7f';ctx.fillRect(x-size*.42,y-size*.54,size*.84,size*.5);}
             }
           }
           if (anchor !== undefined) {

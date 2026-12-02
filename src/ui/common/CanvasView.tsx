@@ -61,13 +61,17 @@ export function CanvasView({ draw, className = 'fill-canvas', maxFps = 60, while
     let raf = 0;
     let last = presentationNow();
     let drawn = 0;
+    let artDirty = false;
+    const refreshArt = () => { artDirty = true; };
+    window.addEventListener('stranded-art-ready', refreshArt);
     const loop = (wallNow: number) => {
       raf = requestAnimationFrame(loop);
       const frozen = isPresentationPaused() && !whilePaused;
       // A scene mounted under a reading dialog still needs its first static paint.
-      if (document.hidden || (frozen && lastDraw.current)) { last = presentationNow(); return; }
+      if (document.hidden || (frozen && lastDraw.current && !artDirty)) { last = presentationNow(); return; }
       if (wallNow - drawn < 1000 / maxFps - 1) return;
       drawn = wallNow;
+      artDirty = false;
       const now = presentationNow();
       const dpr = canvasDpr(window.devicePixelRatio || 1);
       const cw = Math.max(1, Math.round(canvas.clientWidth * dpr));
@@ -82,7 +86,7 @@ export function CanvasView({ draw, className = 'fill-canvas', maxFps = 60, while
       drawRef.current(lastDraw.current);
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('stranded-art-ready', refreshArt); };
   }, [maxFps, whilePaused]);
 
   return <canvas data-photo-source={photoSource} ref={ref} className={className} {...rest} />;

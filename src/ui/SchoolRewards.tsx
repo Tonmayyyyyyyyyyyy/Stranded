@@ -7,6 +7,7 @@ import { ESTIMATION_DRILLS } from '../game/estimation';
 import { analyzeYear } from '../game/yearObservations';
 import { sfx } from '../game/audio';
 import { Chart } from './common/Chart';
+import { feedback } from '../game/feedback';
 
 export function schoolModuleTitle(module: string) {
   const [kind, id] = module.split(':');
@@ -20,13 +21,15 @@ const patchTitle = (module: string) => ({ 'exercise:year': 'Year Investigator', 
 /** Profile rewards are observed separately from the restored expedition state. */
 export function SchoolRewardFeedback() {
   const s = useGame(), award = s.schoolRewards?.lastAward;
-  const seen = useRef(award?.id), [visible, setVisible] = useState<typeof award>();
+  const seen = useRef(award?.id);
   useEffect(() => {
     if (!award || seen.current === award.id) return;
-    seen.current = award.id; setVisible(award);
+    seen.current = award.id;
+    const title = award.milestone ? SCHOOL_MILESTONES[award.milestone] : award.id.startsWith('card:') ? `Discovery card updated · ${schoolModuleTitle(award.module!)}` : `Mission patch earned · ${patchTitle(award.module!)}`;
+    // Use the one reserved feedback channel, including inside lesson dialogs.
+    // Recognition must never float over the next instruction or instrument.
+    feedback(`${title}. Saved in your Flight School logbook · cosmetic recognition.`, 'milestone', 0, 'Flight School recognition');
     sfx(award.id.startsWith('card:') ? 'good' : 'unlock');
-    const timer = setTimeout(() => setVisible(undefined), 4200);
-    return () => clearTimeout(timer);
   }, [award]);
   const active = s.tutorial.active && s.settings.freeRoam && !!s.schoolSession;
   const observationCount = s.readings.length + s.starObs.length + s.track.length;
@@ -39,8 +42,7 @@ export function SchoolRewardFeedback() {
     if (s.readingPredictions.star?.comparison !== undefined) recordSchoolMilestone('predict-star', assisted);
     if (s.readingPredictions.pendulum?.comparison !== undefined) recordSchoolMilestone('predict-pendulum', assisted);
   }, [active, observationCount, year?.used.length, year?.baseline, s.schoolSession?.assisted, s.readingPredictions]);
-  if (!visible) return null;
-  return <div className="panel panel-pad school-reward-toast" role="status" aria-label="Flight School recognition"><b>{visible.milestone ? `✦ ${SCHOOL_MILESTONES[visible.milestone]}` : visible.id.startsWith('card:') ? `Discovery card updated · ${schoolModuleTitle(visible.module!)}` : `✦ Mission patch earned · ${patchTitle(visible.module!)}`}</b><div>Saved in your Flight School logbook · cosmetic recognition</div></div>;
+  return null;
 }
 
 export function SchoolProgress({ completed, total }: { completed: number; total: number }) {

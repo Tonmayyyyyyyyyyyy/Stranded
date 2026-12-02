@@ -138,8 +138,8 @@ export function FlightButton({ label, action, controls, icon, shortcut, burn = f
   </button>;
 }
 
-export function FlightToolbar({ title, status, controls, tools, children, inline = false }: {
-  title: string; status: string; controls: ReturnType<typeof useFlightControls>; tools?: ReactNode; children: ReactNode; inline?: boolean;
+export function FlightToolbar({ title, status, controls, tools, children, inline = false, phase }: {
+  title: string; status: string; controls: ReturnType<typeof useFlightControls>; tools?: ReactNode; children: ReactNode; inline?: boolean; phase?: string;
 }) {
   const s = useGame();
   const [help, setHelp] = useState(false);
@@ -158,10 +158,9 @@ export function FlightToolbar({ title, status, controls, tools, children, inline
       <p className="muted">Hold to steer. In powered flight the throttle stays where you set it. Pausing sets manual thrust to idle.</p>
       <dl className="kv">
         <dt>Steer</dt><dd>← → / A D</dd>
-        <dt>Throttle in powered flight</dt><dd>Slider or W/S (5% steps)</dd>
-        <dt>Hold full thrust</dt><dd>↑ / Space</dd>
-        <dt>Hold alignment burn</dt><dd>↑ / W / Space</dd>
-        <dt>Parachute, during descent</dt><dd>P or its button</dd>
+        {(!phase||phase==='descent')&&<><dt>Throttle in powered flight</dt><dd>Slider or W/S (5% steps)</dd><dt>Hold full thrust</dt><dd>↑ / Space</dd></>}
+        {(!phase||phase==='deorbit')&&<><dt>Hold alignment burn</dt><dd>↑ / W / Space</dd></>}
+        {(!phase||phase==='descent')&&<><dt>Parachute, during descent</dt><dd>P or its button</dd></>}
       </dl>
       {children}
       <label className="field">Steering sensitivity · {flightSensitivity(s.settings.flightSensitivity).toFixed(1)}×

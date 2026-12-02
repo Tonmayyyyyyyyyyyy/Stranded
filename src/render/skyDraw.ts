@@ -11,6 +11,7 @@ import { css, limitingMag, mix, skyColors, type RGB } from './color';
 import { dirFromAltAz, makeProjector, type Camera, type Projector } from './projection';
 import type { Scene } from './scene';
 import type { Landscape } from './terrain';
+import { surfaceTexture } from './materials';
 
 export interface SkyOptions {
   realTime: number; // ms, drives twinkle (atmospheric, not game time)
@@ -190,13 +191,14 @@ function drawLandscape(ctx: CanvasRenderingContext2D, P: Projector, cam: Camera,
   const steps = 160;
   for (const ridge of land.ridges) {
     const c = mix(ground, horizon, ridge.haze * 0.55 * (sunAlt > -8 ? 1 : 0.5));
-    ctx.fillStyle = css(c);
+    const profile: {x:number;y:number;az:number}[] = [];
     ctx.beginPath();
     let first = true;
     for (let i = 0; i <= steps; i++) {
       const az = cam.az - span + (2 * span * i) / steps;
       const p = P.project(dirFromAltAz(ridge.alt(az), az));
       if (!p) continue;
+      profile.push({x:p.x,y:p.y,az});
       if (first) {
         ctx.moveTo(p.x, p.y);
         first = false;
@@ -207,7 +209,19 @@ function drawLandscape(ctx: CanvasRenderingContext2D, P: Projector, cam: Camera,
     ctx.lineTo(bl ? bl.x : cam.w * 2, cam.h * 3);
     ctx.lineTo(br ? br.x : -cam.w, cam.h * 3);
     ctx.closePath();
+    const top = Math.min(...profile.map(p=>p.y), cam.h);
+    const tone=ctx.createLinearGradient(0,top,0,cam.h);
+    tone.addColorStop(0,css(mix(c,horizon,ridge.haze*.12)));
+    tone.addColorStop(1,css(mix(c,[0,0,0],.35)));
+    ctx.fillStyle=tone;
     ctx.fill();
+    ctx.save();ctx.clip();
+    // Material and relief stay within the exact astronomical skyline. No new
+    // peak or decorative rock can change a horizon/dip measurement.
+    const repeat=P.scale*(.14+.4*(1-ridge.haze));
+    surfaceTexture(ctx,ridge.haze>.5?'rock':'regolith',{x:0,y:0,width:cam.w,height:cam.h},repeat,
+      -cam.az*P.scale+(land.seed??0)%17*repeat/17,top,.35+.3*(1-ridge.haze),.65);
+    ctx.restore();
   }
 }
 

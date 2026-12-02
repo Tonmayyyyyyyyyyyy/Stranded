@@ -53,7 +53,7 @@ with sync_playwright() as p:
  # All play options remain directly available on a short phone viewport.
  context=b.new_context(viewport={'width':390,'height':744},device_scale_factor=2,is_mobile=True,has_touch=True);page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.goto('http://localhost:5173');page.get_by_role('button',name='Try an instrument · unscored practice',exact=True).wait_for()
  assert page.locator('.title-wrap').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
- page.screenshot(path=str(out/'entry-mobile.png'));page.get_by_role('button',name='🔭 Free Roam',exact=True).tap()
+ page.screenshot(path=str(out/'entry-mobile.png'));page.get_by_role('button',name='Free Roam',exact=True).tap()
  assert page.get_by_role('heading',name='Free Roam',exact=True).is_visible()
  page.keyboard.press('Escape');page.get_by_role('button',name='Try an instrument · unscored practice',exact=True).tap();page.get_by_role('heading',name='Make one measurement',exact=True).wait_for()
  page.keyboard.press('F2');page.get_by_label('Text size',exact=True).select_option('1.3');page.keyboard.press('Escape')
