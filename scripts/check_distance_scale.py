@@ -50,20 +50,22 @@ with sync_playwright() as p:
         assert page.locator('.lesson-modal').count()==0
         details.locator('summary').click()
         expect(context).to_contain_text('160.000 million km')
-        expect(context).to_contain_text('day 0.0000')
+        expect(context).to_contain_text('expedition day 1.0000')
         assert context.get_by_role('img',name='Separation between planets and orbit size around the star',exact=True).is_visible()
         assert page.locator('.katex').count()==0
         context.scroll_into_view_if_needed();page.screenshot(path=str(out/f'dated-model-{width}.png'))
         node(page,'dPar')
-        field=page.get_by_role('spinbutton',name='Observation day',exact=True)
+        field=page.get_by_role('spinbutton',name='Elapsed observing day',exact=True)
         field.fill(str(dataset['b']['at']/86400));field.press('Tab')
         assert abs(page.evaluate('__game.getState().sheet.dPar.at')-dataset['b']['at'])<1e-6
         field.fill('');field.press('Tab')
         assert page.evaluate('__game.getState().sheet.dPar.at===undefined')
         expect(page.get_by_role('region',name='Dated distance reference',exact=True)).to_contain_text('date not recorded')
-        expect(page.get_by_role('region',name='Dated distance reference',exact=True)).to_contain_text('Current geometry assumes day 0.0000')
-        page.reload(wait_until='networkidle');node(page,'dPar')
-        expect(page.get_by_role('spinbutton',name='Observation day',exact=True)).to_have_value('')
+        expect(page.get_by_role('region',name='Dated distance reference',exact=True)).to_contain_text('Current geometry assumes expedition day 1.0000')
+        page.reload(wait_until='networkidle')
+        if page.get_by_role('button',name='Resume expedition',exact=True).count():page.get_by_role('button',name='Resume expedition',exact=True).click()
+        node(page,'dPar')
+        expect(page.get_by_role('spinbutton',name='Elapsed observing day',exact=True)).to_have_value('')
         assert page.evaluate('__game.getState().sheet.dPar.at===undefined')
         # A real full fixture makes the existing planner available. Moving the
         # departure control must not rewrite the observation epoch or value.
@@ -79,11 +81,18 @@ with sync_playwright() as p:
         assert not ref.locator('details').evaluate('(el)=>el.open')
         assert page.locator('.katex').count()==0
         page.screenshot(path=str(out/f'planner-dates-{width}.png'))
+        # Changing angular size is selected by exposure, never a cross-date mean.
+        page.evaluate("()=>{const a=Math.PI/648000;__game.setState({readings:[{id:'angle-a',key:'alpha2',kept:true,value:28.3*a,at:100*86400,note:'Early exposure'},{id:'angle-b',key:'alpha2',kept:true,value:18*a,at:150*86400,note:'Later exposure'}]})}")
+        page.locator('[data-tut=nav-sky]').click();page.locator('[data-tut=obs-tab-micro]').click()
+        angular=page.locator('[data-tut=micro-send]');assert 'Average of 2' not in angular.inner_text()
+        angular.locator('select').select_option('angle-b');angular.locator('input').fill('0.3');angular.get_by_role('button',name='Update',exact=True).click()
+        assert abs(page.evaluate('__game.getState().sheet.alpha2.value*648000/Math.PI')-18)<1e-8
+        assert page.evaluate('__game.getState().sheet.alpha2.at')==150*86400
         # The optional lesson is always available and does not alter expedition
         # observations/time. Closing without Got it must not earn its patch.
         page.evaluate("__game.getState().newGame(91,{difficulty:'navigator',sound:false,survival:false,formulas:true});__clock.t=123;__clock.paused=true;__game.setState({phase:'title',savedT:123,sheet:{g:{value:9.81,sigma:.2}},training:{},schoolRewards:{patches:{},cards:{},milestones:{}}})")
         page.get_by_role('button',name='Flight School',exact=False).click()
-        assert library(page).locator('[data-training]').count()==49
+        assert library(page).locator('[data-training]').count()==57
         module=library(page).locator('[data-training="lesson:distance-scale"]')
         module.get_by_role('button',name=re.compile('^Open')).click()
         lab=page.get_by_role('region',name='Changing distance mini expedition',exact=True)
@@ -126,7 +135,7 @@ with sync_playwright() as p:
         cards=page.evaluate('__game.getState().schoolRewards.cards["lesson:distance-scale"]')
         assert cards['first']['attempt']==first and cards['latest']['attempt']!=first
         assert any('Inner orbit' in r['value'] for r in cards['latest']['summary'])
-        logbook=page.locator('[aria-label="Flight School logbook"]');logbook.locator('summary').click()
+        logbook=page.locator('[aria-label="Flight School logbook"]');logbook.locator(':scope > summary').click()
         logbook.get_by_role('button',name='Inspect patch · Changing distance, same orbit',exact=True).click()
         expect(logbook.get_by_role('article',name='Saved discovery card',exact=True)).to_contain_text('Teaching investigation')
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
@@ -136,4 +145,4 @@ with sync_playwright() as p:
         assert not errors,errors
         page.close()
     browser.close()
-print('PASS dated-distance selection, sheet date editing/legacy labels, optional own-model diagram, unchanged observation epoch during departure changes, outer/inner Flight School comparison, rough-reading feedback, formula preferences, saved first/latest teaching cards and reloads at phone/desktop sizes')
+print('PASS dated-distance/angular selection, sheet date editing/legacy labels, optional own-model diagram, unchanged observation epoch during departure changes, outer/inner Flight School comparison, rough-reading feedback, formula preferences, saved first/latest teaching cards and reloads at phone/desktop sizes')
