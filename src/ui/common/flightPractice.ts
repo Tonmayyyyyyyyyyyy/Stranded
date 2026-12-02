@@ -41,6 +41,10 @@ export function leaveFlightPractice() {
     readingPredictions: back.state.readingPredictions ?? {},
     instrumentSetup: back.state.instrumentSetup ?? { pendulumScreen: false },
     adventures: s.adventures,
+    atlas: [
+      ...(back.state.atlas ?? []).map(card=>s.atlas.find(current=>current.id===card.id)??card),
+      ...s.atlas.filter(card=>!(back.state.atlas??[]).some(old=>old.id===card.id)&&card.record?.identity.practice),
+    ],
     appearance: s.appearance,
     accessibility: s.accessibility,
     crewWelcome: s.crewWelcome,

@@ -19,8 +19,10 @@ const captions: Partial<Record<Cue, string>> = {
 };
 const pulses: Partial<Record<Cue, number>> = { tick: 9, click: 8, detent: 8, shutter: 14, launch: 24, touchdown: 22 };
 let lastHaptic = 0;
+const hapticsReady = () => typeof navigator !== 'undefined' && !!navigator.vibrate && !!navigator.userActivation?.hasBeenActive;
+export function stopHaptics() { if (hapticsReady()) { try { navigator.vibrate(0); } catch { /* Optional device API. */ } } }
 export function haptic(duration = 12) {
-  if (!presentation.haptics || typeof navigator === 'undefined' || !navigator.vibrate || document.hidden || Date.now() - lastHaptic < 80) return;
+  if (!presentation.haptics || !hapticsReady() || document.hidden || Date.now() - lastHaptic < 80) return;
   lastHaptic = Date.now();
   try { navigator.vibrate(Math.min(30, duration)); } catch { /* Optional hardware, never required for an action. */ }
 }

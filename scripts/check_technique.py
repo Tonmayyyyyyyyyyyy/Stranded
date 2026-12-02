@@ -28,9 +28,9 @@ def setup(page,mode='cadet'):
 
 def time_reading(page,N,seconds):
     page.get_by_role('button',name='Release',exact=True).click()
-    page.get_by_role('button',name='Start',exact=True).click()
+    page.get_by_role('button',name='Start stopwatch',exact=True).click()
     page.wait_for_timeout(seconds*1000)
-    page.get_by_role('button',name='Stop',exact=True).click()
+    page.get_by_role('button',name='Stop stopwatch',exact=True).click()
     page.locator('.modal input').fill(str(N))
     page.get_by_role('button',name='Calculate g',exact=True).click()
 

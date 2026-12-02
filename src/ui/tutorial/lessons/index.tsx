@@ -52,3 +52,6 @@ export const LESSONS = {
 
 export type LessonId = keyof typeof LESSONS;
 export const LESSON_IDS = Object.keys(LESSONS) as LessonId[];
+
+const activityLessons=new Set<LessonId>(['cruise-navigation','course-correction','atmospheric-entry','max-q','landing-latitude','ice-prospecting','energy-loops','mars-chemistry']);
+export const lessonNeedsPractice=(id:LessonId)=>activityLessons.has(id);

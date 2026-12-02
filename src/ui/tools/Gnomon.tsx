@@ -105,7 +105,7 @@ export function Gnomon() {
     setMark(Math.max(0, Math.min(span, Math.round(((e.clientX - rect.left) / rect.width * 600 - 70) / Math.min(460 / span, 90) * 1000) / 1000)));
   }
   return <main className="shadow-screen" aria-label="Two-site shadow expedition">
-    <header className="shadow-heading"><div><span className="meter-label">FIELD SCIENCE · TWO SITES, ONE SUN</span><h1>Noon shadows</h1><p>Measure a whole world with two sticks and a rover.</p></div><button className="btn small" onClick={() => setLesson(true)}>How this works</button></header>
+    <header className="shadow-heading"><div><span className="meter-label">FIELD SCIENCE · TWO SITES, ONE SUN</span><h1>Noon shadows</h1><p>Measure a whole world with two sticks and a rover.</p></div><div className="row"><button className="btn small" onClick={()=>s.go('hub')}>← Camp</button><button className="btn small" onClick={() => setLesson(true)}>How this works</button></div></header>
     {!available ? <div className="panel panel-pad stack"><b>{noonCycle ? 'No usable northward baseline' : 'No usable noon cycle at this camp'}</b><p>This route needs a repeating local noon and room for a northward baseline. The hill instrument is available for a radius measurement.</p><button className="btn" onClick={() => s.go('hill')}>Open the hill instrument</button></div> : <>
       <div className="shadow-steps" aria-label="Experiment progress"><span className={trip.dist > 0 && !driving ? 'done' : 'active'}>1 · Deploy the rover</span><span className={capture ? 'done' : trip.dist > 0 && !driving ? 'active' : ''}>2 · Capture both views</span><span className={result ? 'done' : capture ? 'active' : ''}>3 · Mark and compare</span></div>
       <div className="shadow-layout">

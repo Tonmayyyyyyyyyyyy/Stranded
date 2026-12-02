@@ -18,7 +18,7 @@ with sync_playwright() as p:
   if not ticks.locator('..').evaluate('(e)=>e.open'):ticks.click()
   text=page.get_by_text('The bob centre falls between',exact=False).inner_text();numbers=re.findall(r'\d+\.\d+',text)
   page.get_by_label('Length scale hairline in metres').fill(str((float(numbers[0])+float(numbers[1]))/2))
-  page.get_by_role('button',name='Release',exact=True).click();page.get_by_role('button',name='Start',exact=True).click();page.wait_for_timeout(wait_ms);page.get_by_role('button',name='Stop',exact=True).click()
+  page.get_by_role('button',name='Release',exact=True).click();page.get_by_role('button',name='Start stopwatch',exact=True).click();page.wait_for_timeout(wait_ms);page.get_by_role('button',name='Stop stopwatch',exact=True).click()
   page.get_by_role('button',name='Calculate g',exact=True).click();page.get_by_role('button',name='Keep reading',exact=True).click()
  measure(8000)
  page.get_by_role('heading',name='Ask a question you can test',exact=True).wait_for()

@@ -30,15 +30,16 @@ export function expeditionRecord(s: GameState, revealed = false, at = clock.t): 
     route: s.outcome ? { depart:s.outcome.plan.departTime, duration:s.outcome.plan.tof, family:s.foldJump?'Stellar fold':s.outcome.plan.flyby?'Giant assist':'Direct transfer' } : undefined,
     inputCount: Object.keys(s.sheet).length, revealed };
 }
-export function unfinishedCard(s: GameState, at = clock.t): AtlasCard | null {
-  if (!s.runId || s.tutorial.active || s.settings.freeRoam || s.schoolSession || s.settings.flightPractice || s.debriefSeen) return null;
+export function unfinishedCard(s: GameState, at = clock.t, includeFieldJournal = false): AtlasCard | null {
+  if (!s.runId || s.tutorial.active || s.schoolSession || s.settings.flightPractice || s.debriefSeen) return null;
+  if (s.settings.freeRoam && !includeFieldJournal && !s.memories.photos.length && !s.constellationSketches.length) return null;
   if (!(at > 0 || s.readings.length || s.narrative.findings.length)) return null;
   const arrived=!!s.foldJump||s.phase==='results'&&!!s.arrival&&s.outcome?.result.outcome==='success';
   return { id:s.runId, seed:s.seed, mode:s.settings.difficulty, survival:s.settings.survival, date:Date.now(), names:{...s.names},
     outcome:arrived?'success':'unfinished', grade:'—', score:0, status:arrived?'finished':'unfinished', camp:s.camp, predictions:{made:0,inside:0}, rows:[], record:expeditionRecord(s,false,at) };
 }
-export function preserveExpedition() {
-  const s=useGame.getState(), card=unfinishedCard(s);
+export function preserveExpedition(includeFieldJournal = false) {
+  const s=useGame.getState(), card=unfinishedCard(s, clock.t, includeFieldJournal);
   if (card) useGame.setState({atlas:[...s.atlas.filter(c=>c.id!==card.id),card]});
   return card;
 }

@@ -32,6 +32,8 @@ export default function TransitArchive({ close }: { close: () => void }) {
   const [cursor, setCursor] = useState(START);
   const [zoom, setZoom] = useState(false);
   const [message, setMessage] = useState('');
+  const validation=useRef<HTMLParagraphElement>(null);
+  useEffect(()=>{if(message)validation.current?.scrollIntoView({block:'nearest'});},[message]);
   const [receiving, setReceiving] = useState(false);
   const [showSurvey, setShowSurvey] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -144,7 +146,7 @@ export default function TransitArchive({ close }: { close: () => void }) {
           {marks.length > 0 && <button className="btn small" disabled={receiving} onClick={edit}>Undo last mark</button>}
           {marks.length < 2 && <button className="btn primary" onClick={logDip}>{marks.length ? 'Mark next dip' : 'Mark first dip'}</button>}
         </div>
-        {message && <p className="amber" role="status">{message}</p>}
+        {message && <p ref={validation} className="amber" role="status">{message}</p>}
         {marks.length === 2 && (prediction ? <>
           <dl className="archive-stats">
             <div><dt>Your period</dt><dd>{fmt(prediction.period, 2)} days</dd></div>

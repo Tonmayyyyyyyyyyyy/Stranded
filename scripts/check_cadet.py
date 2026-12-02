@@ -50,8 +50,8 @@ with sync_playwright() as p:
         # Three explicit short timings raise real instrument warnings. Paused time
         # and changing screens alone must never offer "stuck" help.
         for i in range(3):
-            page.get_by_role('button', name='Start', exact=True).click()
-            page.get_by_role('button', name='Stop', exact=True).click()
+            page.get_by_role('button', name='Start stopwatch', exact=True).click()
+            page.get_by_role('button', name='Stop stopwatch', exact=True).click()
             modal = page.locator('.modal')
             modal.locator('input').fill('1')
             modal.get_by_role('button', name='Calculate', exact=False).click()

@@ -16,8 +16,8 @@ export function resumeRecap(s: GameState, at: number) {
   const next = scheduledEvents(s, at)[0], plant = s.surface.economy;
   const finding = s.narrative.findings.filter(f => f.question.trim()).at(-1);
   return {
-    title: chapterOf(s.chapter).title, day: at / DAY + 1,
-    objective: phase !== 'play' ? `You were in ${phase}. Resume the saved scene when ready.` : mission?.short ?? 'Your working model is ready to review for the journey home.',
+    title: s.firstDiscovery ? 'Your instrument practice' : s.settings.flightPractice ? 'Your flight practice' : s.settings.freeRoam ? 'Your Free Roam exploration' : chapterOf(s.chapter).title, day: at / DAY + 1,
+    objective: s.firstDiscovery ? 'Continue your unscored measurement and prediction trial. Your previous expedition is preserved separately.' : phase !== 'play' ? `You were in ${phase}. Resume the saved scene when ready.` : mission?.short ?? 'Your working model is ready to review for the journey home.',
     reading: reading ? `${QUANTITY_INFO[reading.key].symbol}: ${sig(toDisplay(reading.key, reading.value), 5)} ${QUANTITY_INFO[reading.key].unit} · day ${(reading.at / DAY + 1).toFixed(2)}${reading.note ? ` · ${reading.note}` : ''}` : 'No kept instrument reading yet.',
     event: next ? `${next.label} · day ${(next.at / DAY + 1).toFixed(2)} · ${next.source}. ${next.id === 'plant-check' ? 'Estimate; changing power or inputs changes completion.' : 'Saved schedule, not an astronomical guarantee.'}` : 'No future operation has been scheduled.',
     forecast: forecast ? `${PREDICTION_KINDS[forecast.kind].title} Your saved estimate: ${sig(forecast.value, 5)} ± ${sig(forecast.sigma, 3)} ${PREDICTION_KINDS[forecast.kind].unit}. Still awaiting your comparison.` : undefined,

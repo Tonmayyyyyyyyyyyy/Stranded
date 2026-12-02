@@ -64,15 +64,22 @@ with sync_playwright() as p:
             elif step == 'pend-release':
                 page.get_by_role('button', name='Release', exact=True).click()
             elif step == 'pend-watch':
-                page.get_by_role('button', name='Start', exact=True).click()
-                page.get_by_role('button', name='Stop', exact=True).click()
+                page.get_by_role('button', name='Start stopwatch', exact=True).click()
+                page.get_by_role('button', name='Stop stopwatch', exact=True).click()
             elif step == 'pend-count':
-                page.locator('.modal input').fill('1')
-                page.get_by_role('button', name='Calculate g', exact=True).click()
+                count_dialog=page.get_by_role('dialog',name='How many full swings?',exact=True)
+                if count_dialog.count():
+                    count_dialog.get_by_label('Number of full swings',exact=True).fill('1')
+                    count_dialog.get_by_role('button',name='Calculate g',exact=True).click()
             elif step in ['pend-keep', 'pend-repeat', 'pend-send']:
                 helper = card.get_by_role('button', name='Do it for me', exact=False)
                 if step == 'pend-repeat': helper = card.get_by_role('button', name='Add a reading for me', exact=False)
                 if helper.count(): helper.click()
+            # A timing result is a real modal; resolve it before using the underlying guide.
+            count_dialog=page.get_by_role('dialog',name='How many full swings?',exact=True)
+            if count_dialog.count():
+                count_dialog.get_by_label('Number of full swings',exact=True).fill('1')
+                count_dialog.get_by_role('button',name='Calculate g',exact=True).click()
             if card.get_by_role('button', name='Finish exercise', exact=True).count():
                 card.get_by_role('button', name='Finish exercise', exact=True).click()
                 break

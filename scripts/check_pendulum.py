@@ -30,7 +30,7 @@ with sync_playwright() as p:
         page.goto('http://localhost:5173/',wait_until='networkidle')
         setup(page)
         status=page.locator('[aria-label="Pendulum clock status"]')
-        expect(status).to_contain_text('Stopwatch: real seconds')
+        expect(status).to_contain_text('Stopwatch: experiment seconds')
         expect(status).to_contain_text('Expedition: 1× · saved warp: 1 day/s')
         expect(page.get_by_role('button',name='Faster',exact=True)).to_be_disabled()
         expect(page.get_by_role('button',name='Slower',exact=True)).to_be_disabled()
@@ -54,14 +54,14 @@ with sync_playwright() as p:
         # window hotkeys also handling the same event.
         page.locator('[data-tut="pend-scale"] canvas').click(position={'x':100,'y':20})
         page.get_by_role('button',name='Release',exact=True).click()
-        start=page.get_by_role('button',name='Start',exact=True)
+        start=page.get_by_role('button',name='Start stopwatch',exact=True)
         start.focus();start.press('Space')
-        expect(page.get_by_role('button',name='Stop',exact=True)).to_be_visible()
+        expect(page.get_by_role('button',name='Stop stopwatch',exact=True)).to_be_visible()
         assert 'full swings tapped: 0' in page.locator('[data-tut="pend-watch"]').inner_text()
         expect(page.get_by_role('slider',name='String length setting')).to_be_disabled()
         expect(page.get_by_role('slider',name='Release angle',exact=True)).to_be_disabled()
         expect(page.get_by_role('button',name='Release',exact=True)).to_be_disabled()
-        count=page.get_by_role('button',name='+1',exact=True)
+        count=page.get_by_role('button',name='Count one full swing',exact=True)
         count.focus();count.press('Enter')
         assert 'full swings tapped: 1' in page.locator('[data-tut="pend-watch"]').inner_text()
         count.click()
@@ -75,7 +75,7 @@ with sync_playwright() as p:
         page.wait_for_timeout(350)
         assert page.evaluate('__clock.t')==at
         assert page.locator('[data-tut="pend-watch"] .readout').inner_text()!=before
-        stop=page.get_by_role('button',name='Stop',exact=True)
+        stop=page.get_by_role('button',name='Stop stopwatch',exact=True)
         stop.focus();stop.press('Space')
         modal=page.locator('.modal')
         modal.get_by_role('heading',name='How many full swings?',exact=True).wait_for()
@@ -120,6 +120,7 @@ with sync_playwright() as p:
         page.evaluate("__game.getState().go('pendulum')")
         page.wait_for_function('__clock.realtime')
         page.reload(wait_until='networkidle')
+        if page.get_by_role('button',name='Resume expedition',exact=True).count(): page.get_by_role('button',name='Resume expedition',exact=True).click()
         page.wait_for_function('__clock.realtime')
         assert page.evaluate('__game.getState().readings[0].pendulum.swings')==2
         comparison=page.locator('details[aria-label="Swing timing comparison"]')
@@ -147,9 +148,9 @@ with sync_playwright() as p:
         # Losing visibility invalidates an unfinished manual timing. This event
         # fixture checks the handler, not actual operating-system throttling.
         page.get_by_role('button',name='Release',exact=True).click()
-        page.get_by_role('button',name='Start',exact=True).click()
+        page.get_by_role('button',name='Start stopwatch',exact=True).click()
         page.evaluate("Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'))")
-        expect(page.get_by_role('button',name='Start',exact=True)).to_be_visible()
+        expect(page.get_by_role('button',name='Start stopwatch',exact=True)).to_be_visible()
         expect(page.locator('[data-tut="pend-watch"]')).to_contain_text('Timing interrupted while hidden')
         assert page.locator('[data-tut="pend-result"]').count()==0
         assert page.evaluate('__game.getState().readings.length')==0

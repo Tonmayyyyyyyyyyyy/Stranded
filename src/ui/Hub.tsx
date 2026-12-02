@@ -1,5 +1,7 @@
 import { CrewPresence } from './Crew';
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { Modal } from './common/widgets';
+import { placeStationLabels } from './common/stationLabels';
 import { shadowAvailable } from '../game/shadowObservation';
 import { DEG } from '../engine/constants';
 import { auroraStorm } from '../engine/aurora';
@@ -23,7 +25,10 @@ interface HubStation extends Station {
 }
 
 export function Hub() {
+  const [stationList,setStationList]=useState(false);
+  const sceneRef=useRef<HTMLDivElement>(null);
   const { system: sys, catalog } = currentWorld();
+  const photoSite=useGame(s=>s.camp?.coordinate)??sys.site;
   const survival = useGame((s) => s.settings.survival);
   const chapter = useGame((s) => s.chapter);
   const freeRoam = useGame((s) => !!s.settings.freeRoam);
@@ -52,8 +57,8 @@ export function Hub() {
   const cam = useRef({ az: 165 * DEG, drag: null as null | { x: number; az: number }, scale: 1 });
 
   return (
-    <div className="screen">
-      <CanvasView photoSource="Camp landscape" photoLocation={`Camp · ${sys.site.lat / DEG}° latitude, ${sys.site.lon / DEG}° longitude`}
+    <div className="screen camp-scene" ref={sceneRef}>
+      <CanvasView photoSource="Camp landscape" photoLocation={`Camp · ${(photoSite.lat / DEG).toFixed(3)}° latitude, ${(photoSite.lon / DEG).toFixed(3)}° longitude`}
         tabIndex={0} role="img" aria-label="Camp panorama. Left and right arrows turn the view; Tab selects a station."
         onKeyDown={e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); cam.current.az += (e.key === "ArrowLeft" ? -5 : 5) * DEG; } }}
         onPointerDown={(e) => {
@@ -75,17 +80,22 @@ export function Hub() {
           const ground = skyColors(scene.sunAltDeg, !!sys.features.real).ground;
           drawRocks(ctx, P, sys.seed, ground, scene.sunAltDeg);
           drawCampLight(ctx, P, 166 * DEG, scene.sunAltDeg);
-          stations.forEach((st, i) => {
+          const anchors=stations.map((st) => {
             const e = state.surface.economy;
             const station = st.kind === 'solar' && e ? { ...st, panelAngle: e.panelAngle ?? undefined, dust: e.dust } : st;
             const top = drawStation(ctx, P, station, ground, scene.sunAltDeg, now);
-            const el = tagRefs.current[i];
-            if (!el) return;
-            if (!top || top.x < -50 || top.x > w + 50) el.style.display = 'none';
-            else {
-              el.style.display = 'flex';
-              el.style.transform = `translate(${top.x / dpr}px, ${top.y / dpr - 4}px) translate(-50%, -100%)`;
-            }
+            return top && top.x>=-30*dpr && top.x<=w+30*dpr ? top : null;
+          });
+          const root=sceneRef.current, origin=root?.getBoundingClientRect();
+          const obstacles=origin?Array.from(root?.parentElement?.querySelectorAll<HTMLElement>('.missions,.crew-presence,.camp-stations-open')??[]).map(el=>{const r=el.getBoundingClientRect();return {x:r.x-origin.x,y:r.y-origin.y,width:r.width,height:r.height};}):[];
+          const sizes=tagRefs.current.map(el=>({width:el?.offsetWidth??150,height:el?.offsetHeight??40}));
+          const hud=root?.parentElement?.querySelector('.hud')?.getBoundingClientRect();
+          const topEdge=Math.max(76,(hud?.bottom??0)-(origin?.top??0)+8);
+          const placements=placeStationLabels(anchors.map((p,i)=>({x:p?p.x/dpr:-9999,y:p?p.y/dpr:-9999,...(p?sizes[i]:{width:0,height:0})})),{x:12,y:topEdge,width:Math.max(0,Math.min(w/dpr,origin?.width??w/dpr)-24),height:Math.max(0,Math.min(h/dpr,origin?.height??h/dpr)-topEdge-12)},obstacles);
+          placements.forEach((box,i)=>{
+            const el=tagRefs.current[i],anchor=anchors[i];if(!el)return;
+            el.style.visibility=box&&anchor?'visible':'hidden';el.style.pointerEvents=box&&anchor?'auto':'none';
+            if(box&&anchor){el.style.transform=`translate(${box.x}px,${box.y}px)`;ctx.strokeStyle='#a7c5db85';ctx.lineWidth=dpr;ctx.beginPath();ctx.moveTo((box.x+box.width/2)*dpr,(box.y+box.height)*dpr);ctx.lineTo(anchor.x,anchor.y);ctx.stroke();}
           });
           // Ground fog at the bottom for depth.
           const fog = ctx.createLinearGradient(0, h * 0.75, 0, h);
@@ -96,6 +106,8 @@ export function Hub() {
         }}
       />
       <CrewPresence />
+      <button className="btn panel camp-stations-open" onClick={()=>setStationList(true)}>Camp stations · {stations.length}</button>
+      {stationList&&<Modal onClose={()=>setStationList(false)}><h2>Camp stations</h2><p>Choose a station, or pan the camp view to find it in the landscape.</p><div className="station-list">{stations.map(st=><button key={st.screen} className="btn" onClick={()=>{setStationList(false);go(st.screen);}}>{st.icon} {st.label}</button>)}</div></Modal>}
       {stations.map((st, i) => (
         <button
           key={st.screen}

@@ -1,4 +1,5 @@
 import { EvidenceBoard } from './Crew';
+import { JournalButton } from './ExpeditionAlbum';
 import { StoryInvestigations } from './StoryInvestigations';
 import { RadiusFieldNotes } from './common/RadiusCrossCheck';
 import { CODEX } from '../game/codex';
@@ -15,8 +16,9 @@ export function Codex() {
   const [lesson, setLesson] = useState<LessonId | null>(null);
   return (
     <div className="screen scroll" style={{ background: 'radial-gradient(ellipse at 30% 20%, #142040 0%, #05070f 65%)', zIndex: 5 }}>
-      <div style={{ maxWidth: 980, margin: '0 auto', padding: 'calc(76px + var(--safe-top)) 14px 100px' }} className="stack">
+      <div style={{ maxWidth: 980, margin: '0 auto', padding: 'calc(var(--hud-h) + 8px + var(--safe-top)) 14px 100px' }} className="stack">
         <h1 style={{ fontSize: 28 }}>Atlas</h1>
+        <JournalButton />
         <div className="muted">Every system you’ve measured, and how honest your error bars have been.</div>
         <CalibrationPanel />
         <AtlasGrid />

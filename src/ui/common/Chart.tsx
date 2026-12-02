@@ -149,8 +149,10 @@ export function Chart({ series, ariaLabel, markers = [], cursor = null, onCursor
           ctx.textAlign = 'center';
           for (let i = 0; i <= 5; i++) {
             const x = xmin + ((xmax - xmin) * i) / 5;
+            ctx.textAlign=i===0?'left':i===5?'right':'center';
             ctx.fillText(xFmt(x), X(x), h - 12 * dpr);
           }
+          ctx.textAlign = 'center';
           ctx.fillText(xLabel, (l + r) / 2, h - 1 * dpr);
           ctx.save();
           ctx.translate(10 * dpr, (t + b) / 2);

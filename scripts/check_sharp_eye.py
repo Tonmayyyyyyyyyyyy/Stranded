@@ -24,9 +24,9 @@ def setup(page):
       return {period:pendulumPeriod(surfaceGravity(sys),length,6*Math.PI/180),wet,dry:wet-wet%86400+18*3600};
     }''')
 def timing(page,period):
-    page.get_by_role('button',name='Release',exact=True).click();page.get_by_role('button',name='Start',exact=True).click()
+    page.get_by_role('button',name='Release',exact=True).click();page.get_by_role('button',name='Start stopwatch',exact=True).click()
     page.wait_for_timeout(period*6.15*1000)
-    page.get_by_role('button',name='Stop',exact=True).click();page.locator('.modal input').fill('6')
+    page.get_by_role('button',name='Stop stopwatch',exact=True).click();page.locator('.modal input').fill('6')
     page.get_by_role('button',name='Calculate g',exact=True).click();page.get_by_role('button',name='Keep reading',exact=True).click()
 def record_horizon(page,t):
     page.evaluate('(t)=>{__clock.t=t;__clock.paused=true;__clock.emit()}',t);page.wait_for_timeout(150)
@@ -49,7 +49,7 @@ with sync_playwright() as p:
         page.locator('[data-tut="pend-scale"] canvas').click(position={'x':100,'y':20})
         if width==844:
             stage=page.locator('.pendulum-tool .tool-stage').bounding_box()
-            start=page.get_by_role('button',name='Start',exact=True).bounding_box()
+            start=page.get_by_role('button',name='Start stopwatch',exact=True).bounding_box()
             nav=page.locator('nav.nav').bounding_box()
             assert stage['height']>=380 and start['y']+start['height']<nav['y']
         page.screenshot(path=str(out/f'pendulum-{width}.png'))
