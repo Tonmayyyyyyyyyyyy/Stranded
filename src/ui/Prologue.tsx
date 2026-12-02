@@ -1272,11 +1272,11 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         ctx.fillText(`${hop ? 'flag' : 'waypoint'} ${fmtKm(Math.abs(marker - d.x))}`, ax + (right ? -6 : 6) * dpr, ay - 16 * dpr);
       }
     }
-    // Parachute: a striped canopy that breathes.
+    // Sewn canopy panels retain the live chute state and suspension geometry.
     const size = Math.max(30 * dpr, 7 / mpp);
     const sx = X(d.x);
     const sy = Y(d.y) - size * 0.55;
-    if (d.chute === 'open' || d.chute === 'torn') {
+    if ((d.chute === 'open' || d.chute === 'torn') && S.stage !== 'landed') {
       const cx = sx - Math.sin(d.th) * size * 2.8;
       const cy = sy - size * 2.8;
       const br = 1 + 0.04 * Math.sin(now / 240);
@@ -1293,14 +1293,25 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       if (d.chute === 'open') {
         const gores = 8;
         for (let i = 0; i < gores; i++) {
-          const a0 = Math.PI + (Math.PI * i) / gores;
-          const a1 = Math.PI + (Math.PI * (i + 1)) / gores;
-          ctx.fillStyle = i % 2 ? '#fff4ea' : '#ff8a3d';
+          const u0 = -1 + 2*i/gores, u1 = -1 + 2*(i+1)/gores;
+          const fabric=ctx.createLinearGradient(cx-cw,cy-ch,cx+cw,cy+ch*.1);
+          const orange=i%2===0;
+          fabric.addColorStop(0,orange?'#af6947':'#c6c3b6');
+          fabric.addColorStop(.38,orange?'#cb895e':'#e2dfd0');
+          fabric.addColorStop(.72,orange?'#986044':'#aaa99e');
+          fabric.addColorStop(1,orange?'#543e35':'#666c69');
+          ctx.fillStyle=fabric;
           ctx.beginPath();
-          ctx.moveTo(cx, cy);
-          ctx.ellipse(cx, cy, cw, ch, 0, a0, a1);
+          ctx.moveTo(cx, cy-ch);
+          ctx.bezierCurveTo(cx+u0*cw*.55,cy-ch,cx+u0*cw,cy-ch*.55,cx+u0*cw,cy);
+          ctx.quadraticCurveTo(cx+(u0+u1)*cw/2,cy+ch*.045,cx+u1*cw,cy);
+          ctx.bezierCurveTo(cx+u1*cw,cy-ch*.55,cx+u1*cw*.55,cy-ch,cx,cy-ch);
           ctx.closePath();
           ctx.fill();
+          ctx.strokeStyle='rgba(60,65,62,.5)';ctx.lineWidth=Math.max(.45*dpr,size*.008);ctx.stroke();
+          // Fine seam stitching follows the same gore, never a new drag area.
+          ctx.save();ctx.clip();ctx.strokeStyle='rgba(235,229,206,.17)';ctx.lineWidth=.45*dpr;
+          for(let seam=0;seam<3;seam++){ctx.beginPath();ctx.ellipse(cx,cy,cw*(.45+seam*.19),ch*(.45+seam*.19),0,Math.PI,Math.PI*2);ctx.stroke();}ctx.restore();
         }
         ctx.fillStyle = 'rgba(0,0,0,0.12)';
         ctx.beginPath();
