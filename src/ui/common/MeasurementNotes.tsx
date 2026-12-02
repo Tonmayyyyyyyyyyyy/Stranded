@@ -16,8 +16,8 @@ export function MeasurementNotes({ reading }: { reading: Reading }) {
     <summary>Conditions &amp; calculation</summary>
     <div>Observing site: {reading.observer ? `${fmt(reading.observer.lat / DEG, 3)}° latitude, ${fmt(reading.observer.lon / DEG, 3)}° longitude` : 'not recorded'}. Observation time: {fmt(reading.at / DAY, 4)} elapsed days.</div>
     <div>{conditionSummary(e)}</div>
-    {reading.pendulum?.swings !== undefined && reading.pendulum.time !== undefined && <div>Manual timing: {reading.pendulum.swings} full swings in {fmt(reading.pendulum.time, 3)} s; period {fmt(reading.pendulum.period, 4)} s; measured length {fmt(reading.pendulum.length, 4)} m.</div>}
-    {reading.pendulum?.technique && <div>{reading.pendulum.technique.source === 'echo' ? 'ECHO-supplied timing; manual technique not recorded.' : `Manually started, counted and stopped. Release angle ${fmt(reading.pendulum.technique.angle, 1)}°; motion recorded for technique milestones.`}</div>}
+    {reading.pendulum?.swings !== undefined && reading.pendulum.time !== undefined && <div>Timed observation: {reading.pendulum.swings} full swings in {fmt(reading.pendulum.time, 3)} s; period {fmt(reading.pendulum.period, 4)} s; measured length {fmt(reading.pendulum.length, 4)} m.</div>}
+    {reading.pendulum?.technique && <div>{reading.pendulum.technique.source === 'echo' ? 'ECHO-supplied timing; manual technique not recorded.' : `Player started and stopped the watch; ${reading.pendulum.technique.counter ? 'automatic observed cycle counting' : 'manual swing counting'}. Release angle ${fmt(reading.pendulum.technique.angle, 1)}°; motion recorded for technique milestones.`}</div>}
     <div>Captured on expedition day {fmt(e.at / DAY + 1, 3)}.</div>
     <div>Instrument result: {value(e.rawValue)}.</div>
     {reading.pendulum?.technique?.counter && <div>Automatic full-cycle counter; start/stop and length were chosen by the navigator. Partial cycles are excluded.</div>}

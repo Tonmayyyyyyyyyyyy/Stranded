@@ -265,7 +265,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
     const { w, h } = viewSize.current;
     const aspect = micrometer ? Math.max(1, w / Math.max(h, 1)) : 1;
     const fitInField = 3.3 * r / ARCSEC * aspect;
-    const stops = [7.2, 14.4, 28.8, 57.6, 115.2, 230.4, 460.8];
+    const stops = [7.2, 14.4, 28.8, 57.6, 115.2, 230.4, 460.8, 921.6, 1843.2, 3686.4, 7200];
     const fieldArcsec = stops.find((value) => value >= fitInField) ?? stops.at(-1)!;
     pointAt('target', fieldArcsec / 3600);
     aim.current = { a: 0, b: 0 };
@@ -506,7 +506,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
 
   return (
     <div className={`tool ${wideWatch ? 'moon-watch-active wide-sky-watch-active' : watching || phaseWatching ? 'moon-watch-active' : tab === 'moon' && moonChartFocus ? 'moon-analysis-focus' : tab === 'orbit' ? 'orbit-analysis-focus' : ''}${flareWatching || tab === 'stars' ? ' flare-watch-active' : ''}${tab === 'stars' ? ' wide-sky-watch-active stellar-watch-active' : ''}`}>
-      {tab !== 'orbit' && <div className="tool-stage" data-tut="obs-stage">
+      {tab !== 'orbit' && <div className={`tool-stage${mode === 'scope' && tab === 'micro' ? ' micrometer-stage' : ''}`} data-tut="obs-stage">
         {mode === 'sky' ? (
           <CanvasView photoSource="Observing-site sky" photoLocation={`${sys.site.lat / DEG}° latitude · ${sys.site.lon / DEG}° longitude${s.surface.outpost?.active ? " · field observatory" : " · camp"}`} photoConditions={obscured(clock.t) ? "Obscured by the observing conditions" : "Visible sky at the exposure time"}
             tabIndex={0} role="img" aria-label="Wide sky; arrow keys pan and plus or minus zoom"
@@ -696,7 +696,9 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
               const sunAltitude = toHorizontal(sunV, f).alt;
               const sunRadius = Math.asin(sys.star.radius / Math.hypot(...sunV));
               const ts = now / 1000;
-              const targetPhase = sys.features.inner && !filter ? planetPhase(tgtV, sunV) : undefined;
+              // Outer planets have phases too. Use the observer/star geometry
+              // for their illumination rather than painting an always-full disk.
+              const targetPhase = !filter ? planetPhase(tgtV, sunV) : undefined;
               const P = drawScope(
                 ctx,
                 { center, fov: watching || phaseWatching ? watchField(fov, w, h) : fov, w, h },
@@ -728,7 +730,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
                 dpr,
               );
               scopeK.current = P.k;
-              const crossPhase = tab === 'micro' && sel?.kind === 'target' && targetPhase;
+              const crossPhase = tab === 'micro' && sys.features.inner && sel?.kind === 'target' && targetPhase;
               const sign = crossPhase && crossPhase.limbX < 0 ? -1 : 1;
               const ax = crossPhase ? -crossPhase.limbY * sign : 1, ay = crossPhase ? crossPhase.limbX * sign : 0;
               const half = Math.min(w / (2 * Math.max(Math.abs(ax), 1e-6)), h / (2 * Math.max(Math.abs(ay), 1e-6)));
@@ -821,14 +823,15 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
             <div className="faint hide-phone" style={{ fontSize: 12 }}>Drag to fine-tune the pointing. The drive keeps tracking your target.</div>
           </div>
         )}
+
+      </div>}
+
+      <div className="tool-side">
         {mode === 'scope' && tab === 'micro' && <div className="panel micrometer-controls" role="group" aria-label="Micrometer wire controls">
           <div className="row">{(['A', 'B', 'pan'] as const).map((value) => <button key={value} className="btn small" aria-pressed={wire === value} onClick={() => { chooseWire(value); sfx('detent'); }}>{value === 'pan' ? 'Pan image' : `Wire ${value}`}</button>)}</div>
           <div className="row"><button className="btn small" aria-label={sys.features.inner ? 'Decrease selected wire position' : 'Move selected wire left'} disabled={wire === 'pan'} onClick={() => { adjustWire(-1); sfx('detent'); }}>{sys.features.inner ? '− Wire' : '← Wire'}</button><button className="btn small" aria-label={sys.features.inner ? 'Increase selected wire position' : 'Move selected wire right'} disabled={wire === 'pan'} onClick={() => { adjustWire(1); sfx('detent'); }}>{sys.features.inner ? '+ Wire' : 'Wire →'}</button><select className="input" aria-label="Wire step in arcseconds" value={wireStep} onChange={(e) => setWireStep(Number(e.target.value))}><option value={1}>1″</option><option value={.1}>0.1″</option><option value={.01}>0.01″</option></select></div>
           <div className="row"><button className="btn small" aria-label="Magnify micrometer image" onClick={() => setFovLog((v) => Math.max(Math.log10(minScopeFov), v - .1))}>Zoom +</button><button className="btn small" aria-label="Widen micrometer image" onClick={() => setFovLog((v) => Math.min(Math.log10(4), v + .1))}>Zoom −</button><span className="faint">{wire === 'pan' ? 'Image pan selected' : `Wire ${wire} selected`}</span></div>
         </div>}
-      </div>}
-
-      <div className="tool-side">
         {auroraWatching ? <AuroraWatch land={land} phase={() => auroraPhase.current}
           camera={() => ({ az: cam.current.az, alt: cam.current.alt, fov: cam.current.fov, w: viewSize.current.w, h: viewSize.current.h })}
           orient={(az, alt) => { cam.current = { ...cam.current, az, alt, fov: Math.max(cam.current.fov, 75 * DEG) }; refreshCamera((n) => n + 1); }}
@@ -983,8 +986,8 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
             <div className="muted" style={{ fontSize: 13 }}>
               {sys.features.inner ? 'Frame the disk, then place the wires across the two tips of the lit limb. The wires follow the phase axis so you can measure the full diameter.' : 'Frame the whole disk first; widen the field if a limb is off-screen. Then place A and B on opposite edges.'} Drag either wire or use the fine controls. Keyboard 1/2 selects a wire, 0 pans the image, and Shift makes smaller adjustments.
             </div>
-            <button className="btn" data-tut="micro-point" onClick={() => { if (sys.features.inner) centrePhase(true); else pointAt('target', 1 / 60); flag('micro-ready'); }} disabled={!s.identified}>
-              {sys.features.inner ? 'Point at the blue planet' : 'Point at the blue planet (1′ field)'}
+            <button className="btn" data-tut="micro-point" onClick={() => { centrePhase(true); flag('micro-ready'); }} disabled={!s.identified}>
+              Point at the blue planet
             </button>
             <div className="stack" data-tut="obs-fov">
               <label className="field">Field of view · {fmt(fov / ARCSEC, 1)}″<input type="range" aria-label="Telescope field of view" aria-valuetext={`${Math.pow(10, fovLog).toFixed(3)} degrees`} min={Math.log10(sys.features.inner ? .001 : .015)} max={Math.log10(4)} step={.01} value={fovLog} onChange={(e) => setFovLog(Number(e.target.value))} /></label>

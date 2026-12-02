@@ -5,6 +5,7 @@ import { ARCSEC, DAY, DEG } from '../../engine/constants';
 import { parallaxSite } from '../../engine/measure';
 import { localFrame, observerPos, toHorizontal, topocentric } from '../../engine/sky';
 import { norm, sub, unit } from '../../engine/vec';
+import { planetPhase } from '../../engine/planetPhase';
 import { sfx } from '../../game/audio';
 import { flag } from '../../game/tutorial';
 import { clock } from '../../game/clock';
@@ -169,16 +170,20 @@ export function Rover() {
             draw={({ ctx, w, h, dpr }) => {
               const showB = frame === 'B'; shownFrame.current = frame;
               const fov = fovAs * ARCSEC;
+              const site = cap.observers?.[showB ? 'B' : 'A'] ?? (showB ? parallaxSite(sys, sys.site, cap.roverDistance) : sys.site);
+              const star = topocentric(sys, 'star', cap.at, site);
               const P = drawScope(
                 ctx,
                 { center: cap.dirA, fov, w, h },
                 {
                   seed: sys.seed,
-                  sunDir: [-cap.dirA[0], -cap.dirA[1], -cap.dirA[2]],
+                  sunDir: unit(star),
                   sunRadius: 0,
                   starColor: [255, 255, 255],
                   targetDir: showB ? cap.dirB : cap.dirA,
                   targetRadius: cap.radius,
+                  targetPhase: sys.giant ? undefined : planetPhase(topocentric(sys, 'target', cap.at, site), star),
+                  phasePaused: true,
                   targetStyle: sys.giant ? 'giant' : 'blue',
                   moonDir: null,
                   moonRadius: 0,

@@ -94,12 +94,14 @@ with sync_playwright() as playwright:
         assert watch.get_by_text(re.compile(r'° from the star$')).count() == 2
         expect(watch.get_by_text('Thin bright limb.', exact=True)).to_be_visible()
         page.screenshot(path=str(out / f'gallery-{width}.png'))
-        native = page.evaluate('__game.getState().phaseSightings')
+        # Match JSON persistence: optional undefined properties are omitted.
+        native = page.evaluate('JSON.parse(JSON.stringify(__game.getState().phaseSightings))')
         page.reload(wait_until='domcontentloaded')
         page.wait_for_function("window.__game?.getState().phaseSightings?.length === 2")
         page.evaluate(seek, chosen['crescent']['at'])
         assert page.evaluate('__game.getState().phaseSightings') == native
 
+        page.get_by_role('button', name='Resume expedition', exact=True).click()
         page.get_by_role('button', name='Micrometer', exact=True).click()
         page.get_by_role('button', name='Point at the blue planet', exact=True).click()
         controls = page.get_by_role('group', name='Micrometer wire controls')

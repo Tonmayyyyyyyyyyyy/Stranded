@@ -1369,7 +1369,15 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       <CanvasView draw={draw} />
       {stage !== 'landed' && <FlightToolbar title={hop ? 'Surface hop' : arrival ? (sys.features.real ? 'Earth landing' : 'Destination landing') : mars ? 'Mars arrival' : 'Arrival · opening sequence'}
         status={flightStatus} controls={controls}
-        tools={<>{hop && hopStartedAt.current === null && <button className="btn small" onClick={() => {
+        tools={<>
+          {arrival && stage === 'descent' && s.outcome?.approach?.pad && <div className="flight-waypoint" aria-label="Selected destination pad">
+            <strong>{s.outcome.approach.pad.label}</strong><span>{fmtKm(Math.abs(s.outcome.approach.pad.x - sim.current.d.x))}</span>
+          </div>}
+          {opening && waypoint && waypointRange !== null && <div className="flight-waypoint" aria-label="Landing waypoint">
+            <span aria-hidden="true">◇</span> <b>{landingSiteName(waypoint.kind)}</b>
+            <span>{Math.abs(waypointRange) < 20 ? 'Below' : `${waypointRange < 0 ? 'Left' : 'Right'} · ${fmtKm(Math.abs(waypointRange))}`}</span>
+          </div>}
+          {hop && hopStartedAt.current === null && <button className="btn small" onClick={() => {
           const current = useGame.getState();
           if (hopStartedAt.current !== null) return;
           stopRumble();
@@ -1402,19 +1410,12 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         {hopGhost && <button className="btn small" aria-pressed={showGhost} onClick={() => setShowGhost(!showGhost)}>Best-flight ghost</button>}
         <button className="btn primary" onClick={()=>setViewOptions(false)}>Back to paused flight</button>
       </Modal>}
-      {arrival && stage === 'descent' && s.outcome?.approach?.pad && <div className="landing-waypoint panel" aria-label="Selected destination pad">
-        <strong>{s.outcome.approach.pad.label}</strong><span>{fmtKm(Math.abs(s.outcome.approach.pad.x - sim.current.d.x))}</span>
-      </div>}
       {stage !== 'landed' && (!hop || hopStartedAt.current === null) && (
         <button className="btn small ghost prologue-skip" onClick={() => { if (s.settings.flightPractice) leaveFlightPractice(); else if (manualRequired) { controls.pause(true); setAssistDialog(true); } else skip(); }}>
           {hop ? 'Fast-forward with ECHO' : s.settings.flightPractice ? 'Exit practice' : manualRequired ? 'ECHO landing' : 'Skip'}
         </button>
       )}
 
-      {opening && stage !== 'landed' && waypoint && waypointRange !== null && <div className="landing-waypoint panel" aria-label="Landing waypoint">
-        <span aria-hidden="true">◇</span> <b>{landingSiteName(waypoint.kind)}</b>
-        <span>{Math.abs(waypointRange) < 20 ? 'Below' : `${waypointRange < 0 ? 'Left' : 'Right'} · ${fmtKm(Math.abs(waypointRange))}`}</span>
-      </div>}
       {opening && stage !== 'landed' && scan && <LandingScan terrain={terrain} sites={scan.sites} fromX={scan.fromX}
         waypoint={waypoint} panel={scanPanel} onClose={closeScan}
         onSelect={(site) => { setWaypoint(site); closeScan(); if (site) sfx('log'); }} />}
