@@ -24,7 +24,9 @@ def mini(page):
 def step(page,id):
     index=page.evaluate('async(id)=>(await __tut.steps()).STEPS.findIndex(s=>s.id===id)',id)
     page.wait_for_function('(index)=>__game.getState().tutorial.step===index',arg=index)
-def coordinates(page,key,field=60):
+def field_arcsec(page):return 10**float(page.get_by_role('slider',name='Telescope field of view',exact=True).input_value())*3600
+def coordinates(page,key,field=None):
+    field=field_arcsec(page) if field is None else field
     box=scope(page).bounding_box();rad=math.pi/648000
     return {'x':box['width']/2+math.tan(value(page,key)*rad)*box['width']/(2*math.tan(field*rad/2)), 'y':box['height']*.5}
 def drag(page,start,end):
@@ -46,7 +48,7 @@ with sync_playwright() as p:
           if(found===null)throw Error('No observing window');__clock.t=found;__clock.paused=true;__clock.emit();__game.setState({phase:'play',screen:'observatory',identified:true,storyQueue:[],echo:[],seenEcho:Object.values(ECHO).map(e=>e.id),actsSeen:[1,2,3,4,5]});return found;
         }''')
         page.get_by_role('button',name='Micrometer',exact=True).click()
-        point=page.get_by_role('button',name='Point at the blue planet (1′ field)',exact=True)
+        point=page.get_by_role('button',name='Point at the blue planet',exact=True)
         point.click();expect(page.get_by_role('group',name='Micrometer wire controls',exact=True)).to_be_visible()
         page.wait_for_timeout(200)
         assert page.get_by_role('region',name='Flight School angular-size investigation',exact=True).count()==0
@@ -62,7 +64,7 @@ with sync_playwright() as p:
         before=value(page,'B');pos=coordinates(page,'B');pos['x']+=20
         drag(page,pos,{'x':pos['x']+8,'y':pos['y']})
         moved=value(page,'B')-before
-        assert abs(moved-8*60/scope(page).bounding_box()['width'])<.02
+        assert abs(moved-8*field_arcsec(page)/scope(page).bounding_box()['width'])<.02
         assert abs(value(page,'A')-a)<.002
         page.get_by_role('button',name='Pan image',exact=True).click()
         before=(value(page,'A'),value(page,'B'));pos=coordinates(page,'B')
@@ -103,6 +105,7 @@ with sync_playwright() as p:
         expect(page.get_by_role('button',name='Log diameter',exact=True)).to_be_disabled()
         page.reload(wait_until='networkidle')
         assert page.evaluate('__game.getState().readings[0].micrometer.revisions')==1
+        page.get_by_role('button',name='Resume expedition',exact=True).click()
         if width==844:
             assert not errors,errors;page.close();continue
         # Real focused size exercise, supplied orbital prerequisites labelled.
@@ -127,7 +130,7 @@ with sync_playwright() as p:
         step(page,'micro-point');expand(page)
         if page.evaluate('__game.getState().screen')!='observatory':guide(page).get_by_role('button',name='Take me there',exact=True).click()
         page.get_by_role('button',name='Micrometer',exact=True).click()
-        page.get_by_role('button',name='Point at the blue planet (1′ field)',exact=True).click()
+        page.get_by_role('button',name='Point at the blue planet',exact=True).click()
         step(page,'micro-measure');mini(page)
         investigation=page.get_by_role('region',name='Flight School angular-size investigation',exact=True)
         for i in range(3):

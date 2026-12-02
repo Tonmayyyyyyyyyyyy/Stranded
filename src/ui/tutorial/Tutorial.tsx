@@ -117,7 +117,7 @@ export function Tutorial() {
   const [mini, setMini] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const card = useRef<HTMLDivElement>(null);
-  useLayoutEffect(()=>{if(card.current){card.current.scrollTop=0;const h=card.current.querySelector<HTMLElement>('h3');if(h){h.tabIndex=-1;h.focus({preventScroll:true});}}},[idx]);
+  useLayoutEffect(()=>{if(card.current){card.current.scrollTop=0;const body=card.current.querySelector<HTMLElement>('.tut-scroll-content');if(body)body.scrollTop=0;const h=card.current.querySelector<HTMLElement>('h3');if(h){h.tabIndex=-1;h.focus({preventScroll:true});}}},[idx]);
   const [extra, setExtra] = useState<'warn' | 'tip' | null>(null);
   const done = step.done ? step.done(s) : false;
   const goalSteps = STEPS.slice(first, last + 1).filter((item) => item.done);
@@ -266,15 +266,16 @@ export function Tutorial() {
         <h3>
           {step.title} {done && step.done && <span className="tut-done">✓</span>}
         </h3>
+        <div className="tut-scroll-content">
         <div className="body">
           {originalStep.chapter==='Radius'&&(localSolarHours(currentWorld().system,clock.t)<6||localSolarHours(currentWorld().system,clock.t)>18)&&<p className="callout tip">The hill is currently dark. Use the local solar clock to choose daylight before aiming at the horizon. Changing warp speed keeps time paused until you resume it.</p>}
           {['Opposition','Synodic period'].includes(originalStep.chapter)&&!hasRecordedRetrogradeLoop(s.track)&&<p className="callout tip">Your saved tracker sightings do not yet show forward → backward → forward motion. Leave the tracker on and collect a complete loop. If you passed one before starting the tracker, record a later loop; the observations cannot be recovered retroactively.</p>}
-          {session && <SchoolProgress completed={goalsComplete} total={predictionKind ? 1 : goalSteps.length} />}
-          {session && <p className="school-context">Unscored practice. Prerequisite observations may be supplied for this exercise; your expedition is preserved. Completing this guide records practice, not a skill certification.</p>}
           {session?.id === 'basic' && (step.id === 'pend-send' || step.id === 'year-send') && <p className="school-context">Optional: try the prediction practice in this instrument’s panel before continuing. It is skippable and has no points.</p>}
           {(session && step.id === 'debrief-grade' ? ['This practice run is unscored. Inspect the fuel and measurement feedback, then finish the exercise to restore your expedition.'] : step.body).map((p, i) => (
-            <p key={i}>{rich(p)}</p>
+            <p className="tut-instruction" key={i}>{rich(p)}</p>
           ))}
+          {session && <SchoolProgress completed={goalsComplete} total={predictionKind ? 1 : goalSteps.length} />}
+          {session && <p className="school-context">Unscored practice. Prerequisite observations may be supplied for this exercise; your expedition is preserved. Completing this guide records practice, not a skill certification.</p>}
         </div>
         {s.tutorial.note && s.tutorial.note.length > 0 && !mini && (
           <div className="callout key">
@@ -312,7 +313,7 @@ export function Tutorial() {
             {rich(step.tip)}
           </div>
         )}
-        <div className="row tut-actions" style={{ marginTop: 8, gap: 6 }}>
+        <div className="row tut-optional-actions" style={{ marginTop: 8, gap: 6 }}>
           {observationGuide && originalStep.chapter === 'Moon' && <button className="btn small" onClick={() => { const panel = document.querySelector<HTMLDetailsElement>('[aria-label="Flight School moon investigation"]'); if (panel) { panel.open = true; panel.scrollIntoView({ block: 'center' }); } setMini(true); }}>Optional moon investigation</button>}
           {observationGuide && originalStep.chapter === 'Size' && <button className="btn small" onClick={() => { document.querySelector('[aria-label="Flight School angular-size investigation"]')?.scrollIntoView({ block: 'center' }); setMini(true); }}>Size interpretation panel</button>}
           {observationGuide && originalStep.chapter === 'Distance' && <button className="btn small" onClick={() => { document.querySelector('[aria-label="Flight School parallax investigation"]')?.scrollIntoView({ block: 'center' }); setMini(true); }}>Parallax investigation panel</button>}
@@ -323,11 +324,6 @@ export function Tutorial() {
             document.querySelector(`[data-tut="training-prediction-${kind}"]`)?.scrollIntoView({ block: 'center' });
             setMini(true);
           }}>{predictionKind ? 'Prediction panel' : 'Optional prediction exercise'}</button>}
-          {missingTarget && (
-            <button className="btn small amber" onClick={() => s.go(step.screen!)}>
-              Take me there
-            </button>
-          )}
           {step.lesson && (
             <button className="btn small" onClick={() => setLesson(step.lesson!)}>
               {LESSONS[step.lesson].icon} Open lesson
@@ -341,6 +337,14 @@ export function Tutorial() {
           {step.doIt && !done && (
             <button className="btn small" onClick={() => { const current = useGame.getState(); if (current.schoolSession) useGame.setState({ schoolSession: { ...current.schoolSession, assisted: true } }); step.doIt!.run(); sfx('click'); }} title="ECHO does this step for you — you learn more doing it yourself">
               🤖 {step.doIt.label ?? 'Do it for me'}
+            </button>
+          )}
+        </div>
+        </div>
+        <div className="row tut-actions" style={{ marginTop: 8, gap: 6 }}>
+          {missingTarget && (
+            <button className="btn small amber" onClick={() => s.go(step.screen!)}>
+              Take me there
             </button>
           )}
           <span className="spacer" />

@@ -1,25 +1,28 @@
 import { TAU } from '../engine/constants';
 import { phaseIncidence, type PlanetPhase } from '../engine/planetPhase';
 
-const SIZE = 120;
 const cache = new WeakMap<HTMLCanvasElement, { bitmap: HTMLCanvasElement; key: string; time: number }>();
 
 /** Lambertian phase geometry with an illustrative blue surface and clouds. */
 export function drawPlanetPhase(ctx: CanvasRenderingContext2D, phase: PlanetPhase, x: number, y: number,
   radius: number, blur: number, now: number, paused: boolean) {
+  // Do not stretch a small teaching thumbnail across a magnified instrument
+  // field. Quantized buffers stay cached; seeing still limits visible detail.
+  const size = radius > 128 ? 512 : radius > 64 ? 256 : 128;
   let entry = cache.get(ctx.canvas);
   if (!entry) {
     const bitmap = document.createElement('canvas');
-    bitmap.width = bitmap.height = SIZE;
+    bitmap.width = bitmap.height = size;
     entry = { bitmap, key: '', time: -Infinity };
     cache.set(ctx.canvas, entry);
   }
-  const key = [phase.cosine, phase.limbX, phase.limbY].map((value) => value.toFixed(4)).join(':');
+  const key = `${size}:` + [phase.cosine, phase.limbX, phase.limbY].map((value) => value.toFixed(4)).join(':');
   if (entry.key !== key && (paused || now - entry.time > 65)) {
     const target = entry.bitmap.getContext('2d')!;
-    const frame = target.createImageData(SIZE, SIZE);
-    for (let row = 0; row < SIZE; row++) for (let col = 0; col < SIZE; col++) {
-      const u = (col + 0.5) * 2 / SIZE - 1, v = (row + 0.5) * 2 / SIZE - 1;
+    entry.bitmap.width = entry.bitmap.height = size;
+    const frame = target.createImageData(size, size);
+    for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
+      const u = (col + 0.5) * 2 / size - 1, v = (row + 0.5) * 2 / size - 1;
       const r = Math.hypot(u, v);
       if (r >= 1) continue;
       const light = phaseIncidence(phase, u, v);
@@ -29,11 +32,11 @@ export function drawPlanetPhase(ctx: CanvasRenderingContext2D, phase: PlanetPhas
       const cloud = Math.max(0, swirl - 0.55) * 0.46;
       const ocean = 0.85 + 0.15 * Math.cos(u * 14 + Math.sin(v * 7));
       const limb = r ** 7 * gain;
-      const i = (row * SIZE + col) * 4;
+      const i = (row * size + col) * 4;
       frame.data[i] = (54 * ocean + 132 * cloud) * gain + 14 * limb;
       frame.data[i + 1] = (135 * ocean + 119 * cloud) * gain + 26 * limb;
       frame.data[i + 2] = (226 * ocean + 58 * cloud) * gain + 24 * limb;
-      frame.data[i + 3] = 255 * Math.min(1, (1 - r) * SIZE) * Math.min(1, gain * 5);
+      frame.data[i + 3] = 255 * Math.min(1, (1 - r) * size) * Math.min(1, gain * 5);
     }
     target.putImageData(frame, 0, 0);
     entry.key = key;

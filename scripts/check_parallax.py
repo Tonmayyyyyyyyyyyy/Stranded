@@ -77,6 +77,7 @@ with sync_playwright() as p:
         assert page.evaluate('JSON.stringify(__game.getState().parallaxPair)')==frozen
         page.reload(wait_until='networkidle')
         assert page.evaluate('JSON.stringify(__game.getState().parallaxPair)')==frozen
+        page.get_by_role('button',name='Resume expedition',exact=True).click()
         expect(page.locator('[data-camera-frame]')).to_contain_text('A · frozen')
         page.get_by_role('combobox',name='Blink speed',exact=True).select_option('1200')
         page.get_by_role('button',name='Play blink',exact=True).click()
