@@ -1,0 +1,19 @@
+# Expedition artwork
+
+The three atlases in `src/assets/` were generated for this fictional game with the image-generation tool during the internal-playtest follow-up. They depict fictional people, equipment and materials; they are not photographs of real crew or scientific observation data. Each was inspected before integration. Original generated PNG files remain in the working environment's `generated_images/` directory. Runtime WebP files are lossless transcodes, verified to preserve visible pixels and alpha.
+
+| Runtime asset | Dimensions | Bytes | Use |
+|---|---|---:|---|
+| `crew-atlas.webp` | 1024 × 1536 | 1,641,734 | Four consistent naturalistic crew portraits, Mira's notebook and ECHO's physical instrument display. |
+| `equipment-atlas.webp` | 1263 × 1245, alpha | 945,644 | Kestrel hull, rover upper body, observatory and habitat. Legs, wheels, suspension, attitude, heat shield and thrust remain rendered from live state. |
+| `terrain-atlas.webp` | 1254 × 1254 | 2,323,022 | Regolith, rock, sand and ice material. Clipped to the existing terrain, never used to change elevation, horizon occlusion, collision, traction or resource placement. |
+
+Equipment/terrain tiles use an LRU cache bounded to 16 decoded 256/512 px tiles. Source atlases total 4,910,400 bytes. All three hashed production assets are included in the offline shell. Decorative adventure covers share the playable renderers and redraw at 1 fps rather than 60 fps.
+
+Scientific telescope images and adventure sky disks are procedural. Generated art supplies no apparent diameter, phase, parallax displacement, eclipse contact or measurement answer. Surface coloration on fictional planets is illustrative and static; the observing tools explain that it is not a recovered map or rotation clock.
+
+SHA-256:
+
+- Crew: `c6cd34655d97c058c0089964069fecfcb765a339f19d564d50abbe4e5c01e5df`
+- Equipment: `15f80fef9d84216de77c81d587c28998f66e71430f965d957eaa8f955167d2e5`
+- Terrain: `360c342d05c83c9a437da77503d73ea806ecb4de02da2607226dd2748183db0f`

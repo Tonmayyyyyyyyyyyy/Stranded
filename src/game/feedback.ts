@@ -1,16 +1,16 @@
 import { presentation } from './accessibility';
 import type { Cue } from './synth';
 
-export interface Feedback { text: string; kind: 'action' | 'milestone' | 'model'; serial: number }
+export interface Feedback { text: string; kind: 'action' | 'milestone' | 'model'; serial: number; label?: string }
 const listeners = new Set<(f: Feedback) => void>();
 let serial = 0;
 const recent = new Map<string, number>();
-export function feedback(text: string, kind: Feedback['kind'] = 'action', cooldown = 2000) {
+export function feedback(text: string, kind: Feedback['kind'] = 'action', cooldown = 2000, label?: string) {
   const now = Date.now();
   if (now - (recent.get(text) ?? 0) < cooldown) return;
   recent.set(text, now);
   if (recent.size > 100) recent.delete(recent.keys().next().value!);
-  listeners.forEach(fn => fn({ text, kind, serial: ++serial }));
+  listeners.forEach(fn => fn({ text, kind, serial: ++serial, label }));
 }
 export const subscribeFeedback = (fn: (f: Feedback) => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 const captions: Partial<Record<Cue, string>> = {

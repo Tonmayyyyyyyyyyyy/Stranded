@@ -1,3 +1,5 @@
+import { fullThrustBrakingHeight, quietDescentRate } from '../game/descentPlayback';
+import { surfaceTexture } from '../render/materials';
 import { hopContext, landingQuality, recordHandling } from '../game/handlingRecords';
 import { hopThrustScale } from '../engine/hopFuel';
 import { finishSurfaceHop, hopFuelSpent } from '../game/surfaceHop';
@@ -261,6 +263,9 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     return () => { clearInterval(timer); window.removeEventListener('pagehide', save); document.removeEventListener('visibilitychange', save); };
   }, [hop]);
   const [stage, setStage] = useState<Stage>(sim.current.stage);
+  const coastRequest=useRef(false);
+  const [coast,setCoast]=useState(false);
+  const setCoastPlayback=(value:boolean)=>{coastRequest.current=value;setCoast(value);};
   const deck = useFlightDeckLayout(stage);
   const [attitude, setAttitude] = useState<{ hold: AttitudeHold; retrogradeDrop: RetrogradeIssue | null }>({ hold: sim.current.hold, retrogradeDrop: null });
   const manualThrottle = stage === 'descent' && !echoFly && !sim.current.rescued;
@@ -306,6 +311,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   };
   const goStage = (st: Stage) => {
     controls.cutThrottle();
+    setCoastPlayback(false);
     applyAttitudeHold(st === 'deorbit' ? attitudePolicy.alignment : st === 'descent' ? attitudePolicy.descent : 'off');
     sim.current.stage = st;
     sim.current.stageT = 0;
@@ -350,7 +356,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     sfx(S.d.chute === 'open' ? 'chute' : 'bad');
     if (S.d.chute === 'torn') setLine('The chute tore — we were going too fast for it. Engines only now.');
     else setLine(mars ? 'Chute open. Watch your fall speed. Start braking early and use the engine to settle.'
-      : 'Chute open. It slows us, but you’ll need a last burn near the ground.');
+      : 'Chute open. Compare falling speed with braking height. Keep margin for your reaction and a partial-throttle burn.');
   }
 
   function finishHop(camp: CampInfo, fuel: number, seconds: number) {
@@ -465,6 +471,8 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       ? siteLocation(sys, 'home', moveAlongMeridian(base, offset, sys.home.radius), distances.site) : undefined;
     return { ...distances, landing, x, coordinate };
   };
+
+  const mayCoast=quietDescentRate({requested:true,stage,height:hud.alt,vx:hud.hs,vy:hud.vs,tilt:hud.tilt*DEG,spin:sim.current.d.om,thrust:params.thrust,gravity:g,fuel:sim.current.d.fuel,chute:hud.chute,throttle:controls.throttle,steering:!!(input.current.left||input.current.right),autonomous:sim.current.rescued||!!hop})===4;
 
   const landedCamp = stage === 'landed' && sim.current.result ? campAt(sim.current.d.x, sim.current.result.touch) : null;
 
@@ -670,8 +678,11 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           S.d.fuel = 200;
         }
       }
-      // ECHO's hops run at 4x (2x for the final settle) so a long one doesn't drag.
-      const speedUp = hop && S.echoFly && !S.rescued ? (h > 60 ? 4 : 2) : h > 2500 && !S.rescued ? 3 : 1;
+      // Optional, explicit playback skips no physics step. Manual input or the
+      // conservative approach guard restores normal time before braking.
+      const quietRate=quietDescentRate({requested:coastRequest.current,stage:S.stage,height:h,vx:S.d.vx,vy:S.d.vy,tilt:S.d.th,spin:S.d.om,thrust:params.thrust,gravity:g,fuel:S.d.fuel,chute:S.d.chute,throttle:controls.throttle,steering,autonomous});
+      if(coastRequest.current&&quietRate===1)setCoastPlayback(false);
+      const speedUp = hop && S.echoFly && !S.rescued ? (h > 60 ? 4 : 2) : quietRate;
       if (hop && uu.throttle > 0 && S.d.fuel > 0 && hopStartedAt.current === null) hopStartedAt.current = S.d.t;
       const stepTime = dt * speedUp;
       const fuelBeforeBurn = S.d.fuel;
@@ -1020,7 +1031,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     ctx.restore();
   }
 
-  const brakingHeight = (verticalSpeed: number) => Math.max(0, -verticalSpeed) ** 2 / (2 * (params.thrust - params.g));
+  const brakingHeight = (verticalSpeed: number) => fullThrustBrakingHeight(verticalSpeed,params.thrust,params.g);
 
   function drawDescent(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number, now: number, S: Sim) {
     const d = S.d;
@@ -1081,12 +1092,11 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       g.addColorStop(0, 'rgba(255,250,245,0.55)');
       g.addColorStop(1, 'rgba(255,245,240,0)');
       ctx.fillStyle = g;
-      // Three overlapping puffs make a cloud.
-      for (const [ox, oy, k] of [[-0.35, 0.02, 0.6], [0, -0.06, 0.75], [0.35, 0.03, 0.55]] as const) {
-        ctx.beginPath();
-        ctx.ellipse(cx + ox * rx, cy + oy * rx, rx * k, rx * 0.2 * (1 + k * 0.4), 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      // Diffuse cloud layers, with no hard-edged overlapping bubble shapes.
+      ctx.save();ctx.translate(cx,cy);ctx.scale(1,.16);
+      const haze=ctx.createRadialGradient(0,0,rx*.08,0,0,rx);
+      haze.addColorStop(0,'rgba(237,235,226,.2)');haze.addColorStop(.45,'rgba(237,235,226,.13)');haze.addColorStop(1,'rgba(237,235,226,0)');
+      ctx.fillStyle=haze;ctx.fillRect(-rx,-rx,2*rx,2*rx);ctx.restore();
     }
     // Terrain with a lit rim and scattered rocks.
     const step = 3 * dpr;
@@ -1103,6 +1113,9 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     tg.addColorStop(1, arrival ? '#1f2d1c' : mars ? '#39231c' : '#2c241a');
     ctx.fillStyle = tg;
     ctx.fill();
+    ctx.save();ctx.clip();
+    surfaceTexture(ctx,mars?'sand':'regolith',{x:0,y:0,width:w,height:h},Math.max(10*dpr,8/mpp),X(0),Y(0),.8,.65);
+    ctx.restore();
     ctx.strokeStyle = arrival ? 'rgba(200,240,190,0.35)' : 'rgba(255,215,160,0.35)';
     ctx.lineWidth = 1.5 * dpr;
     ctx.beginPath();
@@ -1368,7 +1381,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     <div ref={deck} className="screen prologue flight-screen" role="region" aria-label="Landing flight" tabIndex={-1}>
       <CanvasView draw={draw} />
       {stage !== 'landed' && <FlightToolbar title={hop ? 'Surface hop' : arrival ? (sys.features.real ? 'Earth landing' : 'Destination landing') : mars ? 'Mars arrival' : 'Arrival · opening sequence'}
-        status={flightStatus} controls={controls}
+        status={flightStatus} controls={controls} phase={stage}
         tools={<>
           {arrival && stage === 'descent' && s.outcome?.approach?.pad && <div className="flight-waypoint" aria-label="Selected destination pad">
             <strong>{s.outcome.approach.pad.label}</strong><span>{fmtKm(Math.abs(s.outcome.approach.pad.x - sim.current.d.x))}</span>
@@ -1384,14 +1397,15 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           useGame.setState({ ...current.hop?.trackers, phase:'play', screen:'map', hop:null });
         }}>Return to map</button>}{opening && <button className="btn small" aria-label="Scan landing terrain" aria-expanded={!!scan} ref={scanToggle}
           onClick={scan ? closeScan : openScan}>Scan terrain</button>}
+          {stage==='descent'&&!hop&&<button className="btn small" aria-pressed={coast} disabled={!mayCoast&&!coast} title="Same flight physics at 4× playback. Normal time resumes before the approach, or when you steer or use thrust." onClick={()=>setCoastPlayback(!coast)}>{coast?'Coast playback · 4×':'Quiet descent · 4×'}</button>}
           {stage === 'descent' && <button className="btn small" aria-expanded={viewOptions} onClick={() => {controls.pause(true);setViewOptions(true);}}>Landing view</button>}</>}>
-        {hop ? <p>Build upward speed before tilting toward your pad. Near the pad, tilt against sideways motion and use short burns to bring the ship down.</p> :
-          <p>Use short steering inputs. During entry, left makes the path shallower and right makes it steeper. During descent, tilt to control drift and burn to slow the fall. A parachute helps only within its pressure limit.</p>}
-        {attitudePolicy.available && (stage === 'deorbit' || stage === 'descent') && <p>Attitude holds steer when you release rotation. You control when to burn and how much thrust to use.</p>}
-        <AttitudeGuide descent={stage==='descent'}/>
-        {mars && !hop && <p>Mars’s thin atmosphere provides much less drag. The parachute reduces speed. Start the engine burn while you still have height to brake.</p>}
-        {hop && <p>After takeoff, simulated flight seconds use supplies. Pausing leaves the flight and supplies where they are.</p>}
-        <p>Land nearly upright, with little sideways drift and vertical speed below {assist ? 5 : 4} m/s. The instruments show the current conditions.</p>
+        {stage==='tumble'||stage==='stabilize'?<p>Watch the spin readout. Tap the direction shown to oppose rotation, then release the controls and let the ship settle. Throttle and landing controls come later.</p>:stage==='deorbit'?<p>Align the nose with the green burn marker, then hold the burn. An attitude hold can help keep the heading; you still decide when to fire.</p>:stage==='entry'?<p>Keep the flight-path angle inside the corridor. Left makes the path shallower; right makes it steeper. Watch the heat and pressure.</p>:<>
+          {hop?<p>Build upward speed before tilting toward your pad. Near the pad, cancel sideways motion and use thrust to settle.</p>:<p>Tilt to control drift and use the throttle to slow the fall. Deploy the parachute within its pressure envelope. The braking-height estimate assumes immediate full upright thrust; allow extra height for your reaction and lower throttle.</p>}
+          <p>Land nearly upright, with little sideways drift and vertical speed below {assist?5:4} m/s.</p>
+          {!hop&&<details><summary>Quiet descent playback</summary><p>Optional 4× playback runs the same physics while the chute is open and the ship is stable. Normal time resumes at least 350 m above the surface, or when you steer or use thrust. It never flies the braking burn for you.</p></details>}
+          {mars&&!hop&&<p>Mars’s thin atmosphere provides less drag. Start the engine burn while you still have height to brake.</p>}
+        </>}
+        {(stage==='deorbit'||stage==='descent')&&<details><summary>Steering menu and terminology</summary><AttitudeGuide descent={stage==='descent'}/></details>}
       </FlightToolbar>}
       <div className="prologue-echo panel" role="region" aria-label="Flight instructions" tabIndex={0} data-flight-reading>
         <span className="mono blue" style={{ fontSize: 11, letterSpacing: '0.14em' }}>
@@ -1422,6 +1436,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
 
       {stage === 'tumble' && <div className="prologue-alert">CONTROLS NOT RESPONDING</div>}
 
+      {stage==='stabilize'&&<div className="prologue-spin panel" role="status">Spin {Math.abs(sim.current.spin/DEG).toFixed(1)}°/s · {Math.abs(sim.current.spin)<.1?'Hold steady':sim.current.spin>0?'Tap left to counter rotation':'Tap right to counter rotation'}</div>}
       {stage === 'deorbit' && (
         <div className="prologue-gauge panel">
           <div className="meter-label">Deorbit burn</div>
@@ -1491,6 +1506,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
             <i style={{ width: `${hud.fuel * 100}%`, background: hud.fuel < 0.2 ? 'var(--red)' : 'var(--blue)' }} />
           </div>
           <div className="faint" style={{ fontSize: 11, marginTop: 4 }}>
+            {assist&&!hop&&<span>Braking height assumes immediate full upright thrust. React earlier and allow extra height for lower throttle or tilt. </span>}
             {hop ? `Estimated burn ${(s.hop?.cost ?? 0).toFixed(0)} m/s · Flight time ${Math.floor(elapsedHop())} s.` : 'Separate from the launch fuel.'} Land under {assist ? 5 : 4} m/s, nearly upright.
           </div>
         </div>

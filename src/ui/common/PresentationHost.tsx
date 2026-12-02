@@ -45,7 +45,7 @@ export function PresentationHost() {
   const host = dialog ?? document.querySelector<HTMLElement>('[data-feedback-slot]') ?? document.body;
   return createPortal(<div data-live-feedback className={`presentation-feedback${host !== document.body ? ' feedback-inline' : ''}`}>
     {storageProblem && <div className="feedback-card panel" role="alert">{storageProblem}<button className="btn small" onClick={() => window.dispatchEvent(new Event('stranded-access'))}>Open backups</button></div>}
-    <div role="status" aria-live="polite" aria-atomic="true">{message && (prefs.captions || message.kind !== 'action') && <div key={message.serial} className={`feedback-card panel ${message.kind}`}>{message.text}</div>}</div>
+    <div role="status" aria-label={message?.label} aria-live="polite" aria-atomic="true">{message && (prefs.captions || message.kind !== 'action') && <div key={message.serial} className={`feedback-card panel ${message.kind}`}>{message.text}</div>}</div>
     {voice.active && <div className="panel speech-player" role="group" aria-label="Speech playback">
       <span>Reading aloud</span><button className="btn small" onClick={pauseSpeech}>{voice.paused ? 'Continue' : 'Pause'}</button><button className="btn small" onClick={() => speak(voice.text)}>Repeat</button><button className="btn small" onClick={stopSpeech}>Stop</button>
     </div>}

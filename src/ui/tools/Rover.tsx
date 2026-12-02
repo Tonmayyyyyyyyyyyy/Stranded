@@ -182,7 +182,7 @@ export function Rover() {
                   starColor: [255, 255, 255],
                   targetDir: showB ? cap.dirB : cap.dirA,
                   targetRadius: cap.radius,
-                  targetPhase: sys.giant ? undefined : planetPhase(topocentric(sys, 'target', cap.at, site), star),
+                  targetPhase: planetPhase(topocentric(sys, sys.giant ? 'giant' : 'target', cap.at, site), star),
                   phasePaused: true,
                   targetStyle: sys.giant ? 'giant' : 'blue',
                   moonDir: null,

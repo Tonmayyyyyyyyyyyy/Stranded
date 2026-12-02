@@ -699,6 +699,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
               // Outer planets have phases too. Use the observer/star geometry
               // for their illumination rather than painting an always-full disk.
               const targetPhase = !filter ? planetPhase(tgtV, sunV) : undefined;
+              const giantV=sys.giant?topocentric(sys,'giant',tt,sys.site):null;
               const P = drawScope(
                 ctx,
                 { center, fov: watching || phaseWatching ? watchField(fov, w, h) : fov, w, h },
@@ -720,7 +721,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
                   brightStars: catalog,
                   reduceFlicker: (s.accessibility.reducedFlicker || s.accessibility.reducedMotion || !!s.settings.skyReducedFlicker),
                   extraLights: [
-                    ...(sys.giant ? [{ dir: unit(topocentric(sys, 'giant', tt, sys.site)), radius: Math.asin(sys.giant.radius / Math.hypot(...topocentric(sys, 'giant', tt, sys.site))), style: 'giant' as const, color: [255, 236, 200] as [number, number, number] }] : []),
+                    ...(sys.giant && giantV ? [{ dir: unit(giantV), radius: Math.asin(sys.giant.radius / Math.hypot(...giantV)), phase: planetPhase(giantV,sunV), style: 'giant' as const, color: [255, 236, 200] as [number, number, number] }] : []),
                     ...(relayVisible(tt) ? [{ dir: unit(relayTopocentric(sys, tt, sys.site)), radius: 0, color: [235, 240, 255] as [number, number, number] }] : []),
                   ],
                   filter,

@@ -10,6 +10,7 @@ export interface Ridge {
 }
 
 export interface Landscape {
+  seed?: number;
   ridges: Ridge[];
   hillAz: number;
   horizon?: number;
@@ -47,6 +48,7 @@ export function makeLandscape(seed: number, hillHeight: number): Landscape {
   // The hill is ~5 km away: its summit stands atan(h/5km) above the horizon.
   const hillAngle = Math.atan(hillHeight / 5200);
   return {
+    seed,
     hillAz,
     ridges: [
       layer(0.9 * DEG, 0.9 * DEG, 7, 1),
