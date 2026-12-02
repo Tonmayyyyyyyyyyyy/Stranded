@@ -1600,3 +1600,22 @@ button:disabled { cursor: not-allowed; }
  .hud-time .compact-life { display:block!important; font-size:10px; color:#bdcddc; }
  .hud { gap:4px; }
 }
+/* The guide owns layout space; hands-on instruments never sit underneath it. */
+.game-screen { grid-template-rows:minmax(0,1fr) auto auto auto auto; }
+.game-guide-slot { min-width:0; min-height:0; }
+.game-guide-slot>.tut-card { position:relative!important; inset:auto!important; transform:none!important; width:calc(100% - 12px)!important; max-height:min(32dvh,340px)!important; margin:4px 6px; box-shadow:none; }
+.game-guide-slot .tut-ring,.game-guide-slot .tut-arrow { display:none; }
+.game-guide-slot .tut-card.mini .body { display:block; }
+.game-guide-slot .tut-card.mini .body>p:not(:first-child),.game-guide-slot .tut-card.mini .school-context,.game-guide-slot .tut-card.mini .school-progress { display:none; }
+@media(max-height:600px) and (min-width:600px) {
+ .game-screen.has-school-guide { grid-template-columns:minmax(0,1fr) minmax(250px,34%); grid-template-rows:minmax(0,1fr) auto auto; }
+ .has-school-guide>.game-workspace { grid-column:1; grid-row:1; }
+ .has-school-guide>.game-guide-slot { grid-column:2; grid-row:1; overflow:auto; }
+ .has-school-guide>.game-guide-slot>.tut-card { max-height:100%!important; }
+ .has-school-guide>.game-feedback-slot { grid-column:1/-1; grid-row:2; }
+ .has-school-guide>.nav { grid-column:1/-1; grid-row:3; }
+}
+@media(pointer:coarse) {
+ .tut-card .chip,.tut-card .btn,.log button,.mode-chip { min-width:44px; min-height:44px; }
+ .log td:has(button) { white-space:normal!important; }
+}

@@ -215,6 +215,7 @@ export function PredictCard(p: CardProps) {
           <input
             type="range"
             aria-label="Forecast range"
+            aria-valuetext={`plus or minus ${fmt(sigma)} ${unitText}`}
             min={Math.log(info.scale / 10)}
             max={Math.log(p.sigmaMax)}
             step={0.01}

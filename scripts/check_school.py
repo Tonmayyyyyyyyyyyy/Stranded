@@ -29,6 +29,8 @@ with sync_playwright() as p:
         stellar.get_by_role('button', name='Skip for now', exact=True).click()
         assert stellar.get_by_text('Skipped for now', exact=True).is_visible()
         page.reload(wait_until='networkidle')
+        assert library(page).count()==0
+        page.get_by_role('button',name='Flight School',exact=False).click()
         library(page).locator('[data-training="lesson:stellar"]').get_by_text('Skipped for now', exact=True).wait_for()
         lib.get_by_role('combobox', name='Skill group', exact=True).select_option('predictions')
         assert lib.locator('[data-training]').count() == 12
@@ -56,7 +58,7 @@ with sync_playwright() as p:
             if page.locator('.lesson-modal').count():
                 page.locator('.lesson-modal').get_by_role('button', name='Got it', exact=True).click()
             step = page.evaluate('''async()=>{const {STEPS}=await __tut.steps();return STEPS[__game.getState().tutorial.step].id}''')
-            card = page.get_by_role('dialog', name='Flight School', exact=True)
+            card = page.get_by_role('region', name='Flight School guide', exact=True)
             if step == 'go-pendulum':
                 page.locator('[data-tut="hotspot-pendulum"]').click()
             elif step == 'pend-scale':

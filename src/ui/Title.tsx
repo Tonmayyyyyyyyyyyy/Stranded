@@ -1,4 +1,6 @@
 import { ExperienceNotes } from './common/ExperienceNotes';
+import { SaveButton } from './common/SaveSettings';
+import { okToReplace } from './common/replaceExpedition';
 import { startFirstDiscovery } from './common/FirstDiscovery';
 import { measurementMethodLabel } from '../game/accessibility';
 import { AccessButton } from './common/AccessButton';
@@ -6,7 +8,6 @@ import { ResumeButton } from './common/ResumeRecap';
 import { presentation } from '../game/accessibility';
 import { Adventures } from './Adventures';
 import { readExpeditionLink } from '../game/shareExpedition';
-import { preserveExpedition } from '../game/expeditionRecords';
 import { canRecordPacing } from '../game/pacing';
 import { PacingReportButton } from './common/PacingReport';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -26,16 +27,6 @@ import { CHAPTERS, chapterOf, chapterUnlocked, expeditionChapters } from '../gam
 import { LESSONS, type LessonId } from './tutorial/lessons';
 import { LessonModal } from './tutorial/Tutorial';
 import { AudioSettings } from './common/AudioSettings';
-
-/** Starting something new replaces the run in progress: ask first. */
-function okToReplace() {
-  const g = useGame.getState();
-  const inProgress = g.savedT > 0 && !g.debriefSeen;
-  if (!inProgress) return true;
-  if (!confirm('Keep a field record in your Atlas and start a new expedition? The current playable save will be replaced.')) return false;
-  preserveExpedition();
-  return true;
-}
 
 import { ArchiveButton } from './tools/ArchiveButton';
 
@@ -62,13 +53,13 @@ export function Title() {
   const canContinue = s.savedT > 0 && !s.debriefSeen;
   const inTutorial = s.tutorial.active;
 
-  const start = (seed: number) => {
-    if (okToReplace()) startRun(seed, { ...settings, freeRoam: false, showTruth: false, campaignRun: false }, expeditionChapter);
+  const start = async (seed: number) => {
+    if (await okToReplace()) startRun(seed, { ...settings, freeRoam: false, showTruth: false, campaignRun: false }, expeditionChapter);
   };
 
   return (
     <div className="screen title-screen">
-      <div className="title-access"><AccessButton /></div>
+      <div className="title-access row"><SaveButton/><AccessButton /></div>
       <CanvasView
         draw={({ ctx, w, h, dpr, now, dt }) => {
           // A slow dusk time-lapse over the demo system.
@@ -121,7 +112,7 @@ export function Title() {
       </div>
 
       {adventures&&<Adventures onClose={()=>setAdventures(false)}/>}
-      {shared&&<Modal onClose={()=>setShared(null)}><h2>A shared expedition</h2><p>System {shared.identity.seed} · chapter {shared.identity.chapter} · {shared.identity.mode}. Rules {shared.identity.rules}, scoring {shared.identity.scoring}.</p><p>Modifiers: {shared.identity.challenges.join(', ')||'none'} · survival {shared.identity.survival?'on':'off'}. Sender’s assistance: {shared.identity.assisted?'assisted':'standard'}. Your assistance is recorded from your own flight.</p><p>Sender’s recorded measurement methods: {shared.identity.methods?.map(measurementMethodLabel).join(', ') || 'Standard manual methods'}. Your methods are recorded when you keep your own readings.</p><p>No numerical answers or story discoveries are included.</p>{!shared.compatible&&<p className="callout warn">This setup uses a different engine/scoring version. It cannot be reproduced by this build.</p>}{!chapterUnlocked(s,shared.identity.chapter)&&<p>Complete the preceding campaign chapters to unlock this system.</p>}{shared.identity.challenges.length>0&&!challengesUnlocked(s)&&<p>Unlock Astronomer modifiers before launching this setup.</p>}<button className="btn primary" disabled={!shared.compatible||!chapterUnlocked(s,shared.identity.chapter)||shared.identity.challenges.length>0&&!challengesUnlocked(s)} onClick={()=>{if(okToReplace()){startRun(shared.identity.seed,{...s.settings,difficulty:shared.identity.mode,survival:shared.identity.survival,challenges:shared.identity.challenges,freeRoam:false,showTruth:false,campaignRun:false,flightPractice:undefined},shared.identity.chapter);setShared(null);}}}>Launch this setup</button></Modal>}
+      {shared&&<Modal onClose={()=>setShared(null)}><h2>A shared expedition</h2><p>System {shared.identity.seed} · chapter {shared.identity.chapter} · {shared.identity.mode}. Rules {shared.identity.rules}, scoring {shared.identity.scoring}.</p><p>Modifiers: {shared.identity.challenges.join(', ')||'none'} · survival {shared.identity.survival?'on':'off'}. Sender’s assistance: {shared.identity.assisted?'assisted':'standard'}. Your assistance is recorded from your own flight.</p><p>Sender’s recorded measurement methods: {shared.identity.methods?.map(measurementMethodLabel).join(', ') || 'Standard manual methods'}. Your methods are recorded when you keep your own readings.</p><p>No numerical answers or story discoveries are included.</p>{!shared.compatible&&<p className="callout warn">This setup uses a different engine/scoring version. It cannot be reproduced by this build.</p>}{!chapterUnlocked(s,shared.identity.chapter)&&<p>Complete the preceding campaign chapters to unlock this system.</p>}{shared.identity.challenges.length>0&&!challengesUnlocked(s)&&<p>Unlock Astronomer modifiers before launching this setup.</p>}<button className="btn primary" disabled={!shared.compatible||!chapterUnlocked(s,shared.identity.chapter)||shared.identity.challenges.length>0&&!challengesUnlocked(s)} onClick={async()=>{if(await okToReplace()){startRun(shared.identity.seed,{...s.settings,difficulty:shared.identity.mode,survival:shared.identity.survival,challenges:shared.identity.challenges,freeRoam:false,showTruth:false,campaignRun:false,flightPractice:undefined},shared.identity.chapter);setShared(null);}}}>Launch this setup</button></Modal>}
       {setup && (
         <Modal onClose={() => setSetup(false)}>
           <h2>Single expedition</h2>
@@ -234,6 +225,13 @@ function ModeSettings({ settings, setSettings, chapter }: { settings: Settings; 
           <button
             key={id}
             role="radio"
+            tabIndex={settings.difficulty===id?0:-1}
+            onKeyDown={e=>{
+              if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+              e.preventDefault();const buttons=Array.from(e.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('[role=radio]'));
+              const next=e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(['ArrowLeft','ArrowUp'].includes(e.key)?-1:1)+buttons.length)%buttons.length;
+              buttons[next].click();buttons[next].focus();
+            }}
             aria-checked={settings.difficulty === id}
             className={`mode-chip ${settings.difficulty === id ? 'on' : ''}`}
             onClick={() =>
@@ -442,8 +440,8 @@ function CampaignModal({
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
             <button
               className="btn primary big"
-              onClick={() =>
-                okToReplace() && startRun(randomSeed(), { ...settings, freeRoam: false, showTruth: false, campaignRun: true }, ch.n, () => useGame.setState({ journeyDiscovery: ch.n === 1 && MODES[settings.difficulty].coaching }))
+              onClick={async () =>
+                await okToReplace() && startRun(randomSeed(), { ...settings, freeRoam: false, showTruth: false, campaignRun: true }, ch.n, () => useGame.setState({ journeyDiscovery: ch.n === 1 && MODES[settings.difficulty].coaching }))
               }
             >
               Start chapter {ch.n}
@@ -497,8 +495,8 @@ function FreeRoamModal({ onClose }: { onClose: () => void }) {
       <div className="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
         <button
           className="btn primary big"
-          onClick={() =>
-            okToReplace() &&
+          onClick={async () =>
+            await okToReplace() &&
             startRun(
               randomSeed(),
               {

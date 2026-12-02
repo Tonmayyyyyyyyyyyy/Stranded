@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright, expect
 
 out=Path('/tmp/stranded-replay-rewards');out.mkdir(exist_ok=True)
 
-def guide(page):return page.get_by_role('dialog',name='Flight School',exact=True)
+def guide(page):return page.get_by_role('region',name='Flight School guide',exact=True)
 def library(page):return page.get_by_role('region',name='Flight School library',exact=True)
 def expand(page):
     page.wait_for_timeout(200)  # Let the new step apply its initial compact layout.

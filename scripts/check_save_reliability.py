@@ -21,6 +21,7 @@ with sync_playwright() as p:
  download.value.save_as(out/'backup.json');backup=json.loads((out/'backup.json').read_text());assert backup['state']['runtimeSnapshots']['ascent']['state']==before
  assert backup['photos'][0]['id']=='backup-photo' and backup['photos'][0]['data'].startswith('data:image/png;base64,')
  page.locator('input[type=file]').set_input_files(out/'backup.json');page.get_by_role('button',name='Replace current expedition with this backup',exact=True).click()
+ page.get_by_role('button',name='Restore expedition and checkpoints',exact=True).click()
  page.get_by_role('button',name='Resume expedition',exact=True).click();page.get_by_role('button',name='Ready to fly',exact=True).wait_for()
  assert page.evaluate('__game.getState().runtimeSnapshots.ascent.state')==before
  page.keyboard.press('F2')

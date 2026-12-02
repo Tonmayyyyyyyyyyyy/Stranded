@@ -271,6 +271,9 @@ with sync_playwright() as p:
         assert page.evaluate('__game.getState().piloting.assisted.length') == 0
         # Trigger the real automatic-rescue branch with a falling ascent fixture.
         page.evaluate('''()=>{const a=__ascent;Object.assign(a.state.current,{t:100,r:a.params.R+1000,vr:-200,vt:0});a.controls.pause(false)}''')
+        page.get_by_role('heading',name='Continue with ECHO assistance?',exact=True).wait_for()
+        assert not page.evaluate("__game.getState().piloting.assisted.includes('ascent')")
+        page.get_by_role('button',name='Continue assisted',exact=True).click()
         page.wait_for_function("__game.getState().piloting.assisted.includes('ascent')")
         page.evaluate('''()=>{const a=__ascent;Object.assign(a.state.current,{r:a.params.R+a.params.orbitAlt,vr:0,vt:Math.sqrt(a.params.mu/(a.params.R+a.params.orbitAlt)),dv:a.baseline})}''')
         page.get_by_role('button', name='Use standard departure', exact=True).click()

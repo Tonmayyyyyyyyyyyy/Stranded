@@ -1,5 +1,6 @@
 import { CrewWelcomeHost } from './common/CrewWelcome';
 import { guardSaveTabs } from '../game/saveStorage';
+import { dialogOpen } from './common/dialogFocus';
 import { ResumeRecapHost } from './common/ResumeRecap';
 import { startOffline } from '../game/offline';
 import { PresentationHost } from './common/PresentationHost';
@@ -57,6 +58,16 @@ export default function App() {
   const runId = useGame((s) => s.runId);
   const tutorial = useGame((s) => s.tutorial.active);
   const school = useGame((s) => s.schoolOpen);
+  useEffect(()=>{
+    let completed=false;
+    const focus=()=>{
+      if(completed||dialogOpen()||document.activeElement!==document.body)return;
+      const destination=document.querySelector<HTMLElement>('.screen h1,.screen h2,.screen[role=region]');
+      if(destination){completed=true;destination.tabIndex=-1;destination.focus({preventScroll:true});}
+    };
+    const observer=new MutationObserver(focus);observer.observe(document.body,{childList:true,subtree:true});focus();
+    const timer=setTimeout(()=>observer.disconnect(),2000);return()=>{clearTimeout(timer);observer.disconnect();};
+  },[phase,runId]);
 
   // One simulation loop for the whole game, independent of which canvas is shown.
   useEffect(() => {

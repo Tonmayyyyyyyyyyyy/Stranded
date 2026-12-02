@@ -45,7 +45,7 @@ it('selects a kept distance and preserves its date instead of averaging differen
   expect(selectedDistanceReading(readings.map(r=>({...r,kept:false})))).toBeUndefined();
 });
 it('labels absent dates honestly and uses the appropriate explicitly identified fallback',()=>{
-  expect(observationDay(0)).toBe('day 0.0000');expect(observationDay()).toBe('date not recorded');
+  expect(observationDay(0)).toBe('expedition day 1.0000');expect(observationDay()).toBe('date not recorded');
   expect(distanceReference({tOpp:{value:50,sigma:0},tOppG:{value:123,sigma:0}},'slingshot')).toEqual({at:123,recorded:false});
   expect(distanceGeometry({})).toBeNull();
   const base=distanceTeachingObservation(0)!;

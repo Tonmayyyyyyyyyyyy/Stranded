@@ -70,7 +70,7 @@ export function MeteorWatch({ camera, land, pan, zoom, close }: {
     <div role="status" className={`panel-inset meteor-conditions${status.active ? ' meteor-active' : ''}`}>{status.text}</div>
     <div className="row moon-watch-controls">
       <button className="btn primary" disabled={!canAdvance || !status.available} onClick={expose}>Expose photo · 90 s</button>
-      <button className="btn small" disabled={!canAdvance} onClick={() => { if (!clock.realtime && !Number.isFinite(clock.stopAt)) setWarp(1); }}>Watch at 1 min/s</button>
+      <button className="btn small" disabled={!canAdvance} onClick={() => { if (!clock.realtime && !Number.isFinite(clock.stopAt)) {setWarp(1);clock.paused=false;clock.emit();} }}>Watch at 1 min/s</button>
       {!clock.paused && <button className="btn small" onClick={() => { clock.paused = true; clock.emit(); }}>Hold sky</button>}
     </div>
     <details className="measurement-help"><summary>Frame and wait</summary>

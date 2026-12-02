@@ -82,7 +82,7 @@ export function SendToSheet({ k, value, at, spread, modelContribution = 0, label
         </div>
         <div className="field" style={{ flex: 1 }}>
           <label>± your error</label>
-          <input className="input" inputMode="decimal" placeholder={info.unit} value={err} onChange={(e) => setErr(e.target.value.replace(/[^0-9.]/g, ''))} />
+          <input className="input" inputMode="decimal" aria-label={`${info.symbol} uncertainty in ${info.unit}`} placeholder={info.unit} value={err} onChange={(e) => setErr(e.target.value.replace(/[^0-9.]/g, ''))} />
         </div>
       </div>
       {DATED_QUANTITIES.includes(k) && <ObservationDate at={at} label="Sending observation" />}
@@ -122,6 +122,7 @@ export function SendReadings({ k, tut }: { k: PrimaryKey; tut?: string }) {
   }));
   if (!st) return null;
   if (k === 'dPar') return <DatedDistanceSender tut={tut} />;
+  if (DATED_QUANTITIES.includes(k)) return <DatedAngularSender k={k} tut={tut}/>;
   return (
     <div data-tut={tut}>
       <div className="row between" style={{ marginTop: 8 }}>
@@ -137,6 +138,15 @@ export function SendReadings({ k, tut }: { k: PrimaryKey; tut?: string }) {
       <SendToSheet k={k} value={st.mean} at={st.at} spread={st.n > 1 ? st.se : undefined} modelContribution={conditionUncertainty(readings.filter((r) => r.key === k))} />
     </div>
   );
+}
+
+/** A changing angular size belongs to an exposure, not a mean observing date. */
+function DatedAngularSender({k,tut}:{k:PrimaryKey;tut?:string}) {
+  const readings=useGame(s=>s.readings),[selected,setSelected]=useState('');
+  const kept=readings.filter(r=>r.key===k&&r.kept&&Number.isFinite(r.value)&&r.value>0);
+  const chosen=kept.find(r=>r.id===selected)??kept.at(-1);
+  if(!chosen)return null;
+  return <div className="stack" data-tut={tut}><label className="field">Angular observation<select className="input" aria-label={`${QUANTITY_INFO[k].symbol} observation`} value={chosen.id} onChange={e=>setSelected(e.target.value)}>{kept.map((r,i)=><option key={r.id} value={r.id}>#{i+1} · {observationDay(r.at)} · {sig(toDisplay(k,r.value),5)} {QUANTITY_INFO[k].unit}</option>)}</select></label><p className="faint">Send one dated exposure. Angular size changes as distance changes, so observations from different dates are not averaged. Compare repeats in the log and state the uncertainty for this selected observation.</p><SendToSheet key={chosen.id} k={k} value={chosen.value} at={chosen.at}/></div>;
 }
 
 /** Distances from different dates describe different geometry, not repeat noise. */

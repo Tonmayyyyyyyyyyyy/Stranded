@@ -174,10 +174,11 @@ export function FlightToolbar({ title, status, controls, tools, children, inline
   </>;
 }
 
-export function FlightAssistDialog({ onCancel, onConfirm }: { onCancel: () => void; onConfirm: () => void }) {
+export function FlightAssistDialog({ onCancel, onConfirm, reason='',hardMode=true }: { onCancel: () => void; onConfirm: () => void;reason?:string;hardMode?:boolean }) {
   return <Modal onClose={onCancel}>
     <h2>Continue with ECHO assistance?</h2>
-    <p>Your measurements and expedition will be preserved. This journey becomes assisted and will not earn a hard-mode score, grade, achievement or challenge unlock. You can continue the story. Fuel costs and your measured navigation model still determine whether the transfer succeeds.</p>
+    {reason&&<p>{reason} Flight is paused. You can keep manual control and resume when ready.</p>}
+    <p>Your measurements and expedition will be preserved. {hardMode?'This journey becomes assisted and will not earn a hard-mode score, grade, achievement or challenge unlock.':'This flight will record ECHO assistance; practice is unscored.'} You can continue the story. Fuel costs and your measured navigation model still determine whether the transfer succeeds.</p>
     <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn" onClick={onCancel}>Keep manual control</button><button className="btn amber" onClick={onConfirm}>Continue assisted</button></div>
   </Modal>;
 }

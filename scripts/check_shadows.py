@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright, expect
 
 out=Path('/tmp/stranded-shadows');out.mkdir(exist_ok=True)
 def expedition(page): return page.get_by_role('main',name='Two-site shadow expedition',exact=True)
-def guide(page): return page.get_by_role('dialog',name='Flight School',exact=True)
+def guide(page): return page.get_by_role('region',name='Flight School guide',exact=True)
 def expand(page):
     page.wait_for_timeout(150)
     b=guide(page).get_by_role('button',name='Expand',exact=True)

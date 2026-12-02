@@ -1,4 +1,5 @@
 import { presentationNow } from '../../game/presentationPause';
+import { focusAndReveal } from '../common/focus';
 import { RadiusCrossCheck } from '../common/RadiusCrossCheck';
 import { useEffect, useRef, useState } from 'react';
 import { shadowAvailable } from '../../game/shadowObservation';
@@ -53,6 +54,8 @@ export function Hill() {
   const [sampleAt, setSampleAt] = useState<number | null>(null);
   const manualValid = estimateK.trim() !== '' && sigmaK.trim() !== '' && Number(sigmaK) > 0 && !!correctHorizon(1, .001, Number(estimateK), Number(sigmaK));
   const [result, setResult] = useState<null | { theta: number; R: number; h: number; untouched: boolean; environment: MeasurementEnvironment }>(null);
+  const resultPanel=useRef<HTMLDivElement>(null);
+  useEffect(()=>{if(result)focusAndReveal(resultPanel.current);},[result]);
   const keptR = s.readings.filter((r) => r.key === 'R1' && r.kept).map((r) => r.value);
   const view = useRef<HillView>({ pitch: -0.3, drag: null, braceUntil: 0, sway: 0, adjusted: false });
   const h = stations[at].h + EYE;
@@ -300,7 +303,7 @@ export function Hill() {
           <Formula>R = h·cos θ / (1 − cos θ)  ≈ 2h / θ²</Formula>
         </div>
         {result && (
-          <div className="panel panel-pad stack" data-tut="hill-result">
+          <div ref={resultPanel} tabIndex={-1} className="panel panel-pad stack" data-tut="hill-result">
             <b>Reading</b>
             <dl className="kv">
               <dt>Height h</dt>

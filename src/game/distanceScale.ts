@@ -4,7 +4,7 @@ import { DAY, TAU } from '../engine/constants';
 import { norm, sub, type Vec3 } from '../engine/vec';
 
 export const DATED_QUANTITIES: readonly PrimaryKey[] = ['dPar', 'alpha2', 'thetaM', 'thetaMg'];
-export const observationDay = (at?: number) => at !== undefined && Number.isFinite(at) ? `day ${(at / DAY).toFixed(4)}` : 'date not recorded';
+export const observationDay = (at?: number) => at !== undefined && Number.isFinite(at) ? `expedition day ${(at / DAY+1).toFixed(4)}` : 'date not recorded';
 export function distanceReadings(readings: Reading[]) {
   return readings.filter((r) => r.key === 'dPar' && r.kept && Number.isFinite(r.value) && r.value > 0);
 }

@@ -545,7 +545,7 @@ export const useGame = create<GameState>()(
       migrate: (old, version) => ({ ...(old as object), ...(version < 2 ? { tutorial: { active: false, step: 0, flags: [], lessons: [] } } : {}) }) as unknown as GameState,
       merge: (saved, current) => {
         const data = (saved ?? {}) as Partial<GameState>;
-        return { ...mergeSaveDefaults(current, data), accessibility: normalizeAccessibility(data.accessibility), accessUsed: data.accessUsed ?? [], adventures: data.adventures ?? freshAdventures(), appearance: { ...freshAppearance(), ...data.appearance }, memories: { ...freshMemories(), ...data.memories }, narrative: { ...freshNarrative(data.chapter ?? 1), ...data.narrative }, narrativeArchive: data.narrativeArchive ?? { findings: [], read: [] } };
+        return { ...mergeSaveDefaults(current, data), schoolOpen: null, accessibility: normalizeAccessibility(data.accessibility), accessUsed: data.accessUsed ?? [], adventures: data.adventures ?? freshAdventures(), appearance: { ...freshAppearance(), ...data.appearance }, memories: { ...freshMemories(), ...data.memories }, narrative: { ...freshNarrative(data.chapter ?? 1), ...data.narrative }, narrativeArchive: data.narrativeArchive ?? { findings: [], read: [] } };
       },
       partialize: (s) => {
         const { set: _a, go: _b, newGame: _c, addReading: _d, toggleReading: _e, removeReading: _f, setSheet: _g, say: _h, dismissEcho: _i, unlock: _j, ...rest } = s;

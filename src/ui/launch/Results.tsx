@@ -1,4 +1,6 @@
 import { AccessButton } from '../common/AccessButton';
+import { SaveButton } from '../common/SaveSettings';
+import { okToReplace } from '../common/replaceExpedition';
 import { HandlingSummary } from '../common/HandlingSummary';
 import { identityOf, identityKey } from '../../game/expeditionRecord';
 import { expeditionRecord } from '../../game/expeditionRecords';
@@ -59,9 +61,9 @@ const OUTCOME_TEXT: Record<string, { title: string; text: string; cls: string; e
   },
   lost: {
     title: 'Lost in space',
-    text: 'Course corrections ate the fuel before arrival.',
+    text: 'The flown course did not reach a destination encounter within the available journey.',
     cls: 'red',
-    echo: 'Tanks dry. The blue planet is ahead of us and getting no closer. I’ll keep the beacon logged. Someone always finds the beacon.',
+    echo: 'The encounter did not come together. I have saved the observations and the flown course. We can examine the navigation without blaming the crew for what the evidence could not resolve.',
   },
   'no-escape': {
     title: 'Could not escape',
@@ -176,8 +178,11 @@ function Debrief() {
   // replacing it with the truth and flying the same departure again.
   const budget = useMemo(() => {
     if (!outcome) return [];
-    const base = outcome.navigation?.burn ? simulateLaunch(sys, outcome.plan).correctionCost : (outcome.departure ? outcome.departure.plannedCorrection : outcome.result.correctionCost);
-    if (base === null) return [];
+    const original=modelFromPrimaries(sheet,variant);
+    if(!original)return [];
+    const replanned=outcome.plan.flyby&&original.giant?bestSlingshot(original,outcome.plan.departTime):planTransfer(original,outcome.plan.departTime,outcome.plan.tof);
+    if(!replanned)return [];
+    const base=simulateLaunch(sys,replanned.plan).correctionCost;
     const out: { k: QuantityKey; saved: number }[] = [];
     for (const k of keysFor(variant)) {
       if (!sheet[k]) continue;
@@ -267,7 +272,7 @@ function Debrief() {
         {kind === 'success' && !s.settings.freeRoam && !s.tutorial.active && <details className="panel panel-pad"><summary>Investigate the recovered Halcyon records</summary><StoryInvestigations key={`${s.runId}-${s.chapter}`} /><EvidenceBoard /></details>}
         <div className="panel panel-pad" style={{ textAlign: 'center' }} data-tut="results-grade"><div><AccessButton /></div>
           <div className="meter-label">
-            {s.settings.freeRoam ? 'Free Roam · not scored · ' : assisted ? 'Assisted journey · unscored · ' : 'Mission debrief · '}
+            {s.schoolSession||s.tutorial.active ? 'Flight School · unscored practice · ' : s.settings.freeRoam ? 'Free Roam · not scored · ' : assisted ? 'Assisted journey · unscored · ' : 'Mission debrief · '}
             {sys.features.real ? 'the Solar System' : s.names.star ? `${nameOf(s.names, 'star')} system` : `system #${s.seed}`}
           </div>
           <h1 className={info.cls} style={{ fontSize: 'clamp(30px, 6vw, 48px)', margin: '6px 0' }}>
@@ -373,7 +378,8 @@ function Debrief() {
             {s.settings.freeRoam && <button className="btn primary" onClick={() => useGame.setState({ phase: 'play', screen: 'hub', outcome: null, foldJump: null })}>
               Return to exploring
             </button>}
-            <button className="btn" onClick={() => startRun(s.seed, s.settings, s.chapter)}>
+            <SaveButton />
+            <button className="btn" onClick={async () => {if(await okToReplace())startRun(s.seed, s.settings, s.chapter);}}>
               Retry this system
             </button>
             {kind === 'success' && countsForCampaign(s) && CHAPTERS.some((c) => c.n === s.chapter + 1) && chapterUnlocked(s, s.chapter + 1) && (
@@ -408,7 +414,7 @@ function Debrief() {
         {budget.length > 0 && (
           <div className="panel panel-pad stack" data-tut="results-budget">
             <h2 style={{ fontSize: 18 }}>Where your fuel went</h2>
-            <div className="muted" style={{ fontSize: 13 }}>{outcome?.departure ? 'Correction fuel saved with the planned escape if that one measurement had been perfect.' : 'In the automatic-correction model, fuel saved if that one measurement had been perfect:'}</div>
+            <div className="muted" style={{ fontSize: 13 }}>Independent counterfactual comparisons: change one measurement to the revealed value and replan the same departure and flight time in the ideal automatic-correction model. These are not an additive allocation of fuel flown; equal savings can arise when different changes remove the same correction.</div>
             {budget.every((b) => b.saved < 0.5) && <div className="faint" style={{ fontSize: 13 }}>No single measurement cost a whole m/s: the corrections were small all round.</div>}
             {budget.filter((b) => b.saved >= 0.5).slice(0, 6).map((b) => (
               <div key={b.k} className="row" style={{ gap: 10 }}>
@@ -461,7 +467,7 @@ function Debrief() {
               <thead>
                 <tr>
                   <th>Quantity</th>
-                  <th style={{ textAlign: 'right' }}>You</th>
+                  <th style={{ textAlign: 'right' }}>{s.schoolSession?'Practice model · may include ECHO corrections':'You'}</th>
                   <th style={{ textAlign: 'right' }}>{sys.features.real ? 'Model value' : 'Truth'}</th>
                   <th style={{ textAlign: 'right' }}>Off by</th>
                   {scored && <th style={{ textAlign: 'right' }}>Points</th>}

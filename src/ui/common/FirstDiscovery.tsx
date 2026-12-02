@@ -4,6 +4,7 @@ import { discoveryProgress } from '../../game/engagement';
 import { startRun } from './widgets';
 import { practiceSnapshot, leaveFlightPractice } from './flightPractice';
 import { CrewPortrait } from './CrewPortrait';
+import { focusAndReveal } from './focus';
 
 export function startFirstDiscovery() {
   const s = useGame.getState(), back = practiceSnapshot();
@@ -28,8 +29,8 @@ export function FirstDiscovery() {
   return <section className="panel panel-pad stack first-discovery" aria-label="Your first discovery">
     <div className="row"><CrewPortrait who={p.stage === 'measure' ? 'tomas' : 'june'} size={48} /><span className="meter-label">{p.stage === 'measure' ? 'Tomas' : 'June'} · first discovery · {s.firstDiscovery ? 'unscored practice' : 'your expedition'}</span></div>
     <h2 ref={heading} tabIndex={-1}>{words[0]}</h2><p>{words[1]}</p>
-    <button className="btn primary" onClick={() => document.querySelector(p.stage === 'predict' || p.stage === 'reflect' ? '[aria-label="Pendulum field trial"]' : '[aria-label="Length scale hairline in metres"]')?.scrollIntoView({block:'center'})}>{p.stage === 'predict' ? 'Open the swing trial' : p.stage === 'reflect' ? 'Review my comparison' : 'Find the ruler'}</button>
-    {p.baseline && <p className="callout tip">From your reading, a 1 kg payload would weigh approximately {p.baseline.value.toFixed(2)} N here. Its mass remains 1 kg. This uses your estimate of gravity; it is not an independent accuracy check. Gravity helps us understand the thrust needed to leave.</p>}
+    <button className="btn primary" onClick={() => focusAndReveal(document.querySelector(p.stage === 'predict' || p.stage === 'reflect' ? '[aria-label="Pendulum field trial"]' : '[aria-label="Length scale hairline in metres"]'))}>{p.stage === 'predict' ? 'Open the swing trial' : p.stage === 'reflect' ? 'Review my comparison' : 'Find the ruler'}</button>
+    {p.baseline && <p className="callout tip">From your first kept baseline reading, a 1 kg payload would weigh approximately {p.baseline.value.toFixed(2)} N here. Its mass remains 1 kg. This uses your estimate of gravity; it is not an independent accuracy check. Gravity helps us understand the thrust needed to leave.</p>}
     <details><summary>Why this matters on the journey</summary><p>The crew needs a model they can trust to plan the journey home. You have already begun the same process: handle an instrument, record evidence, make a prediction and test it. For small swings at unchanged local gravity, the period scales with the square root of length; changing length, timing endpoints or amplitude carelessly can spoil the comparison.</p></details>
     {s.firstDiscovery ? <>
       <div className="row cruise-wrap"><button className="btn small" onClick={leaveFlightPractice}>Return to my previous screen</button><button className="btn small ghost" onClick={() => s.set({ firstDiscovery: false, screen: 'hub' })}>Explore this practice camp freely</button></div>

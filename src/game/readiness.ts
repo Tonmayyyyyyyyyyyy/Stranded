@@ -1,5 +1,5 @@
 import { QUANTITY_INFO, deriveAll, keysFor, type ChainVariant, type DerivedKey, type Estimate, type Primaries, type PrimaryKey } from '../engine/chain';
-import { simulateLaunch } from '../engine/launch';
+import { navigationForecast } from './navigationForecast';
 import { bestDirectTransfer, bestSlingshot, modelFromPrimaries, routeWindows, sampleModel, systemFromModel } from '../engine/planner';
 import { makeRng } from '../engine/rng';
 import type { StarSystem } from '../engine/types';
@@ -81,8 +81,7 @@ export function flightReadiness(sheet: Primaries, system: StarSystem, budget: nu
     const trials = Array.from({ length: 24 }, () => {
       const sampled = sampleModel(sheet, rng, variant);
       if (!assessableModel(sampled)) return null;
-      const result = simulateLaunch({ ...systemFromModel(sampled, system), fuelDv: budget, lifeSupport: Infinity }, plan.plan);
-      return { outcome: result.outcome, fuelLeft: result.fuelLeft };
+      return navigationForecast({ ...systemFromModel(sampled, system), fuelDv: budget, lifeSupport: Infinity }, plan.plan,sheet);
     });
     estimate = { status: 'sampled', window, summary: summarizeForecast(trials) };
   }
