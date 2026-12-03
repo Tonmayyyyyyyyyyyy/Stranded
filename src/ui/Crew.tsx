@@ -20,7 +20,7 @@ export function EvidenceBoard() {
     <div className="row between"><h2>What we know</h2><button className="btn small" onClick={()=>showArchive(!archive)}>{archive?'This journey':'Retained archive'}</button></div>
     <p className="muted">Observation → supported inference → open question. A finding survives a skipped scene. The retained archive can include discoveries from earlier attempts.</p>
     {!findings.length&&<p className="faint">Your instruments and field work will add evidence here. The next Halcyon cache is a place to investigate, not a promise of an answer.</p>}
-    {findings.map(f=><details key={`${f.chapter}-${f.id}`} className="panel panel-pad"><summary>Chapter {f.chapter} · {f.observation.split('.')[0]}</summary>
+    {findings.map(f=><details key={`${f.chapter}-${f.id}`} className="panel panel-pad"><summary>Chapter {f.chapter} · {f.observation.split(/\.(?:\s|$)/)[0]}</summary>
       <dl><dt>Observed</dt><dd>{f.observation}</dd><dt>Supported</dt><dd>{f.inference}</dd><dt>Still open</dt><dd>{f.question}</dd></dl>
       {!!f.previous?.length && <details><summary>Earlier annotations ({f.previous.length})</summary>{f.previous.map((p,i)=><div key={i}><p>{p.observation}</p><p className="muted">{p.inference}</p><p className="faint">{p.question}</p></div>)}</details>}
       <div className="meter-label">Filed with {CREW[f.observer].name}</div></details>)}
