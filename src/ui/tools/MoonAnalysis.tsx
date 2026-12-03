@@ -95,7 +95,7 @@ export function MoonAnalysisPanel({ renderPrediction }: { renderPrediction: (poi
     </div>
     <details onToggle={(e) => setShowB(e.currentTarget.open)}><summary>Analysis details and other candidates</summary><div className="stack" style={{ paddingTop: 8, fontSize: 13 }}>
       <p>The planet’s recorded track corrects our changing viewing direction. A smooth changing-height curve approximates its changing distance locally. The 50-day guard belongs to this approximation; longer observations remain in your log. Faded dots are excluded from this fit, never deleted. Drag the chart or enter exact dates.</p>
-      <p>Gaps, short intervals, changing distance, ambiguous orbital sense and shared tracking errors can leave misleading periods. A good-looking curve is a candidate, not proof. Fit error estimates include heuristic model allowances; they are not calibrated confidence limits. Extra uncertainty may be needed.</p>
+      <p>Gaps, short intervals, changing distance and shared tracking errors can leave misleading periods. An east–west swing can fit moons orbiting in opposite directions, each with a different period. A good-looking curve is a candidate, not proof. Fit error estimates include heuristic model allowances; they are not calibrated confidence limits. Extra uncertainty may be needed.</p>
       {a.edgeDays > 0 && a.coverage && <p>Viewing direction is extrapolated up to {fmt(a.edgeDays, 2)} days beyond the planet track. This adds a limitation to this fit.</p>}
       {!a.coverage && !manual && <p>Keep the planet tracker running across the moon dates; long gaps or missing coverage prevent the orbital-period correction.</p>}
       {a.invalid > 0 && <p>{a.invalid} invalid or duplicate-timestamp records were excluded from analysis.</p>}
