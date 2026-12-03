@@ -138,7 +138,7 @@ export function Rover() {
 
   return (
     <div className="tool">
-      <div className={`tool-stage${cap ? ' parallax-stage' : ''}`} data-tut="rover-stage">
+      <div className="tool-stage parallax-stage" data-tut="rover-stage">
         <div className="parallax-exposure">
         {cap ? (
           <CanvasView
