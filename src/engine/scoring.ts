@@ -2,6 +2,14 @@
 // honest error bar is the best strategy: a tight range that misses the truth
 // scores worse than a wide range that contains it.
 
+import { keysFor, type ChainVariant, type PrimaryKey } from './chain';
+
+/** The fold needs an orbit scale and three stellar parallaxes, rather than
+ * the planet-mass/size measurements used by rocket-transfer chapters. */
+export const scoredInputsFor = (variant: ChainVariant): PrimaryKey[] => variant === 'stars'
+  ? ['P1', 'S2', 'tOpp', 'dPar', 'pStarA', 'pStarB', 'pStarC']
+  : keysFor(variant);
+
 export interface QuantityScore {
   z: number; // |error| / stated sigma
   relSigma: number; // stated sigma / |truth|

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { primaryScore, scoreQuantity, optionalBonus, boundedPredictionPoints, gradeRun } from '../src/engine/scoring';
+import { primaryScore, scoreQuantity, optionalBonus, boundedPredictionPoints, gradeRun, scoredInputsFor } from '../src/engine/scoring';
+import { keysFor } from '../src/engine/chain';
 import { freshMemories, identityKey, identityOf } from '../src/game/expeditionRecord';
 import { unfinishedCard, recordMedal, personalBests } from '../src/game/expeditionRecords';
 import { expeditionLink, readExpeditionLink } from '../src/game/shareExpedition';
@@ -25,6 +26,22 @@ describe('versioned reward accounting',()=>{
    const state={...s,settings:{...s.settings,challenges:[...s.settings.challenges]}};
    expect(effectiveChallenges(state.settings)).toEqual(['handFit']);expect(challengeBonus(state)).toBe(1.05);
    expect(effectiveMode({...g.settings,difficulty:'cadet',challenges:['noSanity']}).sanity).toBe(false);
+ });
+ it('scores the earned stellar survey without requiring unrelated planetary measurements',()=>{
+   const inputs=scoredInputsFor('stars'),sc=scoreQuantity(100,.1,100);
+   expect(inputs).toEqual(['P1','S2','tOpp','dPar','pStarA','pStarB','pStarC']);
+   const survey=inputs.map(k=>({k,sc}));
+   expect(primaryScore(inputs,survey)).toBe(1000);
+   expect(primaryScore(inputs,[...survey,{k:'g',sc:scoreQuantity(1,.001,100)}])).toBe(1000);
+   expect(primaryScore(inputs,survey.slice(1))).toBeCloseTo(6000/7);
+   for(const variant of ['standard','probe','ellipse','slingshot','inner'] as const) expect(scoredInputsFor(variant)).toEqual(keysFor(variant));
+ });
+ it('separates previous scoring records and shared setups from the corrected fold score',()=>{
+   const current=identityOf(useGame.getState());expect(current.scoring).toBe(3);
+   const old={...current,scoring:2};
+   expect(identityKey(current)).not.toBe(identityKey(old));
+   expect(readExpeditionLink(new URL(expeditionLink(old,'https://example.test')).search)).toEqual({identity:old,compatible:false});
+   expect(readExpeditionLink(new URL(expeditionLink(current,'https://example.test')).search)?.compatible).toBe(true);
  });
  it('keeps unfinished records without system truth or derived answers',()=>{
    const s={...useGame.getState(),sheet:{g:{value:9,sigma:.4}}};const c=unfinishedCard(s,100)!;

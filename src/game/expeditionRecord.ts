@@ -28,9 +28,9 @@ export const freshMemories = (): ExpeditionMemories => ({ photos: [], edits: { h
 export interface Appearance { color: 'blue' | 'copper' | 'sage' | 'violet'; patch: 'horizon' | 'orbit' | 'field' | 'home'; shipAlias: string }
 export const freshAppearance = (): Appearance => ({ color: 'blue', patch: 'horizon', shipAlias: '' });
 export const ACCENTS = { blue: '#8fc8ec', copper: '#efb58b', sage: '#a9c6a4', violet: '#c6b7e7' };
-export const SCORING_VERSION = 2;
+export const SCORING_VERSION = 3;
 export const identityOf = (s: GameState): RunIdentity => ({ seed: s.seed, chapter: s.chapter, mode: s.settings.difficulty,
-  rules: s.settings.rulesetVersion ?? 1, scoring: (s.settings.rulesetVersion ?? 1) >= 12 ? 2 : 1,
+  rules: s.settings.rulesetVersion ?? 1, scoring: (s.settings.rulesetVersion ?? 1) >= 12 ? SCORING_VERSION : 1,
   survival: s.settings.survival, challenges: [...new Set(s.settings.challenges ?? [])].sort(),
   methods: [...new Set(s.accessUsed ?? [])].sort(),
   assisted: !!s.piloting.assisted.length, practice: !!(s.tutorial.active || s.settings.freeRoam || s.settings.flightPractice || s.schoolSession) });

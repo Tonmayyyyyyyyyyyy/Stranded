@@ -2,9 +2,9 @@ import { AccessButton } from '../common/AccessButton';
 import { SaveButton } from '../common/SaveSettings';
 import { okToReplace } from '../common/replaceExpedition';
 import { HandlingSummary } from '../common/HandlingSummary';
-import { identityOf, identityKey } from '../../game/expeditionRecord';
+import { identityOf, identityKey, SCORING_VERSION } from '../../game/expeditionRecord';
 import { expeditionRecord } from '../../game/expeditionRecords';
-import { primaryScore, optionalBonus, boundedPredictionPoints } from '../../engine/scoring';
+import { primaryScore, optionalBonus, boundedPredictionPoints, scoredInputsFor } from '../../engine/scoring';
 import { CrewOutcome, Homecoming } from './CrewOutcome';
 import { StoryInvestigations } from '../StoryInvestigations';
 import { EvidenceBoard } from '../Crew';
@@ -158,11 +158,12 @@ function Debrief() {
     return { k, e, sc: e && Number.isFinite(truth[k]) ? scoreQuantity(e.value, e.sigma, truth[k]) : null };
   });
   const modernScore = (s.settings.rulesetVersion ?? 1) >= 12;
-  const measurementPoints = modernScore ? primaryScore(keysFor(variant), rows) : rows.reduce((a, r) => a + (r.sc?.points ?? 0), 0);
+  const scoredInputs = scoredInputsFor(variant);
+  const measurementPoints = modernScore ? primaryScore(scoredInputs, rows) : rows.reduce((a, r) => a + (r.sc?.points ?? 0), 0);
   const extras = landingBonus(s.arrival) + (scored ? sharpEyePoints(s) : 0);
   const appliedExtras = modernScore ? optionalBonus(extras) : extras;
   const appliedPredictions = modernScore ? boundedPredictionPoints(predictionPoints(s)) : predictionPoints(s);
-  const rawFuelFraction = outcome ? outcome.result.fuelLeft / sys.fuelDv : 0;
+  const rawFuelFraction = (outcome ? outcome.result.fuelLeft : fold && modernScore ? sys.fuelDv - s.penaltyDv : 0) / sys.fuelDv;
   const fuelLeftFraction = modernScore?Math.max(0,Math.min(1,rawFuelFraction)):rawFuelFraction;
   const end = lifeSupportEnd(s, sys);
   const rawDaysFraction = fold ? Math.max(0, (end - fold.at) / end) : outcome ? (outcome.cruise?.departureMargin ?? (end - outcome.plan.departTime) / end) : 0;
@@ -482,7 +483,7 @@ function Debrief() {
                     <td className="num">{e ? `${sig(toDisplay(k, e.value), 5)} ± ${sig(toDisplay(k, e.sigma), 2)}` : '—'}</td>
                     <td className="num">{sig(toDisplay(k, truth[k]), 5)}</td>
                     <td className={`num ${sc ? (sc.inside ? 'green' : sc.z < 2 ? 'amber' : 'red') : ''}`}>{sc ? `${fmt(sc.z, 1)}σ` : ''}</td>
-                    {scored && <td className="num">{modernScore&&!keysFor(variant).includes(k as never)?'Derived · unscored':sc?.points ?? ''}</td>}
+                    {scored && <td className="num">{modernScore&&!scoredInputs.includes(k as never)?(keysFor(variant).includes(k as never)?'Optional · unscored':'Derived · unscored'):sc?.points ?? ''}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -493,8 +494,9 @@ function Debrief() {
           </div>}
         </div>
 
-        {modernScore && scored && <details className="panel panel-pad"><summary>How this score was calculated · version 2</summary>
+        {modernScore && scored && <details className="panel panel-pad"><summary>How this score was calculated · version {SCORING_VERSION}</summary>
           <p>Each required primary input contributes once. Derived values remain diagnostic. Missing inputs contribute zero; the chapter total is normalized to 1,000.</p>
+          {fold && <p>Stellar navigation scores the four local orbit-scale inputs and three stellar parallaxes. Other worksheet inputs are optional and unscored. Reserve credit uses the ship’s remaining fuel, including fuel spent on regional hops.</p>}
           <dl className="kv"><dt>Measurement contribution (60%)</dt><dd>{fmt(measurementPoints*.6,0)}</dd><dt>Forecast contribution (50%, capped ±100)</dt><dd>{fmt(appliedPredictions*.5,0)}</dd><dt>Safe arrival and reserves</dt><dd>{kind==='success'?fmt(200+400*Math.max(0,fuelLeftFraction)+100*Math.max(0,daysLeftFraction),0):'0'}</dd><dt>Optional bonuses (cap 100)</dt><dd>{fmt(appliedExtras,0)}</dd><dt>Hint cost</dt><dd>−{s.hintsUsed*25}</dd><dt>Rewind cost</dt><dd>−{s.rewindsUsed*mode.rewindPenalty}</dd><dt>Effective challenge multiplier</dt><dd>×{challengeBonus(s).toFixed(2)}</dd></dl>
           <p className="faint">Calculate from full-precision values and round once after the multiplier; displayed components are rounded. Individual log scores have game limits; these are game points, not a formal calibration certificate. Historical results retain their scoring version.</p>
         </details>}
