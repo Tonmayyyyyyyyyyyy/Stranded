@@ -454,7 +454,7 @@ function CampaignModal({
               </div>
             </div>
           )}
-          {journey&&ch.n===1?<><p className="muted">Current mode: <b>{MODES[settings.difficulty].name}</b> · {settings.survival?'supplies are limited':'no life-support deadline'}. You can pause to read and practise.</p><details className="journey-settings"><summary>Difficulty, supplies and sound</summary>          <ModeSettings settings={settings} setSettings={setSettings} chapter={ch.n} />
+          {journey&&ch.n===1?<><p className="muted">Current mode: <b>{MODES[settings.difficulty].name}</b> · {settings.survival?'resource management on':'simplified supplies'}. Life support is finite; pause whenever you need time to read and practise.</p><details className="journey-settings"><summary>Difficulty, supplies and sound</summary>          <ModeSettings settings={settings} setSettings={setSettings} chapter={ch.n} />
 </details></>:<ModeSettings settings={settings} setSettings={setSettings} chapter={ch.n} />}
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
             <button

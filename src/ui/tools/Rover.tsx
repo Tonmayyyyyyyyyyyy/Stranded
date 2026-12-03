@@ -137,7 +137,8 @@ export function Rover() {
 
   return (
     <div className="tool">
-      <div className="tool-stage" data-tut="rover-stage">
+      <div className={`tool-stage${cap ? ' parallax-stage' : ''}`} data-tut="rover-stage">
+        <div className="parallax-exposure">
         {cap ? (
           <CanvasView
             tabIndex={0} role="img" aria-label="Parallax comparator. 1 selects A, 2 selects B. Arrows adjust the marker, Shift makes fine adjustments, Enter marks the centre, B toggles blinking."
@@ -214,20 +215,17 @@ export function Rover() {
                 ctx.lineTo(x, y + 14 * dpr);
                 ctx.stroke();
               }
-              ctx.fillStyle = showB ? '#ffc46b' : '#6cf0ff';
-              ctx.font = `700 ${14 * dpr}px Inter`;
-              ctx.textAlign = 'left';
-              ctx.fillText(showB ? 'B · rover camera' : 'A · camp telescope', 14 * dpr, 24 * dpr);
             }}
           />
         ) : (
           <MapView dist={s.rover.dist} target={s.rover.target} departAt={s.rover.departAt} arriveAt={s.rover.arriveAt} R={sys.home.radius} t={t} />
         )}
+        </div>
         {cap && <div className="parallax-stage-controls panel" role="group" aria-label="Camera frame controls">
           <button className="btn small" aria-pressed={frame === 'A' && !blink} onClick={() => show('A')}>Mark in A</button>
           <button className="btn small" aria-pressed={frame === 'B' && !blink} onClick={() => show('B')}>Mark in B</button>
           <button className="btn small" onClick={() => setBlink((value) => !value)}>{blink ? 'Pause blink' : 'Play blink'}</button>
-          <span className="faint" data-camera-frame={frame}>{frame} · {blink ? 'blinking' : 'frozen'} · day {fmt(cap.at / DAY, 3)}</span>
+          <span className="faint" data-camera-frame={frame}>{frame} · {blink ? 'blinking' : 'frozen'} · expedition day {fmt(cap.at / DAY + 1, 3)} · {frame === 'A' ? 'camp telescope' : 'rover camera'}</span>
         </div>}
       </div>
 
@@ -271,7 +269,7 @@ export function Rover() {
         {cap && (
           <div className="panel panel-pad stack" data-tut="rover-blink">
             <b>3 · Blink comparator</b>
-            <div className="parallax-pair-labels"><span>A · camp · day {fmt(cap.at / DAY, 3)}</span><span>B · rover · day {fmt(cap.at / DAY, 3)}</span></div>
+            <div className="parallax-pair-labels"><span>A · camp · expedition day {fmt(cap.at / DAY + 1, 3)}</span><span>B · rover · expedition day {fmt(cap.at / DAY + 1, 3)}</span></div>
             <div className="faint">Synchronized frozen exposures. The expedition clock remains separate.</div>
             <div className="muted" style={{ fontSize: 13 }}>
               Switch A/B or play the blink. A click freezes and marks the visible frame. Drag to refine; keyboard 1/2 selects a frame, arrows move its marker (Shift: 0.1″), Enter marks the centre.
@@ -309,7 +307,7 @@ export function Rover() {
                 onClick={() => {
                   if (!measured || !marks.A || !marks.B) return;
                   const reading = { key: 'dPar' as const, value: measured.distance, at: cap.at,
-                    note: `day ${fmt(cap.at / DAY, 3)} · B⊥ ${fmt(cap.projectedBaseline / 1000, 1)} km · frozen pair`,
+                    note: `Expedition day ${fmt(cap.at / DAY + 1, 3)} · B⊥ ${fmt(cap.projectedBaseline / 1000, 1)} km · frozen pair`,
                     parallax: { observers: cap.observers, captureId: cap.id, baseline: cap.baseline, projectedBaseline: cap.projectedBaseline, shift: measured.shift, markA: { ...marks.A }, markB: { ...marks.B } },
                     environment: { instrument: 'telescope' as const, at: cap.at, rawValue: measured.distance, seeing: { factor: cap.seeing, frozen: true } } };
                   const prior = s.readings.find((r) => r.parallax?.captureId === cap.id);

@@ -30,6 +30,8 @@ interface Props {
   xLabel: string;
   yLabel: string;
   xFmt?: (x: number) => string;
+  /** Convert displayed input units when data coordinates are transformed. */
+  xInput?: { toDisplay: (x: number) => number; fromDisplay: (value: number) => number };
   yFmt?: (y: number) => string;
   height?: number | string;
   /** Keep signed errors on an axis with a labelled zero midpoint. */
@@ -45,7 +47,7 @@ interface Props {
  * Interactive scatter/line chart. Tap to place the cursor; drag to zoom into
  * a range (or select a band). Double-tap resets zoom.
  */
-export function Chart({ series, ariaLabel, markers = [], cursor = null, onCursor, xLabel, yLabel, xFmt = (x) => x.toFixed(1), yFmt = (y) => y.toFixed(2), height = 220, symmetricY = false, band, onBand, brushMode = 'zoom', doubleTapReset = true }: Props) {
+export function Chart({ series, ariaLabel, markers = [], cursor = null, onCursor, xLabel, yLabel, xFmt = (x) => x.toFixed(1), xInput, yFmt = (y) => y.toFixed(2), height = 220, symmetricY = false, band, onBand, brushMode = 'zoom', doubleTapReset = true }: Props) {
   const [zoom, setZoom] = useState<[number, number] | null>(null);
   const drag = useRef<null | { x0: number; x1: number; moved: boolean }>(null);
   const lastTap = useRef(0);
@@ -71,8 +73,11 @@ export function Chart({ series, ariaLabel, markers = [], cursor = null, onCursor
     for (let i = start; i < end; i++) rows.push({ series: line.label ?? `Series ${j + 1}`, point: line.pts[i], index: offset + i });
     offset += line.pts.length;
   }
-  const selectedRange: [number, number] = [rangeStart === '' ? xmin : Number(rangeStart), rangeEnd === '' ? xmax : Number(rangeEnd)];
+  const inputValue = (x: number) => xInput ? xInput.toDisplay(x) : x;
+  const dataValue = (x: number) => xInput ? xInput.fromDisplay(x) : x;
+  const selectedRange: [number, number] = [rangeStart === '' ? xmin : dataValue(Number(rangeStart)), rangeEnd === '' ? xmax : dataValue(Number(rangeEnd))];
   const validRange = selectedRange.every(Number.isFinite) && selectedRange[1] > selectedRange[0];
+  const selectedPoints = series.reduce((n,line)=>n+line.pts.filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=selectedRange[0]&&p.x<=selectedRange[1]).length,0);
   if (symmetricY) {
     const extent = Math.max(Math.abs(ymin), Math.abs(ymax), 0.01);
     ymin = -extent;
@@ -228,9 +233,11 @@ export function Chart({ series, ariaLabel, markers = [], cursor = null, onCursor
     <div className="chart-legend">{series.map((line, i) => <span key={i}>{i + 1} · {line.label ?? `Series ${i + 1}`} · {line.kind === 'line' ? ['solid', 'dashed', 'dotted'][i % 3] : ['circle', 'square', 'triangle'][i % 3]}</span>)}</div>
     <details className="chart-data"><summary>Data & keyboard controls</summary>
       <p className="faint">These are the values plotted above, including any labelled model series. No additional true values are calculated here.</p>
-      {onCursor && <label className="field">Cursor · {xLabel}<input type="number" aria-label={`Chart cursor ${xLabel}`} step="any" value={cursor ?? xmin} onChange={e => { if (Number.isFinite(e.target.valueAsNumber)) onCursor(e.target.valueAsNumber); }} /></label>}
-      <div className="row cruise-wrap"><label>Range start<input type="number" step="any" aria-label="Chart range start" value={rangeStart} placeholder={String(xmin)} onChange={e => setRangeStart(e.target.value)} /></label><label>Range end<input type="number" step="any" aria-label="Chart range end" value={rangeEnd} placeholder={String(xmax)} onChange={e => setRangeEnd(e.target.value)} /></label></div>
+      {onCursor && <label className="field">Cursor · {xLabel}<input type="number" aria-label={`Chart cursor ${xLabel}`} step="any" value={inputValue(cursor ?? xmin)} onChange={e => { const value=dataValue(e.target.valueAsNumber); if (Number.isFinite(value)) onCursor(value); }} /></label>}
+      <p className="faint">Range and cursor values use the same units as the data table.</p>
+      <div className="row cruise-wrap"><label>Range start<input type="number" step="any" aria-label="Chart range start" value={rangeStart} placeholder={String(inputValue(xmin))} onChange={e => setRangeStart(e.target.value)} /></label><label>Range end<input type="number" step="any" aria-label="Chart range end" value={rangeEnd} placeholder={String(inputValue(xmax))} onChange={e => setRangeEnd(e.target.value)} /></label></div>
       <div className="row cruise-wrap"><button className="btn small" disabled={!validRange} onClick={() => setZoom(selectedRange)}>Zoom to range</button>{onBand && <button className="btn small" disabled={!validRange} onClick={() => onBand(selectedRange)}>Select range</button>}<button className="btn small" onClick={() => { setZoom(null); onBand?.(null); setRangeStart(''); setRangeEnd(''); }}>Reset range</button></div>
+      {(rangeStart !== '' || rangeEnd !== '') && <p role="status" className="faint">{!validRange?'Enter a finite range with the end after the start.':selectedPoints===0?'This range contains no plotted points.':`${selectedPoints} plotted points in this range.`}</p>}
       <p className="faint">Full {xLabel} range: {xFmt(fullRange[0])} to {xFmt(fullRange[1])}. {markers.map(m => `${m.label ?? 'Marker'} at ${xFmt(m.x)}`).join(' · ')}</p>
       <div className="chart-table"><table className="log"><caption>{ariaLabel ?? `${yLabel} against ${xLabel}`} · plotted data</caption><thead><tr><th>Series</th><th>{xLabel}</th><th>{yLabel}</th></tr></thead><tbody>{rows.map(r => <tr key={r.index}><td>{r.series}</td><td>{xFmt(r.point.x)}</td><td>{yFmt(r.point.y)}</td></tr>)}</tbody></table></div>
       <div className="row cruise-wrap"><button className="btn small" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous data page</button><span>Page {currentPage + 1} of {Math.max(1, Math.ceil(total / 50))} · {total} points</span><button className="btn small" disabled={(currentPage + 1) * 50 >= total} onClick={() => setPage(currentPage + 1)}>Next data page</button></div>
