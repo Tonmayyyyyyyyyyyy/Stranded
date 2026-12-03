@@ -7,7 +7,7 @@ import { siteLocation } from '../engine/flightSites';
 import { nearestOpposition as nearestOpp } from '../engine/ephemeris';
 import { flareAt } from '../engine/flares';
 import { lunarLight } from '../engine/eclipse';
-import { apparentMoonDisks } from '../engine/occultation';
+import { apparentMoonDisks, giantMoonUnobscured } from '../engine/occultation';
 import { ARCSEC, DAY, DEG } from '../engine/constants';
 import { giantLongitude, giantMoonOffset, moonOffset, targetLongitude, targetSkyLimits } from '../engine/measure';
 import { eclLon, topocentric } from '../engine/sky';
@@ -215,8 +215,10 @@ function stepTo(t1Wanted: number, dtReal: number, hopping = false) {
         const v = Math.round(giantLongitude(sys, t, sys.site) / TRACK_RES) * TRACK_RES;
         trackG.push({ at: t, v, observer: s.camp?.coordinate ?? siteLocation(sys, 'home', sys.site, 'camp'), source: 'tracker', environment: { instrument: 'telescope', at: t, rawValue: v, seeing: { factor: status.seeing, frozen: false } } });
       }
-      const v = Math.round(giantMoonOffset(sys, t, sys.site) / MOON_RES) * MOON_RES;
-      moonG.push({ at: t, v, observer: s.camp?.coordinate ?? siteLocation(sys, 'home', sys.site, 'camp'), source: 'tracker', environment: { instrument: 'telescope', at: t, rawValue: v, seeing: { factor: status.seeing, frozen: false } } });
+      if (giantMoonUnobscured(sys, t)) {
+        const v = Math.round(giantMoonOffset(sys, t, sys.site) / MOON_RES) * MOON_RES;
+        moonG.push({ at: t, v, observer: s.camp?.coordinate ?? siteLocation(sys, 'home', sys.site, 'camp'), source: 'tracker', environment: { instrument: 'telescope', at: t, rawValue: v, seeing: { factor: status.seeing, frozen: false } } });
+      }
     }
     if (trackG.length) patch.trackG = [...s.trackG, ...trackG];
     if (moonG.length) patch.moonTrackG = [...s.moonTrackG, ...moonG];

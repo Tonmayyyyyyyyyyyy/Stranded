@@ -1,4 +1,5 @@
-import { diskVisibleFraction } from './eclipse';
+import { diskVisibleFraction, lunarShadow } from './eclipse';
+import { giantMoonPos, planetPos } from './ephemeris';
 import { topocentric } from './sky';
 import type { StarSystem } from './types';
 import { angleBetween, norm, type Vec3 } from './vec';
@@ -15,4 +16,13 @@ export function apparentMoonDisks(sys: StarSystem, at: number) {
   const planetRadius = Math.asin(sys.target.radius / norm(planet));
   const moonRadius = Math.asin(sys.moon.radius / norm(moon));
   return { planet, moon, planetRadius, moonRadius, light: moonLight(planet, moon, planetRadius, moonRadius) };
+}
+
+/** A giant-moon offset cannot be measured through the giant or in total shadow. */
+export function giantMoonUnobscured(sys: StarSystem, at: number) {
+  const giant = sys.giant;
+  if (!giant) return false;
+  const planet = topocentric(sys, 'giant', at, sys.site), moon = topocentric(sys, 'giantMoon', at, sys.site);
+  return moonLight(planet, moon, Math.asin(giant.radius / norm(planet)), Math.asin(giant.moon.radius / norm(moon))) === 1
+    && lunarShadow(planetPos(giant, at), giantMoonPos(sys, at), sys.star.radius, giant.radius, giant.moon.radius) !== 'total';
 }
