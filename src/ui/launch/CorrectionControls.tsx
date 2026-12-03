@@ -38,8 +38,9 @@ export function CorrectionControls({ initial, heading, dv, budget, sensitivity =
   }, [controls.paused]);
   const error = angleDifference(heading, view.heading) / DEG;
   return <section className="panel panel-pad stack correction-console" aria-label="Correction cockpit">
-    <FlightToolbar inline title="Correction cockpit" status={Math.abs(error) < 1 ? 'Aligned' : `Aim ${fmt(Math.abs(error), 1)}° ${error > 0 ? 'left' : 'right'}`} controls={controls}>
+    <FlightToolbar inline title="Correction cockpit" status={Math.abs(error) < 1 ? 'Aligned with burn marker' : `Burn marker ${fmt(Math.abs(error), 1)}° to your ${error > 0 ? 'left' : 'right'}`} controls={controls}>
       <p>Rotate toward the blue burn marker. Build the planned Δv with the throttle, then cut thrust and commit. Any thrust spent while off-heading uses fuel and changes the resulting course.</p>
+      <p>The left/right readout locates the marker relative to your ship’s nose. Turn toward it to reduce that angle.</p>
     </FlightToolbar>
     <CanvasView className="correction-view" role="img" aria-label="Ship heading and planned burn direction" draw={({ ctx, w, h, dpr, dt, now }) => {
       if (!controls.paused && dt > 0) {

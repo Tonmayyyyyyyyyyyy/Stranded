@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { canvasDpr, experimentSpeed, freshAccessibility, normalizeAccessibility } from '../src/game/accessibility';
 import { cycleCounter, observeCycle } from '../src/game/swingCounter';
-import { holdPresentation, isPresentationPaused, presentationNow } from '../src/game/presentationPause';
+import { holdPresentation, isPresentationPaused, isPresentationPausedExcept, presentationNow } from '../src/game/presentationPause';
 import { useGame } from '../src/game/store';
 import { identityKey, identityOf } from '../src/game/expeditionRecord';
 import { readExpeditionLink, expeditionLink } from '../src/game/shareExpedition';
@@ -66,6 +66,20 @@ describe('motor access and scientific rules', () => {
 });
 
 describe('presentation contracts', () => {
+  it('lets an activity ignore only its own hold while save/settings and other activities still suspend it', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(100);
+    const owner = {}, release = holdPresentation(owner);
+    expect(isPresentationPaused()).toBe(true);
+    expect(isPresentationPausedExcept(owner)).toBe(false);
+    const settings = holdPresentation();
+    expect(isPresentationPausedExcept(owner)).toBe(true);
+    settings(); settings();
+    expect(isPresentationPausedExcept(owner)).toBe(false);
+    const other = holdPresentation({});
+    expect(isPresentationPausedExcept(owner)).toBe(true);
+    other(); release(); release();
+    expect(isPresentationPaused()).toBe(false);
+  });
   it('pauses virtual instrument time with nested dialogs and idempotent release', () => {
     let now = 100; vi.spyOn(performance, 'now').mockImplementation(() => now);
     const start = presentationNow(), release = holdPresentation(); now += 4000;

@@ -1,15 +1,19 @@
 import { canvasDpr } from '../../game/accessibility';
-import { isPresentationPaused, presentationNow } from '../../game/presentationPause';
+import { isPresentationPaused, isPresentationPausedExcept, presentationNow } from '../../game/presentationPause';
 import { registerPhotoScene } from '../../game/photoScenes';
 import { clock } from '../../game/clock';
-import { useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
+import { activeDialog } from './dialogFocus';
+
+/** Lesson activities have their own clock; the expedition stays paused. */
+export const LessonCanvasContext = createContext<object | null>(null);
 
 export interface DrawArgs {
   ctx: CanvasRenderingContext2D;
   w: number; // device pixels
   h: number;
   dpr: number;
-  now: number; // presentationNow(): excludes framing/settings pauses
+  now: number; // presentation or private lesson time; excludes settings pauses
   dt: number; // seconds since last frame
   canvas: HTMLCanvasElement;
   photograph?: boolean;
@@ -38,6 +42,7 @@ interface Props {
 
 /** Device-pixel-ratio aware canvas that redraws every animation frame. */
 export function CanvasView({ draw, className = 'fill-canvas', maxFps = 60, whilePaused = false, photoSource, photoLocation = 'Current observing site', photoConditions = 'Visible conditions at exposure', ...rest }: Props) {
+  const lessonActivity = useContext(LessonCanvasContext);
   const ref = useRef<HTMLCanvasElement>(null);
   const drawRef = useRef(draw);
   drawRef.current = draw;
@@ -59,20 +64,31 @@ export function CanvasView({ draw, className = 'fill-canvas', maxFps = 60, while
     const canvas = ref.current!;
     const ctx = canvas.getContext('2d', { alpha: false })!;
     let raf = 0;
-    let last = presentationNow();
+    let last = lessonActivity ? 0 : presentationNow();
+    let lastWall = performance.now();
+    let lessonTime = 0;
+    let ownedDialog = false;
     let drawn = 0;
     let artDirty = false;
     const refreshArt = () => { artDirty = true; };
     window.addEventListener('stranded-art-ready', refreshArt);
     const loop = (wallNow: number) => {
       raf = requestAnimationFrame(loop);
-      const frozen = isPresentationPaused() && !whilePaused;
+      const lessonDialog = lessonActivity ? canvas.closest('[aria-modal="true"]') : null;
+      const ownsDialog = !!lessonDialog && activeDialog() === lessonDialog
+        && !isPresentationPausedExcept(lessonActivity!);
+      // A nested Access/settings dialog also releases held flight controls.
+      if (lessonActivity && ownedDialog && !ownsDialog) window.dispatchEvent(new Event('stranded-pause'));
+      ownedDialog = ownsDialog;
+      if (lessonActivity && ownsDialog && !document.hidden) lessonTime += Math.max(0, wallNow - lastWall);
+      lastWall = wallNow;
+      const now = lessonActivity ? lessonTime : presentationNow();
+      const frozen = lessonActivity ? !ownsDialog : isPresentationPaused() && !whilePaused;
       // A scene mounted under a reading dialog still needs its first static paint.
-      if (document.hidden || (frozen && lastDraw.current && !artDirty)) { last = presentationNow(); return; }
+      if (document.hidden || (frozen && lastDraw.current && !artDirty)) { last = now; return; }
       if (wallNow - drawn < 1000 / maxFps - 1) return;
       drawn = wallNow;
       artDirty = false;
-      const now = presentationNow();
       const dpr = canvasDpr(window.devicePixelRatio || 1);
       const cw = Math.max(1, Math.round(canvas.clientWidth * dpr));
       const ch = Math.max(1, Math.round(canvas.clientHeight * dpr));
@@ -87,7 +103,7 @@ export function CanvasView({ draw, className = 'fill-canvas', maxFps = 60, while
     };
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); window.removeEventListener('stranded-art-ready', refreshArt); };
-  }, [maxFps, whilePaused]);
+  }, [maxFps, whilePaused, lessonActivity]);
 
   return <canvas data-photo-source={photoSource} ref={ref} className={className} {...rest} />;
 }
