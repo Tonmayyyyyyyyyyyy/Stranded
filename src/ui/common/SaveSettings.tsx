@@ -7,6 +7,7 @@ import { installBackup, previousImport, undoBackupImport, matchingCheckpoints } 
 import { holdPresentation } from '../../game/presentationPause';
 import { DAY } from '../../engine/constants';
 import { Modal } from './widgets';
+import { OfflineSettings } from './OfflineSettings';
 
 export function SaveButton() {
   const [open,setOpen]=useState(false);
@@ -14,7 +15,7 @@ export function SaveButton() {
 }
 function SavePanel({onClose}:{onClose:()=>void}) {
   useEffect(()=>holdPresentation(),[]);
-  return <Modal onClose={onClose} label="Saves and backups"><h2>Saves & backups</h2><p>The expedition is paused while you manage its backups.</p><SaveSettings/></Modal>;
+  return <Modal onClose={onClose} label="Saves and backups"><h2>Saves & backups</h2><p>The expedition is paused while you manage its backups.</p><details><summary>Offline play & game updates</summary><OfflineSettings/></details><SaveSettings/></Modal>;
 }
 
 export function SaveSettings() {
