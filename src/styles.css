@@ -1333,6 +1333,10 @@ hr.sep { border: 0; border-top: 1px solid rgba(255, 255, 255, 0.07); margin: 10p
 :root { --control-radius: 9px; --focus-ring: #c2e6ff; --text-scale: 1; }
 body { font-size: calc(15px * var(--text-scale)); }
 :focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+/* SVG outlines use diagram units; keep worksheet focus rings in screen pixels. */
+.sheet-node:focus { outline: none; }
+.sheet-node-focus { stroke: transparent; }
+.sheet-node:focus-visible .sheet-node-focus { stroke: var(--focus-ring); }
 button, input, select, textarea, summary { -webkit-tap-highlight-color: transparent; }
 select, .field input:not([type=range]):not([type=checkbox]) { font: inherit; color: var(--text); border: 1px solid var(--panel-border); background: var(--panel-solid); border-radius: var(--control-radius); padding: 8px 10px; min-width: 0; }
 button:disabled { cursor: not-allowed; }

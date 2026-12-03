@@ -3,7 +3,7 @@ import { ObservationDate } from '../common/ObservationDate';
 import { DATED_QUANTITIES, observationDay } from '../../game/distanceScale';
 import { DAY } from '../../engine/constants';
 import { Equation } from '../common/Equation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PRIMARY_KEYS, QUANTITY_INFO, derivedFor, derivedDefinition, deriveAll, edgesFor, keysFor, labelFor, truthValues, type PrimaryKey, type QuantityKey } from '../../engine/chain';
 import { variantOf } from '../../engine/chapters';
 import { probeTruth } from '../../game/probeState';
@@ -85,16 +85,28 @@ export function Sheet() {
     if (e.value === 0) return null;
     return Math.abs(e.sigma / e.value);
   };
-  // Wide screens get the chain laid out left-to-right instead of top-to-bottom.
-  const wide = window.innerWidth > 860 && window.innerWidth > window.innerHeight;
+  // Keep labels and hit targets readable instead of cropping later chapters.
+  const [viewport, setViewport] = useState(() => [window.innerWidth, window.innerHeight]);
+  useEffect(() => {
+    const resize = () => setViewport([window.innerWidth, window.innerHeight]);
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
+  const wide = viewport[0] > viewport[1];
   const pos = (k: QuantityKey | 'launch'): [number, number] => (wide ? [POS[k][1], POS[k][0] * 1.25] : POS[k]);
-  const vb = wide ? '-0.6 -0.6 10.2 6.6' : '-0.6 -0.4 5.8 10';
+  const nodes = (Object.keys(POS) as (QuantityKey | 'launch')[]).filter(shown);
+  const positions = nodes.map(pos), xs = positions.map(p => p[0]), ys = positions.map(p => p[1]);
+  const minX = Math.min(...xs) - .7, minY = Math.min(...ys) - .7;
+  const graphWidth = Math.max(...xs) - minX + .7, graphHeight = Math.max(...ys) - minY + .7;
+  const vb = `${minX} ${minY} ${graphWidth} ${graphHeight}`;
   const allLaunch = LAUNCH_INPUTS.every((k) => est(k));
 
   return (
     <div className={`tool${expanded ? ' sheet-inspection-focus' : ''}`}>
       <div className="tool-stage" style={{ background: 'radial-gradient(ellipse at 40% 40%, #0c1630 0%, #05070f 70%)' }}>
-        <svg data-tut="sheet-map" viewBox={vb} preserveAspectRatio="xMidYMid meet" style={{ position: 'absolute', inset: 'calc(64px + var(--safe-top)) 8px 80px 8px', width: 'calc(100% - 16px)', height: 'calc(100% - 150px)' }}>
+        <div className="faint" style={{ position:'absolute', top:'calc(var(--hud-h) + var(--safe-top) + 8px)', left:12, fontSize:12, lineHeight:'14px' }}>Scroll the diagram to reach every quantity.</div>
+        <div role="region" aria-label="Navigation quantity diagram" style={{ position:'absolute', inset:'calc(var(--hud-h) + var(--safe-top) + 24px) 8px 8px', overflow:'auto' }}>
+        <svg data-tut="sheet-map" viewBox={vb} preserveAspectRatio="xMidYMid meet" style={{ display:'block', width:'100%', height:'auto', minWidth:graphWidth*54, minHeight:graphHeight*54, aspectRatio:`${graphWidth} / ${graphHeight}` }}>
           <defs>
             <filter id="glow" x="-1" y="-1" width="3" height="3">
               <feGaussianBlur stdDeviation="0.08" />
@@ -116,7 +128,7 @@ export function Sheet() {
             <line key={`L-${k}`} x1={pos(k)[0]} y1={pos(k)[1]} x2={pos('launch')[0]} y2={pos('launch')[1]} stroke={est(k) ? 'rgba(255,196,107,0.45)' : 'rgba(255,196,107,0.1)'} strokeWidth={0.018} strokeDasharray={est(k) ? undefined : '0.06 0.06'} />
           ))}
           {/* Stars */}
-          {(Object.keys(POS) as (QuantityKey | 'launch')[]).filter(shown).map((k) => {
+          {nodes.map((k) => {
             const [x, y] = pos(k);
             const isLaunch = k === 'launch';
             const e = isLaunch ? null : relErr(k);
@@ -125,8 +137,9 @@ export function Sheet() {
             const fuzz = e === null ? 0.12 : Math.max(0.1, Math.min(0.42, 0.1 + 0.08 * (Math.log10(Math.max(e, 1e-5)) + 4)));
             const selected = sel === k;
             return (
-              <g key={k} tabIndex={0} role="button" aria-label={`${isLaunch ? 'Launch plan' : QUANTITY_INFO[k].symbol}: ${lit ? 'estimate available' : 'not yet entered'}`} aria-pressed={selected} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSel(k); sfx('click'); flag(`sheet-node-${k}`); } }} data-tut={`sheet-node-${k}`} onClick={() => (setSel(k), sfx('click'), flag(`sheet-node-${k}`))} style={{ cursor: 'pointer' }}>
+              <g className="sheet-node" key={k} tabIndex={0} onFocus={e => e.currentTarget.scrollIntoView({ block:'nearest', inline:'nearest' })} role="button" aria-label={`${isLaunch ? 'Launch plan' : QUANTITY_INFO[k].symbol}: ${lit ? 'estimate available' : 'not yet entered'}`} aria-pressed={selected} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSel(k); sfx('click'); flag(`sheet-node-${k}`); } }} data-tut={`sheet-node-${k}`} onClick={() => (setSel(k), sfx('click'), flag(`sheet-node-${k}`))} style={{ cursor: 'pointer' }}>
                 <circle cx={x} cy={y} r={0.42} fill="transparent" />
+                <circle className="sheet-node-focus" cx={x} cy={y} r={0.3} fill="none" strokeWidth={3} vectorEffect="non-scaling-stroke" />
                 {lit && <circle cx={x} cy={y} r={fuzz * 1.6} fill={isLaunch ? 'rgba(255,196,107,0.5)' : 'url(#star)'} filter="url(#glow)" opacity={0.9} />}
                 <circle cx={x} cy={y} r={lit ? 0.07 : 0.05} fill={lit ? (isLaunch ? '#ffc46b' : '#fff') : 'rgba(150,165,200,0.35)'} />
                 {selected && <circle cx={x} cy={y} r={0.2} fill="none" stroke="#ffc46b" strokeWidth={0.02} />}
@@ -137,6 +150,7 @@ export function Sheet() {
             );
           })}
         </svg>
+        </div>
       </div>
       <div className="tool-side">
         <CadetGoal inTool />
