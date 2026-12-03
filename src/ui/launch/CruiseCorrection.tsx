@@ -74,7 +74,7 @@ export function CruiseCorrection({ outcome, model, sys, onSettle, onWatch, onSig
             <dt>Fuel after correction</dt><dd>{fmt(budget - dv, 1)} m/s</dd>
             <dt>Estimated orbit braking</dt><dd>{fmt(cap, 1)} m/s</dd>
           </dl>
-          <p className="muted">These are worksheet forecasts. The correction is applied as a single velocity change at this watch, using the thrust and direction flown in the cockpit.</p>
+          <p className="muted">These forecasts assume your worksheet’s orbital paths and stellar gravity. Shared errors can still shift the encounter. The correction is applied as a single velocity change at this watch, using the thrust and direction flown in the cockpit.</p>
           {!correction && <div className="row cruise-wrap">
             <button className="btn small" disabled={!cue} onClick={() => { setDvChange(undefined); setBearingChange(undefined); }}>Use calculated burn</button>
             <button className="btn small" onClick={() => commit(commandedBurn(heading, 0), 'none')}>Coast without burning</button>

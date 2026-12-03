@@ -101,7 +101,7 @@ with sync_playwright() as p:
         # Opposite-sense ambiguity is not restricted to large daily aliases.
         page.evaluate('''()=>__game.setState({moonTrack:Array.from({length:81},(_,i)=>{const t=i*.25;return {at:t*86400,v:(30*Math.sin(2*Math.PI*t/8.42-.01*t+.4)+.03*Math.sin(2.13*i))*Math.PI/648000}}),track:Array.from({length:21},(_,i)=>({at:i*86400,v:i*.01}))})''')
         expect(moon.locator('[aria-label="Moon fit status"]')).to_contain_text('More than one period')
-        expect(diagnostics).to_contain_text('ambiguous orbital sense')
+        expect(diagnostics).to_contain_text('orbiting in opposite directions')
         diagnostics.get_by_role('button',name='Use model A',exact=True).click()
         estimate_a=moon.locator('[aria-label="Selected moon fit"]').inner_text()
         diagnostics.get_by_role('button',name='Use model B',exact=True).click()

@@ -159,16 +159,21 @@ function stepTo(t1Wanted: number, dtReal: number, hopping = false) {
   const trackerActive = (at: number) => trackerSpans.find(span => span.from < at && span.to >= at)?.powered ??
     s.surface.economy?.trackerPowered ?? true;
 
-  // Tracker samples eight times per local day.
-  // A locked planet samples eight times per expedition day instead.
+  // Planet: one reading per local day; locked worlds keep eight per
+  // expedition day. Moon: at most one reading per eighth-day bin.
   const logDay = Number.isFinite(solarDay) ? solarDay : DAY;
   const step = logDay / 8;
+  // Inner-planet dawn/dusk windows can fall wholly between coarse
+  // exposures. Check more often, retaining one planet reading per day and
+  // at most one Moon reading per existing eighth-day bin.
+  const scanStep = sys.features.inner ? logDay / 96 : step;
   if (s.trackOn || s.moonTrackOn) {
     const track: TimedValue[] = [];
     const moon: TimedValue[] = [];
     let lastNight = s.lastNightLog;
-    for (let k = Math.floor(t0 / step) + 1; k * step <= t1; k++) {
-      const t = k * step;
+    let lastMoonBin = s.moonTrack.length ? Math.floor(s.moonTrack.at(-1)!.at / step + 1e-9) : -1;
+    for (let k = Math.floor(t0 / scanStep) + 1; k * scanStep <= t1; k++) {
+      const t = k * scanStep;
       if (!trackerActive(t)) continue;
       const obs = targetObservable(t);
       if (!obs.ok) continue;
@@ -180,7 +185,9 @@ function stepTo(t1Wanted: number, dtReal: number, hopping = false) {
         const v = Math.round(targetLongitude(sys, t, sys.site) / TRACK_RES) * TRACK_RES;
         track.push({ at: t, v, observer: s.camp?.coordinate ?? siteLocation(sys, 'home', sys.site, 'camp'), skyLatitude: Math.round(Math.asin(ray[2] / norm(ray)) / TRACK_RES) * TRACK_RES, source: 'tracker', environment: { instrument: 'telescope', at: t, rawValue: v, seeing: { factor: obs.seeing, frozen: false } } });
       }
-      if (s.moonTrackOn && sys.features.moon && apparentMoonDisks(sys, t).light === 1 && lunarLight(sys, t).shadow !== 'total') {
+      const moonBin = Math.floor(t / step + 1e-9);
+      if (s.moonTrackOn && moonBin > lastMoonBin && sys.features.moon && apparentMoonDisks(sys, t).light === 1 && lunarLight(sys, t).shadow !== 'total') {
+        lastMoonBin = moonBin;
         const v = Math.round(moonOffset(sys, t, sys.site) / MOON_RES) * MOON_RES;
         moon.push({ at: t, v, observer: s.camp?.coordinate ?? siteLocation(sys, 'home', sys.site, 'camp'), source: 'tracker', environment: { instrument: 'telescope', at: t, rawValue: v, seeing: { factor: obs.seeing, frozen: false } } });
       }

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { DAY, DEG } from '../src/engine/constants';
+import { siteLocation } from '../src/engine/flightSites';
 import { flareAt } from '../src/engine/flares';
 import { parallaxSite } from '../src/engine/measure';
 import { localFrame, toHorizontal, topocentric } from '../src/engine/sky';
@@ -127,4 +128,48 @@ it('retains usable tracker data when fewer than two transit events can be photog
     if (before && after && t - before.at < .35 * system.synodic && after.at - t < .35 * system.synodic) bracketed++;
   }
   expect(bracketed).toBeGreaterThanOrEqual(2);
+});
+
+// Actual Chapter 5 playtest: a powered tracker stayed stale despite usable
+// dawn views. Every old eighth-day exposure missed the narrow morning window.
+const innerWindowSeed = 204766308;
+function startInnerWindow() {
+  useGame.getState().newGame(innerWindowSeed, { difficulty:'cadet', survival:false, freeRoam:true, sound:false, formulas:true }, 5);
+  const s=useGame.getState(),{system}=currentWorld();
+  clock.t=42*DAY;
+  useGame.setState({phase:'play',identified:true,trackOn:true,moonTrackOn:true,track:[],moonTrack:[],lastNightLog:-1,
+    camp:{site:'flat',landing:'skipped',x:0,hillKm:0,iceKm:0,coordinate:siteLocation(system,'home',{...system.site,lat:.28924388660296085},'dawn-fixture')},
+    // This fixture isolates exposure timing; power gating has separate tests.
+    surface:{...s.surface,economy:undefined}});
+}
+it('records real narrow inner-planet dawn windows without increasing the Moon recording cap',()=>{
+  vi.stubGlobal('localStorage',{getItem:()=>null,setItem:()=>{},removeItem:()=>{}});
+  startInnerWindow();
+  const {system,solarDay}=currentWorld(),coarse=solarDay/8;
+  let oldReady=0;
+  for(let k=Math.floor(clock.t/coarse)+1;k*coarse<=45*DAY;k++)if(opticalStatus(system,useGame.getState(),k*coarse,'target-track').ok)oldReady++;
+  expect(oldReady).toBe(0);
+  fastForward(45*DAY);
+  const s=useGame.getState();
+  expect(s.track.length).toBeGreaterThan(0);expect(s.moonTrack.length).toBeGreaterThan(0);
+  expect(new Set(s.track.map(r=>Math.floor(r.at/solarDay))).size).toBe(s.track.length);
+  expect(new Set(s.moonTrack.map(r=>Math.floor(r.at/coarse+1e-9))).size).toBe(s.moonTrack.length);
+  for(const r of [...s.track,...s.moonTrack]){
+    expect(r.at).toBeGreaterThan(42*DAY);expect(r.at).toBeLessThanOrEqual(45*DAY);
+    expect(opticalStatus(system,s,r.at,'target-track').ok).toBe(true);
+    expect(r.environment?.at).toBe(r.at);expect(r.environment?.rawValue).toBe(r.v);
+  }
+});
+it('keeps inner-window records identical across warp partitions and does not backfill while switched off',()=>{
+  vi.stubGlobal('localStorage',{getItem:()=>null,setItem:()=>{},removeItem:()=>{}});
+  startInnerWindow();fastForward(45*DAY);
+  const whole={track:useGame.getState().track,moon:useGame.getState().moonTrack};
+  startInnerWindow();
+  for(let at=42*DAY+3600;at<=45*DAY;at+=3600)fastForward(at);
+  expect({track:useGame.getState().track,moon:useGame.getState().moonTrack}).toEqual(whole);
+  startInnerWindow();useGame.setState({trackOn:false,moonTrackOn:false});fastForward(43*DAY);
+  expect(useGame.getState().track).toHaveLength(0);expect(useGame.getState().moonTrack).toHaveLength(0);
+  useGame.setState({trackOn:true,moonTrackOn:true});fastForward(45*DAY);
+  expect(useGame.getState().track.length).toBeGreaterThan(0);
+  for(const r of [...useGame.getState().track,...useGame.getState().moonTrack])expect(r.at).toBeGreaterThan(43*DAY);
 });
