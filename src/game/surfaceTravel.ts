@@ -47,6 +47,12 @@ export function roverTrip(s: Equipment, from: number, to: number, energy: number
 export const FIELD_WING_KW = 1.8;
 export const FIELD_SOLAR_LOOKAHEAD_DAYS = 8;
 export const FIELD_CHARGE_RESERVE = .08;
+/** A round-trip survey supported by the current battery alone, in 10 km steps.
+ * Keep the normal field reserve after returning; never invent solar charging. */
+export function batteryRoundTripBaselineKm(s: Equipment) {
+  const capacity = roverRange(s), charge = Math.max(0, Math.min(capacity, s.surface?.roverBattery ?? capacity));
+  return Math.max(0, Math.floor((charge - FIELD_CHARGE_RESERVE * capacity) / 20_000) * 10);
+}
 export const RELAY_WING_KW = 4.5;
 export const fieldWingAt = (x: number) => REGIONAL_SITES.some(site =>
   (site.kind === 'relay' || site.id === 'high-plateau') && Math.abs(site.x - x) < 1200) ? RELAY_WING_KW : FIELD_WING_KW;

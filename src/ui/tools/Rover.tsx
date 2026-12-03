@@ -1,4 +1,4 @@
-import { remoteRoverTrip } from '../../game/surfaceTravel';
+import { batteryRoundTripBaselineKm, remoteRoverTrip } from '../../game/surfaceTravel';
 import { siteLocation } from '../../engine/flightSites';
 import { useMemo, useEffect, useRef, useState } from 'react';
 import { ARCSEC, DAY, DEG } from '../../engine/constants';
@@ -31,7 +31,8 @@ export function Rover() {
   const { system: sys } = currentWorld();
   const s = useGame();
   const t = useGameTime(5);
-  const [target, setTarget] = useState(Math.max(1000, Math.round(s.rover.target / 1e5) * 100 || 3000));
+  const [target, setTarget] = useState(s.rover.target > 0 ? Math.min(6000, Math.max(10, Math.round(s.rover.target / 1e4) * 10)) : 3000);
+  const batteryBaseline = batteryRoundTripBaselineKm(s);
   const plannedHour = Math.floor(t / 3600) * 3600;
   const previewTrip = useMemo(() => remoteRoverTrip(s,s.rover.dist,target*1000,{sys, at: plannedHour, heading: 'parallax'}),
     [sys, s.rover.dist, target, plannedHour, s.surface.roverBattery, !!s.surface.economy, s.settings, s.survival.upgrades]);
@@ -238,13 +239,18 @@ export function Rover() {
             <span className="muted">Rover is</span>
             <span className="mono">{driving ? `driving… ${fmt((s.rover.arriveAt - t) / DAY, 1)} d left` : `${fmt(s.rover.dist / 1000, 0)} km ${heading}`}</span>
           </div>
-          <input aria-label="Rover route distance in kilometres" type="range" min={500} max={6000} step={100} value={target} onChange={(e) => setTarget(Number(e.target.value))} disabled={driving} />
+          <input aria-label="Rover route distance in kilometres" type="range" min={0} max={6000} step={10} value={target} onChange={(e) => setTarget(Number(e.target.value))} disabled={driving} />
           <div className="row between">
-            <span className="muted" style={{ fontSize: 13 }}>Send to {target} km {heading} · {previewTrip.reachable === false ? 'insufficient sunlight for charging' : `${fmt((previewTrip.driveSeconds + previewTrip.chargeSeconds) / DAY, 1)} days`}</span>
+            <span className="muted" style={{ fontSize: 13 }}>{target === 0 ? 'Return to camp' : `Send to ${target} km ${heading}`} · {previewTrip.reachable === false ? 'insufficient sunlight for charging' : `${fmt((previewTrip.driveSeconds + previewTrip.chargeSeconds) / DAY, 1)} days`}</span>
             <button className="btn primary small" disabled={driving || target * 1000 === s.rover.dist || previewTrip.reachable === false} onClick={drive}>
               Drive
             </button>
           </div>
+          {!driving && s.rover.dist === 0 && previewTrip.reachable === false && batteryBaseline >= 10 && <div className="callout tip stack">
+            <p>A shorter baseline can use the battery without a solar stop. This plan keeps energy for the return and the normal reserve. A smaller parallax shift needs more careful marking.</p>
+            <button className="btn small" onClick={() => setTarget(batteryBaseline)}>Use battery-only baseline · {batteryBaseline} km</button>
+          </div>}
+          {target > 0 && target <= batteryBaseline && s.rover.dist === 0 && <p className="faint">Short baseline: the current battery covers the outward and return trips with a reserve. Check both views before capturing.</p>}
 
         </div>
 
