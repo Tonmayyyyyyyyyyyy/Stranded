@@ -118,6 +118,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   const route = arrival ? s.outcome?.approach?.route : undefined;
   const entryPlanet = useMemo(() => arrivalPlanet(sys), [sys]);
   const mars = !!sys.features.real && !arrival;
+  const returningHome = arrival && !!sys.features.real;
   const manualRequired = arrival && manualFlightRequired(s);
   const attitudePolicy = flightAttitudePolicy(s);
   const reducedMotion = s.accessibility.reducedMotion || s.accessibility.reducedFlicker || (s.settings.flightReducedMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -747,7 +748,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         if (hop) saveHop();
         setLine(
           touch === 'clean'
-            ? 'Touchdown. Gently, too. Welcome to our new home, Navigator.'
+            ? returningHome ? 'Touchdown. Gently, too. Welcome home, Navigator.' : 'Touchdown. Gently, too. Welcome to our new home, Navigator.'
             : touch === 'rough'
               ? 'Down — hard, but down. Some bruises on the landing legs. We’ll live.'
               : 'We’re down. I flew the last part; the legs took a beating. Next time, slow down earlier.',
@@ -1581,7 +1582,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
             <div className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
               {sim.current.result.touch === 'clean'
                 ? arrival
-                  ? 'No damage. Welcome to the blue planet.'
+                  ? returningHome ? 'No damage. Welcome home to Earth.' : 'No damage. Welcome to the blue planet.'
                   : 'No damage. The ship is now your camp.'
                 : arrival
                   ? 'Bent landing legs, but everyone is alive.'

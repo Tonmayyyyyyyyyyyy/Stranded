@@ -10,6 +10,8 @@ The three atlases in `src/assets/` were generated for this fictional game with t
 
 Equipment/terrain tiles use an LRU cache bounded to 16 decoded 256/512 px tiles. Source atlases total 4,910,400 bytes. All three hashed production assets are included in the offline shell. Decorative adventure covers share the playable renderers and redraw at 1 fps rather than 60 fps.
 
+The homecoming header `home-horizon.webp` was generated on 3 December 2026 as scenic art, then losslessly transcoded and checked for identical decoded RGB pixels. It is 2172 × 724 px, 1,306,998 bytes, SHA-256 `b0137d5e3dd987efdb7a579760dba70a5ad16e055c36991edeb149456d0ff1a4`. It depicts a plausible thin atmosphere, sunlit clouds and open ocean with one lighting direction and a starless daylight exposure. The visible caption identifies it as an illustration. It is not an actual photograph, geographical reconstruction, weather record or instrument exposure. The separate arrival camera renders the actual simulated landing site and time. The hashed scenic asset is included in the offline shell.
+
 Scientific telescope images and adventure sky disks are procedural. Generated art supplies no apparent diameter, phase, parallax displacement, eclipse contact or measurement answer. Surface coloration on fictional planets is illustrative and static; the observing tools explain that it is not a recovered map or rotation clock.
 
 SHA-256:
