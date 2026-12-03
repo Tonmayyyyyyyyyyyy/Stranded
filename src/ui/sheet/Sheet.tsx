@@ -18,7 +18,8 @@ import { useMode } from '../../game/modes';
 import { CadetGoal } from '../CadetGoal';
 import { PaidChecks } from './PaidChecks';
 import { unlockHint } from '../../game/hints';
-import { HINT_POINT_COST } from '../../engine/scoring';
+import { HINT_POINT_COST, scoredInputsFor } from '../../engine/scoring';
+import { stellarEvidence } from '../../game/stellarFix';
 import { UncertaintyBreakdown } from './UncertaintyBreakdown';
 
 // Constellation layout: columns follow the solve chain from measurements to the launch.
@@ -62,15 +63,16 @@ const POS: Record<QuantityKey | 'launch', [number, number]> = {
   M2: [3.4, 8.2],
   launch: [4.6, 5],
 };
-const LAUNCH_INPUTS: QuantityKey[] = ['M1', 'Mstar', 'a1', 'a2', 'tOpp', 'M2', 'R2'];
+const ROCKET_INPUTS: QuantityKey[] = ['M1', 'Mstar', 'a1', 'a2', 'tOpp', 'M2', 'R2'];
 
 export function Sheet() {
   const s = useGame();
   const { system: sys } = currentWorld();
-  const [sel, setSel] = useState<QuantityKey | 'launch'>('g');
+  const [sel, setSel] = useState<QuantityKey | 'launch'>(sys.features.stars ? 'P1' : 'g');
   const [naming, setNaming] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const variant = variantOf(sys.features);
+  const LAUNCH_INPUTS: QuantityKey[] = variant === 'stars' ? scoredInputsFor(variant) : ROCKET_INPUTS;
   const EDGES = edgesFor(variant, s.sheet);
   const primaries = keysFor(variant);
   // Nodes this chapter's chain uses (chapter 2 has the probe instead of a moon).
@@ -99,7 +101,9 @@ export function Sheet() {
   const minX = Math.min(...xs) - .7, minY = Math.min(...ys) - .7;
   const graphWidth = Math.max(...xs) - minX + .7, graphHeight = Math.max(...ys) - minY + .7;
   const vb = `${minX} ${minY} ${graphWidth} ${graphHeight}`;
-  const allLaunch = LAUNCH_INPUTS.every((k) => est(k));
+  const stellar = variant === 'stars' && s.navFix ? stellarEvidence(s, sys) : null;
+  const fixSupported = !!stellar && stellar.matches.length === 1 && stellar.matches[0].label === s.navFix;
+  const allLaunch = LAUNCH_INPUTS.every((k) => est(k)) && (variant !== 'stars' || fixSupported);
 
   return (
     <div className={`tool${expanded ? ' sheet-inspection-focus' : ''}`}>
@@ -137,14 +141,14 @@ export function Sheet() {
             const fuzz = e === null ? 0.12 : Math.max(0.1, Math.min(0.42, 0.1 + 0.08 * (Math.log10(Math.max(e, 1e-5)) + 4)));
             const selected = sel === k;
             return (
-              <g className="sheet-node" key={k} tabIndex={0} onFocus={e => e.currentTarget.scrollIntoView({ block:'nearest', inline:'nearest' })} role="button" aria-label={`${isLaunch ? 'Launch plan' : QUANTITY_INFO[k].symbol}: ${lit ? 'estimate available' : 'not yet entered'}`} aria-pressed={selected} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSel(k); sfx('click'); flag(`sheet-node-${k}`); } }} data-tut={`sheet-node-${k}`} onClick={() => (setSel(k), sfx('click'), flag(`sheet-node-${k}`))} style={{ cursor: 'pointer' }}>
+              <g className="sheet-node" key={k} tabIndex={0} onFocus={e => e.currentTarget.scrollIntoView({ block:'nearest', inline:'nearest' })} role="button" aria-label={`${isLaunch ? (variant === 'stars' ? 'Fold navigation' : 'Launch plan') : QUANTITY_INFO[k].symbol}: ${lit ? 'estimate available' : 'not yet entered'}`} aria-pressed={selected} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSel(k); sfx('click'); flag(`sheet-node-${k}`); } }} data-tut={`sheet-node-${k}`} onClick={() => (setSel(k), sfx('click'), flag(`sheet-node-${k}`))} style={{ cursor: 'pointer' }}>
                 <circle cx={x} cy={y} r={0.42} fill="transparent" />
                 <circle className="sheet-node-focus" cx={x} cy={y} r={0.3} fill="none" strokeWidth={3} vectorEffect="non-scaling-stroke" />
                 {lit && <circle cx={x} cy={y} r={fuzz * 1.6} fill={isLaunch ? 'rgba(255,196,107,0.5)' : 'url(#star)'} filter="url(#glow)" opacity={0.9} />}
                 <circle cx={x} cy={y} r={lit ? 0.07 : 0.05} fill={lit ? (isLaunch ? '#ffc46b' : '#fff') : 'rgba(150,165,200,0.35)'} />
                 {selected && <circle cx={x} cy={y} r={0.2} fill="none" stroke="#ffc46b" strokeWidth={0.02} />}
                 <text x={x} y={y + 0.36} textAnchor="middle" fontSize={0.2} fill={lit ? '#e8eefc' : 'rgba(150,165,200,0.6)'} fontFamily="Space Grotesk" fontWeight={600}>
-                  {isLaunch ? 'LAUNCH' : QUANTITY_INFO[k].symbol}
+                  {isLaunch ? (variant === 'stars' ? 'FOLD' : 'LAUNCH') : QUANTITY_INFO[k].symbol}
                 </text>
               </g>
             );
@@ -168,7 +172,7 @@ export function Sheet() {
         </div>
         {sel === 'launch' ? (
           <div className="panel panel-pad stack">
-            <h2>Launch plan</h2>
+            <h2>{variant === 'stars' ? 'Fold navigation' : 'Launch plan'}</h2>
             <div className="muted" style={{ fontSize: 13 }}>Needs: {LAUNCH_INPUTS.map((k) => QUANTITY_INFO[k].symbol).join(', ')}</div>
             {LAUNCH_INPUTS.map((k) => (
               <div key={k} className="row between" style={{ fontSize: 13 }}>
@@ -176,8 +180,12 @@ export function Sheet() {
                 <span className={est(k) ? 'green' : 'faint'}>{est(k) ? '✓' : 'missing'}</span>
               </div>
             ))}
+            {variant === 'stars' && <>
+              <div className="row between" style={{ fontSize:13 }}><span>Independent location fix</span><span className={fixSupported?'green':'faint'}>{fixSupported?'✓ confirmed':'needs confirmation'}</span></div>
+              <p className="muted">Confirm one supported location in the Stars catalogue. The fold uses these seven measurements; the other planetary measurements are optional.</p>
+            </>}
             <button className="btn primary" disabled={!allLaunch} onClick={() => s.go('launch')}>
-              Open launch planner
+              {variant === 'stars' ? 'Open fold navigation' : 'Open launch planner'}
             </button>
           </div>
         ) : (
