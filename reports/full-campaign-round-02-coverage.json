@@ -1,0 +1,148 @@
+{
+  "viewport": {
+    "width": 1440,
+    "height": 900,
+    "engine": "LinuxChromium156",
+    "nativeApple": false
+  },
+  "chapters": [
+    {
+      "chapter": 1,
+      "status": "completed",
+      "actual_completion": true,
+      "assistance": [
+        "debrief-assisted worksheet corrections from same seed",
+        "ECHO ascent",
+        "ECHO cruise",
+        "Skip destination landing"
+      ]
+    },
+    {
+      "chapter": 2,
+      "status": "completed",
+      "actual_completion": true,
+      "assistance": [
+        "visible-debrief-assisted corrections after genuine first failure",
+        "ordinary retry with recovery copy",
+        "ECHO ascent and cruise",
+        "Skip destination landing"
+      ]
+    },
+    {
+      "chapter": 3,
+      "status": "completed",
+      "actual_completion": true,
+      "assistance": [
+        "Access observed cycle counter and software timing",
+        "Cadet stabilization/windscreen",
+        "Own image comparison and circular Kepler fit",
+        "Nightly planet and Moon auto-logs, UI moon candidate fit",
+        "ECHO ascent/cruise, Skip destination landing",
+        "No debrief-adopted correction"
+      ]
+    },
+    {
+      "chapter": 4,
+      "status": "completed",
+      "actual_completion": true,
+      "assistance": [
+        "Visible debrief corrections after genuine full11 measurement-based failure",
+        "Ordinary same-system retry/recovery copy",
+        "ECHO ascent/cruise",
+        "Skip destination landing"
+      ]
+    },
+    {
+      "chapter": 5,
+      "status": "completed",
+      "actual_completion": true,
+      "assistance": [
+        "Access visible counter/software timing/windscreen",
+        "Auto-logs and actual solar-transit fit",
+        "Own circular inner-orbit regression and screenshot pixel registration",
+        "UI Moon candidateA with disclosed physical plausibility prior and unresolved alias",
+        "Normal prelaunch checkpoint restore only for engineering screenshots",
+        "ECHO ascent/cruise, Skip landing"
+      ]
+    },
+    {
+      "chapter": 6,
+      "status": "completed",
+      "actual_completion": true,
+      "assistance": [
+        "Coordinator-assisted buildtransition d34431c→b748bf1 afteractualminimumrouteblocker",
+        "Actual50kmoutward+return andsimultaneousimages",
+        "Visiblecounter softwaretiming, Cadet windscreen/stabilization",
+        "Ownpixelregistration/circularfreephasefit to156actualreplaypoints",
+        "Auto-logs/UI Moonfit withaliaswarning",
+        "ECHOascent/cruise andSkiplanding",
+        "No debrief corrections orpaidsensorchecks"
+      ]
+    },
+    {
+      "chapter": 7,
+      "status": "completed",
+      "actual_completion": true,
+      "assistance": [
+        "Visiblecountersoftwaretiming/Cadetwindscreen",
+        "Auto-logs andUIgiant/blueMoonfits",
+        "Ownscreenshotregistration/physicalcircularfits fromactualUIreplay/table",
+        "Normalcheckpoint2backupbeforeflight",
+        "ECHOgiantassist/Skiplanding",
+        "Nodebriefcorrections",
+        "Actualflowntrajectoryreview;periapsisanimationnotindividuallycaptured"
+      ]
+    },
+    {
+      "chapter": 8,
+      "status": "completed",
+      "actual_completion": true,
+      "assistance": [
+        "NormalNextclearview/Viewin3+weeks helpers andautomaticpositionscan,notmanualcentring",
+        "Ownpixelregistration/circularfitactualblueUIreplay",
+        "UIstellarfitsoftware/ECHOderivedAUscale",
+        "Showlineforstory",
+        "Normalcheckpoint2backupbeforefold",
+        "No debriefcorrections"
+      ],
+      "outcome": "Actualindependent3starfixandfoldcomplete,notdestinationlanding",
+      "optional": "g/R/α/Moonnotneededforthisstageandnotmeasured"
+    },
+    {
+      "chapter": 9,
+      "status": "completed",
+      "actual_completion": true,
+      "assistance": [
+        "NormalA1/A2guidance/Accesscountersoftwaretiming",
+        "Softwareimage-registrationparallax",
+        "Actualautolog/UIyearandMoonfits",
+        "Independentcircularcoplanarmodel fromactualelongations,observedt0",
+        "Conditionalrockydensityprior forunresolveddailyMoonalias",
+        "ECHO ascent andcruise; no debrief-adoptedcorrections",
+        "EntryliftguidanceON;normalLevelattitudehold",
+        "Ownsoftwarepilotingactualvisibletelemetry/normalFull,Cut,Throttlekeyboardcontrols; notunaidedmanual",
+        "Normalpre-entryandfinalbackups"
+      ],
+      "activities": "ActualMarsfull9/9 including3solarpositions/realEarthtransit,conditionalMoonalias,finalcamprecord/ownsecondcolumn;firstgenuinemeasuredEarthflightandactualcleanengines-onlytouchdown;all8returnmanifest/choice/homecoming/finaldebrief"
+    }
+  ],
+  "homecoming": "ACTUALLY_COMPLETED: shiprestsEarth,journaldelivered,fivenames,all8ReturnManifestpages/choice",
+  "final_debrief": "ACTUALLY_REACHED/READ: Landedsafely B847,253.9days,1071.7air,4.943fuel,93.3m/sECHO,0executionerror",
+  "landing_coverage": {
+    "chapters1_through7": "Approach/site chosen, landing-flightSkipused. Nooptional destinationdescent/touchdownmanuallyflownorobservedtoitsend; actualresultSafeinorbit.",
+    "opening_arrivals": "SkippedincludingMarsCh9opening",
+    "regional_hop6": "ActualECHOarrivalobserved, checkpointrestored;doesnotcountasdestinationlanding",
+    "Earth_homecoming": "ACTUALfullentryguidance/descent/touchdownwithoutSkip. Softwareassistedvisibletelemetry/Level/throttle;playerchutetearrecoveredenginesonly;cleanlanding/no damage,notmanualhumanproficiency"
+  },
+  "build_transition": {
+    "original": "d34431c",
+    "during_ch6": "NormalUIupdateb748bf1,coordinator-assistedrepairrequired,earnedprofilepreserved",
+    "claim_limit": "All9completedonmixedbuildrun,notunpatchedoriginalall9"
+  },
+  "optional_deferred": [
+    "Repeated20swingmilestones/FlightSchoollessons",
+    "Unrelatedwatchchatterandoptionalpersonalleaves",
+    "OptionaldestinationtouchdownsCh1–7/openingarrivals",
+    "LateKeplerTransitArchive/eclipses/occultations beyondcampaign"
+  ]
+}
