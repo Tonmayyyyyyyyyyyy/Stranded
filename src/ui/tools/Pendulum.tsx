@@ -400,7 +400,7 @@ export function Pendulum() {
           <div className="pendulum-timer-actions">
             <div style={{ textAlign: 'center' }}>
               <div className="readout" style={{ minWidth: 120, fontSize: 24 }}>{fmtWatch(elapsed)}</div>
-              <div className="muted" style={{ fontSize: 12 }}>full swings {watch.current.automatic && running ? 'counted' : 'tapped'}: {taps}</div>
+              <div className="muted" style={{ fontSize: 12 }}>full swings {watch.current.automatic ? 'counted' : 'tapped'}: {taps}</div>
             </div>
             <button className={`btn big ${running ? 'danger' : 'primary'}`} onClick={toggleWatch} style={{ minWidth: 86, padding: '10px 14px' }}>
               {running ? 'Stop stopwatch' : 'Start stopwatch'}

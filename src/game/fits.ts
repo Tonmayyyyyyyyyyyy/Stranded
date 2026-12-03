@@ -15,6 +15,8 @@ export interface SineFit {
    * aliasing from gaps in the data). Two hypotheses — more data decides.
    */
   alternative?: { period: number; amplitude: number; rssRatio: number; model: (t: number) => number };
+  /** A separately fitted opposite orbital sense, with its own model/errors. */
+  senseAlternative?: SineFit;
 }
 
 /**
@@ -160,7 +162,13 @@ export function moonFit(t: number[], y: number[], pMin: number, pMax: number, ph
   if (!phase) return sineFit(t, y, pMin, pMax);
   const f = envelope ? moonSwingFit : sineFit;
   const fits = [f(t, y, pMin, pMax, phase), f(t, y, pMin, pMax, (d) => -phase(d))].filter((q): q is SineFit => q !== null);
-  return fits.sort((a, b) => a.rms - b.rms)[0] ?? null;
+  fits.sort((a, b) => a.rms - b.rms);
+  const [best, opposite] = fits;
+  if (!best) return null;
+  // A scalar projected swing can leave both orbital senses plausible. Keep
+  // that separate hypothesis even when its period differs by less than a
+  // daily-sampling alias; the caller assesses separation and residuals.
+  return opposite ? { ...best, senseAlternative: opposite } : best;
 }
 
 /**

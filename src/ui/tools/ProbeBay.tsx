@@ -4,7 +4,7 @@
 // altitude. Energy: v_peak² − v∞² = 2GM₂/r_peri.
 
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { deriveAll } from '../../engine/chain';
+import { deriveAll, hasCoevalRadius } from '../../engine/chain';
 import { PROBE_COST, probeTransitDays } from '../../engine/probe';
 import { sfx } from '../../game/audio';
 import { clock, subscribeClock } from '../../game/clock';
@@ -96,6 +96,7 @@ export function ProbeBay() {
                 series={[{ pts: samples, color: '#6cc4ff', kind: 'dots', faded: (q) => !!band && (q.x < band[0] || q.x > band[1]) }]}
                 xLabel={p?.windows ? "hours from planned pass (log scale)" : "hours from closest approach (log scale)"}
                 xFmt={(x) => fmt(hoursAt(x), Math.abs(hoursAt(x)) < 1 ? 2 : 0)}
+                xInput={{ toDisplay: hoursAt, fromDisplay: slog }}
                 yLabel="probe speed (km/s)"
                 band={band}
                 onBand={(next) => setSelection(next && p ? { flight: p.launchedAt, band: next } : null)}
@@ -132,10 +133,10 @@ export function ProbeBay() {
           </div>
           {R2 ? (
             <div className="faint" style={{ fontSize: 12 }}>
-              = {fmt((aimR * R2.value) / 1000, 0)} km from the centre, using your R₂ = {fmt(R2.value / 1000, 0)} ± {fmt(R2.sigma / 1000, 0)} km. Navigation scatters the real pass by about ±6%.
+              = {fmt((aimR * R2.value) / 1000, 0)} km from the centre, using your R₂ = {fmt(R2.value / 1000, 0)} ± {fmt(R2.sigma / 1000, 0)} km. Navigation scatters the real pass by about ±6%. {hasCoevalRadius(s.sheet, currentVariant()) && <span>Matching-dated distance and angular diameter determine this radius directly.</span>}
             </div>
           ) : (
-            <div className="amber" style={{ fontSize: 13 }}>Measure R₂ first (parallax + micrometer): the aim is in planet radii.</div>
+            <div className="amber" style={{ fontSize: 13 }}>Measure distance and angular diameter at the same observing time to obtain R₂. For different dates, finish orbital timing to relate them. The aim is in planet radii.</div>
           )}
           <SanityWarning
             msgs={[

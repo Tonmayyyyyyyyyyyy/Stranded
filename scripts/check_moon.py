@@ -71,9 +71,9 @@ with sync_playwright() as p:
         for locator in [moon.get_by_label('Moon start day',exact=True),moon.get_by_label('Moon end day',exact=True),moon.get_by_role('button',name='Apply dates',exact=True)]:
             box=locator.bounding_box();assert box['x']>=0 and box['x']+box['width']<=width+1
         page.wait_for_timeout(2500)
-        close=details(page,'Enlarge the selected interval');close.locator('summary').click()
+        close=details(page,'Enlarge the selected interval');close.locator(':scope > summary').click()
         expect(close.locator('[aria-label="Close view of selected moon sightings"]')).to_be_visible()
-        close.locator('summary').scroll_into_view_if_needed();page.screenshot(path=str(out/f'moon-{width}.png'))
+        close.locator(':scope > summary').scroll_into_view_if_needed();page.screenshot(path=str(out/f'moon-{width}.png'))
         # Native sheet submission; no optional comparison is required for completion.
         use=details(page,'Use this fit');use.locator('summary').click()
         inputs=use.locator('input');assert inputs.count()==2
@@ -98,6 +98,17 @@ with sync_playwright() as p:
         expect(moon.locator('[aria-label="Selected moon fit"]')).to_contain_text('(B)')
         diagnostics.get_by_text('Compare five-day model forecasts',exact=True).click()
         expect(diagnostics.locator('[aria-label="Uncertain moon model forecasts, no observed samples"]')).to_be_visible()
+        # Opposite-sense ambiguity is not restricted to large daily aliases.
+        page.evaluate('''()=>__game.setState({moonTrack:Array.from({length:81},(_,i)=>{const t=i*.25;return {at:t*86400,v:(30*Math.sin(2*Math.PI*t/8.42-.01*t+.4)+.03*Math.sin(2.13*i))*Math.PI/648000}}),track:Array.from({length:21},(_,i)=>({at:i*86400,v:i*.01}))})''')
+        expect(moon.locator('[aria-label="Moon fit status"]')).to_contain_text('More than one period')
+        expect(diagnostics).to_contain_text('ambiguous orbital sense')
+        diagnostics.get_by_role('button',name='Use model A',exact=True).click()
+        estimate_a=moon.locator('[aria-label="Selected moon fit"]').inner_text()
+        diagnostics.get_by_role('button',name='Use model B',exact=True).click()
+        estimate_b=moon.locator('[aria-label="Selected moon fit"]').inner_text()
+        assert estimate_a!=estimate_b and '(B)' in estimate_b
+        diagnostics.locator(':scope > summary').scroll_into_view_if_needed()
+        page.screenshot(path=str(out/f'moon-opposite-sense-{width}.png'))
         page.evaluate('__game.setState({track:[]})')
         expect(moon.locator('[aria-label="Moon fit status"]')).to_contain_text('does not support')
         assert moon.locator('[aria-label="Selected moon fit"]').count()==0
@@ -107,4 +118,4 @@ with sync_playwright() as p:
         assert not errors,errors
         page.close()
     browser.close()
-print('PASS moon date fields/presets/validation, native real-log fits, optional comparisons/duplicates, selected sample archives, native send/finish, expedition and clock restoration, reload, aliases/B choice/model-only forecasts, missing-phase/manual guards, uncluttered defaults and three viewports')
+print('PASS moon date fields/presets/validation, native real-log fits, optional comparisons/duplicates, selected sample archives, native send/finish, expedition and clock restoration, reload, aliases/opposite-sense B choice/model-only forecasts, missing-phase/manual guards, uncluttered defaults and three viewports')

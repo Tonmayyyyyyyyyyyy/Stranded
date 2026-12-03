@@ -123,7 +123,7 @@ export function Gnomon() {
               e.preventDefault(); const step = e.shiftKey ? .001 : .01;
               setMark((v) => e.key === 'Home' ? 0 : e.key === 'End' ? span : Math.max(0, Math.min(span, (v ?? 0) + (e.key === 'ArrowLeft' ? -step : step))));
             }} onDown={(e) => { if (!capture || e.button !== 0 || pointer.current !== null) return; pointer.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.focus(); point(e); }} onMove={(e) => { if (pointer.current === e.pointerId) point(e); }} onEnd={(e) => { if (pointer.current === e.pointerId) pointer.current = null; }} />
-            <div className="shadow-view-caption"><span>Local solar time {hhmm(view.hours)} · solar day {view.day + 1}{capture && ` · expedition day ${fmt(capture.at / DAY + 1, 4)}`}</span><span>Shadow points {view.direction === 1 ? 'north' : 'south'} · 2 m vertical stick</span></div>
+            <div className="shadow-view-caption"><span>Local solar time {hhmm(view.hours)} · solar day {view.day + 1}{capture && ` · expedition day ${fmt(capture.at / DAY + 1, 4)}`}</span><span>Shadow points {view.direction === 1 ? 'north' : 'south'} · 2 m vertical stick · elevation view</span></div>
             {capture ? <div className="shadow-mark-controls"><label>My marker (m)<input className="input" aria-label="Shadow marker position in metres" type="number" min="0" max={span} step="0.001" value={mark ?? ''} onChange={(e) => setMark(e.target.value === '' ? null : Math.max(0, Math.min(span, Number(e.target.value))))} /></label><label>± marking error (m)<input className="input" aria-label="Shadow marking uncertainty in metres" type="number" min="0.001" step="0.001" value={sigma} onChange={(e) => setSigma(e.target.value)} /></label><button className="btn primary" disabled={!markValid} onClick={log}>Keep {where} mark</button></div> : <p className="shadow-instruction">Deploy the rover, then capture both views. You place the marker yourself; no shadow length is filled in for you.</p>}
             {capture && <p className="shadow-instruction">Drag or tap to mark the fuzzy tip’s centre. Arrow keys move 1 cm; Shift moves 1 mm. The error above is your working estimate, not the control’s resolution. {readyCount}/2 views marked.</p>}
           </div>
@@ -172,18 +172,36 @@ function ShadowInstrument({ view, mark, span, obscured, disabled, onKey, onDown,
   const high = view.altitude > 0 && Number.isFinite(view.length), stickTop = ground - SHADOW_STICK * scale;
   const edgeA = high ? SHADOW_STICK / Math.tan(view.altitude + view.sunRadius) : 0, edgeB = high ? SHADOW_STICK / Math.tan(Math.max(.01, view.altitude - view.sunRadius)) : 0;
   return <svg className="shadow-measuring-view" viewBox="0 0 600 320" tabIndex={disabled ? -1 : 0} role="group" aria-label="Shadow measuring instrument; tap or drag the marker, arrows adjust, Shift for fine steps" onKeyDown={onKey} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onEnd} onPointerCancel={onEnd}>
-    <defs><linearGradient id={`${id}-sky`} x2="0" y2="1"><stop stopColor={high ? '#18364a' : '#101c32'} /><stop offset="1" stopColor={high ? '#bd9870' : '#273e50'} /></linearGradient><linearGradient id={`${id}-sand`} x2="0" y2="1"><stop stopColor="#77634b" /><stop offset="1" stopColor="#312d29" /></linearGradient><linearGradient id={`${id}-tip`}><stop stopColor="#141e24" stopOpacity=".85" /><stop offset="1" stopColor="#141e24" stopOpacity="0" /></linearGradient><radialGradient id={`${id}-sun`}><stop stopColor="#ffe2a0" stopOpacity=".5" /><stop offset="1" stopColor="#ffe2a0" stopOpacity="0" /></radialGradient></defs>
+    <defs>
+      <linearGradient id={`${id}-sky`} x2="0" y2="1"><stop stopColor={high ? '#18313e' : '#101c32'} /><stop offset="1" stopColor={high ? '#a48d72' : '#273e50'} /></linearGradient>
+      <linearGradient id={`${id}-sand`} x2="0" y2="1"><stop stopColor="#76634f" /><stop offset=".35" stopColor="#65543f" /><stop offset="1" stopColor="#35312b" /></linearGradient>
+      <linearGradient id={`${id}-metal`}><stop stopColor="#434d50" /><stop offset=".28" stopColor="#d3d8d1" /><stop offset=".5" stopColor="#f1f0da" /><stop offset=".75" stopColor="#a6aea7" /><stop offset="1" stopColor="#505a57" /></linearGradient>
+      <linearGradient id={`${id}-ruler`} x2="0" y2="1"><stop stopColor="#c4ccc7" /><stop offset=".12" stopColor="#e4e6d9" /><stop offset=".7" stopColor="#acb5af" /><stop offset="1" stopColor="#737f7b" /></linearGradient>
+      <linearGradient id={`${id}-tip`}><stop stopColor="#141e24" stopOpacity=".85" /><stop offset="1" stopColor="#141e24" stopOpacity="0" /></linearGradient>
+      <filter id={`${id}-grain`} x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".62 .23" numOctaves="3" seed="17" /><feColorMatrix type="saturate" values="0" /></filter>
+      <clipPath id={`${id}-ground`}><rect y={ground} width="600" height="92" /></clipPath>
+    </defs>
     <rect width="600" height="320" fill={`url(#${id}-sky)`} />
-    <path d="M0 212 L70 185 120 205 197 182 300 202 410 173 489 197 570 170 600 194 V240 H0Z" fill="#35414a" opacity=".45" />
-    {high && <><circle cx="28" cy="35" r="70" fill={`url(#${id}-sun)`} /><circle cx="28" cy="35" r="15" fill="#ffe4a0" /><path d="M48 60 L100 135 M64 48 L133 103" stroke="#ffe5a0" opacity=".3" /></>}
+    {/* The Sun is outside this cropped elevation view. A decorative disk at
+        a fixed screen position would contradict the observed shadow angle. */}
+    <path d="M0 211 Q26 208 52 195 T112 204 Q145 200 175 188 T232 190 Q275 202 316 197 T386 181 Q410 172 440 186 T499 193 Q536 180 558 182 T600 195 V240 H0Z" fill="#5e615a" opacity=".55" />
+    <path d="M0 220 Q37 214 80 217 T160 211 Q217 214 249 209 T330 213 Q378 204 425 209 T501 203 Q550 209 600 201 V240 H0Z" fill="#52584f" opacity=".65" />
+    <path d="M0 218 Q65 215 104 221 T224 218 M313 216 Q371 209 416 214 M466 215 Q530 209 590 210" fill="none" stroke="#b1a48b" opacity=".17" />
     <rect y={ground} width="600" height="92" fill={`url(#${id}-sand)`} />
-    <line x1="0" y1={ground} x2="600" y2={ground} stroke="#cab18b" strokeWidth="2" />
-    {high && <><path d={`M${x0} ${ground} L${x0 + edgeA * scale} ${ground} L${x0 + edgeA * scale} ${ground + 11} L${x0} ${ground + 5}Z`} fill="#141e24" opacity=".85" /><rect x={x0 + edgeA * scale} y={ground} width={Math.max(1, (edgeB - edgeA) * scale)} height="11" fill={`url(#${id}-tip)`} /><line x1={x0} y1={stickTop} x2={x0 + view.length * scale} y2={ground} stroke="#ffe2a0" opacity=".4" strokeDasharray="6 5" /></>}
-    <ellipse cx={x0} cy={ground + 3} rx="17" ry="5" fill="#273136" />
-    <rect x={x0 - 4} y={stickTop} width="8" height={ground - stickTop} rx="3" fill="#e4e3cf" /><rect x={x0 - 2} y={stickTop + 2} width="2" height={ground - stickTop - 3} fill="#fff9dd" />
+    <g clipPath={`url(#${id}-ground)`} pointerEvents="none">
+      <rect y={ground} width="600" height="92" filter={`url(#${id}-grain)`} opacity=".16" style={{ mixBlendMode: 'soft-light' }} />
+      {Array.from({length:46},(_,i)=>{const x=(i*137.7+29)%600,y=ground+8+(i*31.3)%79;return <path key={i} d={`M${x} ${y} l${2+i%4} ${-.4-i%2}`} stroke={i%3?'#b4a58a':'#2b2e29'} opacity={.13+(i%3)*.04} strokeWidth={.5+i%2*.4} />;})}
+    </g>
+    <line x1="0" y1={ground} x2="600" y2={ground} stroke="#c0ac8b" strokeOpacity=".5" strokeWidth=".8" />
+    {high && <><path d={`M${x0} ${ground} L${x0 + edgeA * scale} ${ground} L${x0 + edgeA * scale} ${ground + 11} L${x0} ${ground + 5}Z`} fill="#141e24" opacity=".85" /><rect x={x0 + edgeA * scale} y={ground} width={Math.max(1, (edgeB - edgeA) * scale)} height="11" fill={`url(#${id}-tip)`} /></>}
+    <ellipse cx={x0 + 2} cy={ground + 3} rx="16" ry="4" fill="#1b211f" opacity=".75" />
+    <ellipse cx={x0} cy={ground + 1} rx="11" ry="3" fill={`url(#${id}-metal)`} stroke="#394340" strokeWidth=".6" />
+    <rect x={x0 - 4} y={stickTop} width="8" height={ground - stickTop} rx="2" fill={`url(#${id}-metal)`} stroke="#626e68" strokeWidth=".6" />
+    {[.25,.5,.75].map(f=><line key={f} x1={x0-3.5} x2={x0+3.5} y1={ground-f*SHADOW_STICK*scale} y2={ground-f*SHADOW_STICK*scale} stroke="#46514d" strokeWidth="1.2" />)}
     <text x="86" y="30" fill="#e4e9e8" fontSize="17">2 m stick</text><text x="576" y="30" textAnchor="end" fill="#e4e9e8" fontSize="15">{view.direction === 1 ? 'NORTH →' : 'SOUTH →'}</text>
-    <rect x={x0} y="258" width={span * scale} height="22" rx="3" fill="#dacfb6" />
-    {Array.from({ length: Math.floor(span * 10) + 1 }, (_, i) => { const x = x0 + i / 10 * scale; return <g key={i}><line x1={x} y1="258" x2={x} y2={i % 10 === 0 ? 277 : i % 5 === 0 ? 272 : 266} stroke="#584c3b" />{i % 10 === 0 && <text x={x} y="303" textAnchor="middle" fill="#ece2cb" fontSize="17">{i / 10} m</text>}</g>; })}
+    <rect x={x0} y="259" width={span * scale} height="23" rx="2" fill="#141c1b" opacity=".45" />
+    <rect x={x0} y="258" width={span * scale} height="22" rx="2" fill={`url(#${id}-ruler)`} stroke="#7b8980" strokeWidth=".7" />
+    {Array.from({ length: Math.floor(span * 10) + 1 }, (_, i) => { const x = x0 + i / 10 * scale; return <g key={i}><line x1={x} y1="258" x2={x} y2={i % 10 === 0 ? 277 : i % 5 === 0 ? 272 : 266} stroke="#303d38" />{i % 10 === 0 && <text x={x} y="303" textAnchor="middle" fill="#ece2cb" fontSize="17">{i / 10} m</text>}</g>; })}
     {obscured && <g><rect width="600" height="320" fill="#26313c" opacity=".94" /><text x="300" y="160" textAnchor="middle" fill="#e0e7ed" fontSize="22">Live view obscured · capture later</text></g>}
     {mark !== null && <g><line x1={x0 + mark * scale} y1="202" x2={x0 + mark * scale} y2="285" stroke="#76d0ff" strokeWidth="3" /><path d={`M${x0 + mark * scale - 9} 191 L${x0 + mark * scale + 9} 191 L${x0 + mark * scale} 203Z`} fill="#76d0ff" /><circle cx={x0 + mark * scale} cy="237" r="16" stroke="#76d0ff" fill="none" opacity=".7" /></g>}
   </svg>;

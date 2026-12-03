@@ -61,6 +61,13 @@ with sync_playwright() as p:
         mark_pair(page)
         page.get_by_role('button',name='Keep reading',exact=True).click()
         reading=page.evaluate('__game.getState().readings.at(-1)')
+        # A frozen exposure and its saved receipt must name the same date.
+        # Their actual epoch is unchanged; only the one-based display agrees.
+        assert reading['at'] == pair['at']
+        frame_day = re.search(r'expedition day ([\d,.]+)', page.locator('[data-camera-frame]').inner_text()).group(1)
+        receipt_day = re.search(r'Expedition day ([\d,.]+)', page.locator('.observation-receipt').inner_text()).group(1)
+        assert frame_day == receipt_day
+        assert all(frame_day in label for label in page.locator('.parallax-pair-labels span').all_inner_texts())
         expected=page.evaluate('''async()=>{const {currentWorld}=await import('/src/game/sim.ts');const {targetDistance}=await import('/src/engine/measure.ts');const sys=currentWorld().system;return targetDistance(sys,__game.getState().parallaxPair.at,sys.site)}''')
         # Browser pointer coordinates have finite subpixel resolution; the
         # analytic geometry is checked separately by the unit tests.

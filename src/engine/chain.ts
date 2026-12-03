@@ -157,6 +157,18 @@ export function derivedFor(variant: ChainVariant = 'standard') {
   if (!d) derivedCache.set(variant, (d = buildDerived(variant)));
   return d;
 }
+/** A coeval range and angular diameter already determine the physical radius.
+ * Chapter7's range belongs to the giant, so it cannot scale the target disk. */
+export function hasCoevalRadius(p: Primaries, variant: ChainVariant = 'standard') {
+  const distance = p.dPar, angle = p.alpha2;
+  return variant !== 'slingshot' && !!distance && !!angle && distance.at !== undefined && Number.isFinite(distance.at) && angle.at === distance.at
+    && Number.isFinite(distance.value) && distance.value > 0 && Number.isFinite(angle.value) && angle.value > 0 && angle.value < Math.PI;
+}
+const COEVAL_RADIUS: DerivedDef = { inputs: ['dPar', 'alpha2'], f: v => v.dPar * Math.tan(v.alpha2 / 2) };
+/** Select the definition supported by these actual dated inputs. */
+export function derivedDefinition(p: Primaries, key: DerivedKey, variant: ChainVariant = 'standard') {
+  return key === 'R2' && hasCoevalRadius(p, variant) ? COEVAL_RADIUS : derivedFor(variant)[key];
+}
 /** The standard chain (chapter 1). */
 export const DERIVED = derivedFor('standard') as Record<DerivedKey, DerivedDef>;
 
@@ -175,15 +187,16 @@ export const EDGES: Record<DerivedKey, QuantityKey[]> = {
   Mg: ['aG', 'tOppG', 'thetaMg', 'Pmg'],
 };
 
-export function edgesFor(variant: ChainVariant = 'standard'): Partial<Record<DerivedKey, QuantityKey[]>> {
-  if (variant === 'ellipse') return { ...EDGES, P2: ['Porb'], a1: ['dPar', 'ratio', 'tOpp', 'ecc', 'wPeri'] };
+export function edgesFor(variant: ChainVariant = 'standard', p?: Primaries): Partial<Record<DerivedKey, QuantityKey[]>> {
+  const radius = (edges: Partial<Record<DerivedKey, QuantityKey[]>>) => p && hasCoevalRadius(p, variant) ? { ...edges, R2: ['dPar', 'alpha2'] as QuantityKey[] } : edges;
+  if (variant === 'ellipse') return radius({ ...EDGES, P2: ['Porb'], a1: ['dPar', 'ratio', 'tOpp', 'ecc', 'wPeri'] });
   if (variant !== 'probe' && variant !== 'slingshot') {
     const { aG: _a, Mg: _m, ...rest } = EDGES;
-    return rest;
+    return radius(rest);
   }
-  if (variant === 'slingshot') return { ...EDGES, P2: ['Porb'], a1: ['dPar', 'Sg', 'tOppG'] };
+  if (variant === 'slingshot') return radius({ ...EDGES, P2: ['Porb'], a1: ['dPar', 'Sg', 'tOppG'] });
   const { aM: _aM, ...rest } = EDGES;
-  return { ...rest, M2: ['vInf', 'vPeak', 'rPeri'] };
+  return radius({ ...rest, M2: ['vInf', 'vPeak', 'rPeri'] });
 }
 
 export interface UncertaintyContribution { input: PrimaryKey; enteredSigma: number; effect: number; variance: number; share: number }
@@ -192,7 +205,7 @@ export interface UncertaintyBudget { value: number; sigma: number; contributions
 /** One local derivative per distinct primary, not one per path through derived
  * nodes. Separate primaries retain the current independent-input approximation. */
 export function uncertaintyBudget(p: Primaries, key: DerivedKey, variant: ChainVariant = 'standard'): UncertaintyBudget | null {
-  const def = derivedFor(variant)[key];
+  const def = derivedDefinition(p, key, variant);
   if (!def) return null;
   const inputs = [...new Set(def.inputs)];
   if (!inputs.every((k) => p[k] && Number.isFinite(p[k]!.value))) return null;

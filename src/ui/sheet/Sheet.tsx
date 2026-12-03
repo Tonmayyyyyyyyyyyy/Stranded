@@ -4,7 +4,7 @@ import { DATED_QUANTITIES, observationDay } from '../../game/distanceScale';
 import { DAY } from '../../engine/constants';
 import { Equation } from '../common/Equation';
 import { useState } from 'react';
-import { PRIMARY_KEYS, QUANTITY_INFO, derivedFor, deriveAll, edgesFor, keysFor, labelFor, truthValues, type PrimaryKey, type QuantityKey } from '../../engine/chain';
+import { PRIMARY_KEYS, QUANTITY_INFO, derivedFor, derivedDefinition, deriveAll, edgesFor, keysFor, labelFor, truthValues, type PrimaryKey, type QuantityKey } from '../../engine/chain';
 import { variantOf } from '../../engine/chapters';
 import { probeTruth } from '../../game/probeState';
 import { sfx } from '../../game/audio';
@@ -71,7 +71,7 @@ export function Sheet() {
   const [naming, setNaming] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const variant = variantOf(sys.features);
-  const EDGES = edgesFor(variant);
+  const EDGES = edgesFor(variant, s.sheet);
   const primaries = keysFor(variant);
   // Nodes this chapter's chain uses (chapter 2 has the probe instead of a moon).
   const shown = (k: QuantityKey | 'launch') =>
@@ -260,7 +260,7 @@ function NodePanel({ k, derivedEst, onSelectInput }: { k: QuantityKey; derivedEs
         <>
           <div className="readout small">{e ? `${sig(toDisplay(k, e.value), 5)} ${Number.isFinite(e.sigma) ? `± ${sig(toDisplay(k, e.sigma), 2)}` : '· uncertainty unavailable'} ${info.unit}` : 'not yet computable'}</div>
           <div className="muted" style={{ fontSize: 12 }}>
-            Computed by ECHO from: {[...new Set(derivedFor(variant)[k as keyof ReturnType<typeof derivedFor>]?.inputs ?? [])].map((i) => QUANTITY_INFO[i].symbol).join(', ')}. Entered errors propagate using an independent-input, first-order approximation.
+            Computed by ECHO from: {[...new Set(derivedDefinition(s.sheet, k as keyof ReturnType<typeof derivedFor>, variant)?.inputs ?? [])].map((i) => QUANTITY_INFO[i].symbol).join(', ')}. Entered errors propagate using an independent-input, first-order approximation.
           </div>
           {e && Number.isFinite(e.sigma) && e.value !== 0 && <div className="muted" style={{ fontSize: 12 }}>Relative uncertainty: {fmt((100 * e.sigma) / Math.abs(e.value), 2)}%</div>}
           <UncertaintyBreakdown sheet={s.sheet} quantity={k as keyof ReturnType<typeof derivedFor>} variant={variant} onSelectInput={onSelectInput} />

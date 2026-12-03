@@ -36,7 +36,7 @@ export function FirstDiscovery() {
       <div className="row cruise-wrap"><button className="btn small" onClick={leaveFlightPractice}>Return to my previous screen</button><button className="btn small ghost" onClick={() => s.set({ firstDiscovery: false, screen: 'hub' })}>Explore this practice camp freely</button></div>
       <p className="faint">No deadline or required pace. Access offers larger controls, swing counting and slow practice. Your previous expedition is kept separately. If you explore freely, the menu offers a return to it. This exercise supplies no measured answers.</p>
     </> : <>
-      <p className="faint">These are real observations for this expedition. Its clock, supplies and difficulty rules still apply. The campaign needs repeated readings and an uncertainty estimate before using gravity in your model; the swing trial is optional.</p>
+      <p className="faint">These are real observations for this expedition. Its clock, supplies and difficulty rules still apply. Repeat independent readings to judge scatter, then enter an uncertainty before using gravity in your model. The swing trial is optional.</p>
       <div className="row cruise-wrap"><button className="btn small" onClick={()=>s.go('hub')}>Back to camp</button><button className="btn small ghost" onClick={()=>s.set({journeyDiscovery:false})}>Continue without this guide</button></div>
     </>}
   </section>;

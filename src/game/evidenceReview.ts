@@ -1,5 +1,5 @@
 import { DAY } from '../engine/constants';
-import { deriveAll, derivedFor, keysFor, QUANTITY_INFO, uncertaintyBudget, type ChainVariant, type Estimate, type PrimaryKey, type QuantityKey } from '../engine/chain';
+import { deriveAll, derivedFor, derivedDefinition, keysFor, QUANTITY_INFO, uncertaintyBudget, type ChainVariant, type Estimate, type PrimaryKey, type QuantityKey } from '../engine/chain';
 import { readingStats, type GameState } from './store';
 import { DATED_QUANTITIES, observationDay } from './distanceScale';
 import { conditionUncertainty } from './measurementEnvironment';
@@ -20,7 +20,7 @@ export function reviewEvidence(s: Evidence, key: QuantityKey, variant: ChainVari
   const e = enteredEstimate(s, key, variant);
   if (!e) return null;
   const facts: string[] = [], why: string[] = [], next: string[] = [];
-  const def = derivedFor(variant)[key as keyof ReturnType<typeof derivedFor>];
+  const def = derivedDefinition(s.sheet, key as keyof ReturnType<typeof derivedFor>, variant);
   const relevant = def ? def.inputs : [key as PrimaryKey];
   const readings = s.readings.filter((r) => relevant.includes(r.key) && r.kept);
   const dated=DATED_QUANTITIES.includes(key as PrimaryKey);

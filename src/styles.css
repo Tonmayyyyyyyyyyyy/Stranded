@@ -1640,3 +1640,9 @@ canvas.adventure-field { max-width:720px; max-height:none; margin-inline:auto; }
  .title-wrap .menu { width:min(560px,100%); grid-template-columns:repeat(2,minmax(0,1fr)); }
  .title-wrap .menu>p,.title-wrap .menu>.row,.title-wrap .menu>.menu-primary-route,.title-wrap .menu>.school-primary-route,.title-wrap .menu>.btn.primary,.title-wrap .menu>button:last-child { grid-column:1/-1; }
 }
+
+/* Frame selection and dates occupy their own row, outside the exposure. */
+.parallax-exposure { position:relative; height:100%; }
+.parallax-stage { display:flex; flex-direction:column; padding-top:calc(var(--hud-h) + var(--safe-top)); background:#030509; }
+.parallax-stage > .parallax-exposure { flex:1; height:auto; min-height:0; }
+.parallax-stage .parallax-stage-controls { position:relative; inset:auto; flex-shrink:0; margin:6px; max-height:42%; overflow:auto; }

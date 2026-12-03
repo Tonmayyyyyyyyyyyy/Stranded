@@ -67,3 +67,23 @@ it('bounds snapshot size while preserving actual dates, endpoints and numerical 
   expect(study.plot.at(-1)).toEqual({ x: a.used.at(-1)!.x, y: a.used.at(-1)!.y });
   for (const p of study.plot) expect(a.used.some((o) => o.x === p.x && o.y === p.y)).toBe(true);
 });
+
+it('retains nearby opposite-sense periods when a projected swing cannot distinguish them', () => {
+  const period = 8.42, rate = .01;
+  const obs = Array.from({length:81},(_,i)=>{
+    const t=i*.25;
+    return {at:t*DAY,v:(30*Math.sin(2*Math.PI*t/period-rate*t+.4)+.03*Math.sin(2.13*i))*ARCSEC};
+  });
+  const a=analyzeMoon(obs,planet(21,1,rate));
+  expect(a.alternative).not.toBeNull();
+  const candidates=[a.fit!,a.alternative!].sort((x,y)=>x.period-y.period);
+  expect(candidates[0].period).toBeCloseTo(period,2);
+  expect(candidates[1].period).toBeCloseTo(2*Math.PI/(2*Math.PI/period-2*rate),2);
+  expect(Math.abs(Math.log(candidates[0].period/candidates[1].period))).toBeLessThan(.15);
+  expect(a.status).toMatch(/More than one period/);
+  const study=moonStudy(a,'B')!;
+  expect(study.sigmaPeriod).toBe(a.alternative!.sigmaPeriod);
+  expect(study.sigmaAmplitude).toBe(a.alternative!.sigmaAmplitude);
+  // Both hypotheses must explain the observed data with their own models.
+  for(const fit of candidates)for(const point of a.used)expect(Math.abs(fit.model(point.x)-point.y)).toBeLessThan(.1);
+});

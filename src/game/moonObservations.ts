@@ -46,15 +46,22 @@ export function analyzeMoon(observations: TimedValue[], planetTrack: TimedValue[
     const first = moonFit(x, y, .4, 60, phase, true);
     if (usable(first) && x.every((t) => Number.isFinite(first.model(t)))) {
       fit = first;
-      // The legacy alternative seeds a second search. Refit it with the same
-      // changing-envelope family, including its own uncertainty estimates.
+      const mean = y.reduce((a, b) => a + b, 0) / y.length;
+      const variance = y.reduce((a, b) => a + (b - mean) ** 2, 0) / y.length;
+      const opposite = first.senseAlternative;
+      // Nearby periods can still be distinct physical hypotheses when their
+      // orbital senses differ. Do not use the 15% daily-alias cutoff for them.
+      if (opposite && usable(opposite)
+        && Math.abs(opposite.period - first.period) > 2 * Math.hypot(opposite.sigmaPeriod, first.sigmaPeriod)
+        && opposite.rms ** 2 < first.rms ** 2 + .03 * variance
+        && x.every(t => Number.isFinite(opposite.model(t)))) alternative = opposite;
+      // Refit a daily-alias seed with the same changing-envelope family
+      // and its own uncertainty estimates.
       const seed = first.alternative?.period;
       if (seed && Number.isFinite(seed)) {
         const other = moonFit(x, y, Math.max(.4, seed * .98), Math.min(60, seed * 1.02), phase, true);
         if (usable(other) && x.every((t) => Number.isFinite(other.model(t))) && Math.abs(Math.log(other.period / first.period)) > .15) {
-          const mean = y.reduce((a, b) => a + b, 0) / y.length;
-          const variance = y.reduce((a, b) => a + (b - mean) ** 2, 0) / y.length;
-          if (other.rms ** 2 < first.rms ** 2 + .03 * variance) {
+          if (other.rms ** 2 < first.rms ** 2 + .03 * variance && (!alternative || other.rms < alternative.rms)) {
             if (other.rms < first.rms) { fit = other; alternative = first; } else alternative = other;
           }
         }
