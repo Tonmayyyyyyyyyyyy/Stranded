@@ -56,7 +56,7 @@ export function GiantPanel() {
   const used = mpts.filter((p) => !band || (p.x >= band[0] && p.x <= band[1]));
   const span = used.length ? used[used.length - 1].x - used[0].x : 0;
   // The line of sight turns as the giant moves in our sky: the fit uses the giant's own
-  // tracked longitude so it finds the moon's true period.
+  // tracked longitude to correct the changing viewing direction; it remains a candidate fit.
   const mfit = useMemo(() => {
     if (manual || used.length < 12 || span >= 120) return null;
     return moonFit(used.map((p) => p.x), used.map((p) => p.y), 2, 200, trackedPhase(s.trackG), true);
@@ -157,7 +157,7 @@ export function GiantPanel() {
       <div className="panel panel-pad stack">
         <b>The giant’s moon</b>
         <div className="muted" style={{ fontSize: 13 }}>
-          A big moon swings east and west of the giant. Its swing and period weigh the giant with Kepler’s third law, exactly as for the blue planet.
+          A big moon swings east and west of the giant. Its swing and period weigh the giant with Kepler’s third law, exactly as for the blue planet. The camera skips frames obscured by the giant or in total shadow.
         </div>
         {mpts.length > 1 && (
           <Chart
@@ -185,9 +185,10 @@ export function GiantPanel() {
               <dt>Period P_G(moon)</dt>
               <dd className="blue">{fmt(mfit.period, 3)} days</dd>
             </dl>
+            <p className="faint">This local fit is a candidate. Gaps, changing distance and opposite orbital directions can leave other periods plausible. Fit errors include heuristic model allowances, not calibrated confidence limits; compare different observing dates.</p>
             <Formula>M_G = 4π² (d_G tan θ_G)³ / (G P²)</Formula>
-            <SendToSheet k="thetaMg" value={mfit.amplitude * ARCSEC} at={mid * DAY} spread={mfit.sigmaAmplitude * ARCSEC} />
-            <SendToSheet k="Pmg" value={mfit.period * DAY} spread={mfit.sigmaPeriod * DAY} />
+            <SendToSheet k="thetaMg" value={mfit.amplitude * ARCSEC} at={mid * DAY} spread={mfit.sigmaAmplitude * ARCSEC} spreadLabel="Estimated fit error with heuristic model allowances (not calibrated confidence)" />
+            <SendToSheet k="Pmg" value={mfit.period * DAY} spread={mfit.sigmaPeriod * DAY} spreadLabel="Estimated fit error with heuristic model allowances (not calibrated confidence)" />
           </>
         )}
       </div>

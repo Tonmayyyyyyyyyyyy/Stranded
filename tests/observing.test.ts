@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { DAY, DEG } from '../src/engine/constants';
+import { giantMoonUnobscured } from '../src/engine/occultation';
 import { siteLocation } from '../src/engine/flightSites';
 import { flareAt } from '../src/engine/flares';
 import { parallaxSite } from '../src/engine/measure';
@@ -172,4 +173,27 @@ it('keeps inner-window records identical across warp partitions and does not bac
   useGame.setState({trackOn:true,moonTrackOn:true});fastForward(45*DAY);
   expect(useGame.getState().track.length).toBeGreaterThan(0);
   for(const r of [...useGame.getState().track,...useGame.getState().moonTrack])expect(r.at).toBeGreaterThan(43*DAY);
+});
+
+it('never records giant-moon offsets hidden by the giant or its total shadow',()=>{
+  vi.stubGlobal('localStorage',{getItem:()=>null,setItem:()=>{},removeItem:()=>{}});
+  useGame.getState().newGame(316,{difficulty:'cadet',survival:false,sound:false,formulas:true,freeRoam:true},7);
+  clock.t=0;useGame.setState({phase:'play',trackGOn:true});
+  const {system,solarDay}=currentWorld(),step=solarDay/8;
+  // The old recorder generated a measurement here although the moon was hidden.
+  expect(giantMoonUnobscured(system,15.8507435744402*DAY)).toBe(false);
+  expect(giantMoonUnobscured(generateSystem(316,'cadet',1),DAY)).toBe(false);
+  const expected:number[]=[];let hidden=0;
+  for(let k=1;k*step<=50*DAY;k++){
+    const at=k*step;
+    if(!opticalStatus(system,useGame.getState(),at,'giant-track').ok)continue;
+    if(giantMoonUnobscured(system,at))expected.push(at);else hidden++;
+  }
+  expect(hidden).toBeGreaterThan(0);expect(expected.length).toBeGreaterThan(12);
+  fastForward(50*DAY);
+  expect(useGame.getState().moonTrackG.map(r=>r.at)).toEqual(expected);
+  for(const r of useGame.getState().moonTrackG){
+    expect(giantMoonUnobscured(system,r.at)).toBe(true);
+    expect(r.environment?.rawValue).toBe(r.v);
+  }
 });
