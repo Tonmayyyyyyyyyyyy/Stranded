@@ -14,6 +14,7 @@ import { finishSchoolExercise, schoolExerciseComplete } from './schoolPractice';
 import { leaveFlightPractice } from '../common/flightPractice';
 import { Modal } from '../common/widgets';
 import { holdPresentation } from '../../game/presentationPause';
+import { LessonCanvasContext } from '../common/CanvasView';
 import { localSolarHours } from '../../game/time';
 import { currentWorld } from '../../game/sim';
 import { hasRecordedRetrogradeLoop } from '../../game/observedMotion';
@@ -65,12 +66,13 @@ export function LessonModal({ id, onClose }: { id: LessonId; onClose: () => void
   const attempt = useMemo(() => `${id}:${Date.now()}`, [id]);
   const requiresPractice = lessonNeedsPractice(id);
   const [practiceComplete, setPracticeComplete] = useState(false);
+  const canvasOwner = useMemo(() => ({}), [id]);
   const registerArtifact = useCallback((value?: DiscoveryArtifact) => {
     artifact.current = value ? { ...value, attempt } : undefined;
     if (requiresPractice) setPracticeComplete(!!value);
   }, [requiresPractice, attempt]);
   useEffect(() => {
-    const release = holdPresentation();
+    const release = holdPresentation(canvasOwner);
     const wasPaused = clock.paused;
     const runId = useGame.getState().runId;
     clock.paused = true;
@@ -79,7 +81,7 @@ export function LessonModal({ id, onClose }: { id: LessonId; onClose: () => void
     if (!s.tutorial.lessons.includes(id)) useGame.setState({ tutorial: { ...s.tutorial, lessons: [...s.tutorial.lessons, id] } });
     recordTraining(`lesson:${id}`, 'started');
     return () => { release(); if (useGame.getState().runId === runId) { clock.paused = wasPaused; clock.emit(); } };
-  }, [id]);
+  }, [id, canvasOwner]);
   return <Modal className="lesson-modal" backdropClassName="lesson-back" closeLabel="Close lesson" onClose={onClose} label={L.title}>
         <div className="row between" style={{ marginBottom: 6 }}>
           <span className="chip">
@@ -87,7 +89,7 @@ export function LessonModal({ id, onClose }: { id: LessonId; onClose: () => void
           </span>
         </div>
         {requiresPractice && <p className="callout tip">Try the activity below. “Got it” becomes available after you make the required observation or complete its trial. You can close the lesson and return later.</p>}
-        <LessonArtifactContext.Provider value={registerArtifact}><L.C /></LessonArtifactContext.Provider>
+        <LessonCanvasContext.Provider value={canvasOwner}><LessonArtifactContext.Provider value={registerArtifact}><L.C /></LessonArtifactContext.Provider></LessonCanvasContext.Provider>
         <div className="row" style={{ justifyContent: 'flex-end', marginTop: 14 }}>
           <button className="btn primary" disabled={requiresPractice && !practiceComplete} onClick={() => { recordTraining(`lesson:${id}`, 'completed', false, artifact.current); onClose(); }}>
             Got it
