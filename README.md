@@ -6,7 +6,11 @@ Measurements depend on your technique (timing, aiming and reading scales), instr
 
 ## Play
 
-**Live:** https://mhr-isham.github.io/Stranded/
+**Live:** https://stranded-astro.games/
+
+The custom domain is configured in the repository's **Settings → Pages**; `public/CNAME` records the intended domain in source and the build output. This repository deploys through GitHub Actions, so the CNAME file alone does not change the Pages setting. Relative asset, manifest and service-worker URLs support both the domain root and a sub-path.
+
+**Moving an existing expedition:** browser storage belongs to the website address. In **Saves & backups**, download an expedition backup from the previous address before moving, then import it at the new one. The backup includes available Journal photographs and checkpoint records. Previously installed copies and their saved progress remain associated with their original address.
 
 ```bash
 npm install
