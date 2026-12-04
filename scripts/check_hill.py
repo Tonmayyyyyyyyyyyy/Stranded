@@ -76,7 +76,7 @@ with sync_playwright() as p:
         expect(controls.get_by_label('Brace status')).to_have_text('Unbraced')
         page.get_by_role('button',name='Keep reading',exact=True).click()
         saved=page.evaluate('__game.getState().readings[0]')
-        assert saved['environment']['horizon']['aim']=={'braced':True,'tripod':False,'stepDeg':.005,'zoom':4}
+        assert {k:saved['environment']['horizon']['aim'][k] for k in ['braced','tripod','stepDeg','zoom']}=={'braced':True,'tripod':False,'stepDeg':.005,'zoom':4}
         notes=page.locator('.measurement-notes').first
         notes.locator('summary').click()
         expect(notes).to_contain_text('At capture: hand-held, braced')
@@ -142,11 +142,12 @@ with sync_playwright() as p:
         controls.get_by_role('button',name='Read angle',exact=True).click()
         page.get_by_role('button',name='Keep reading',exact=True).click()
         aim=page.evaluate('__game.getState().readings[0].environment.horizon.aim')
-        assert aim=={'tripod':True,'braced':False,'stepDeg':.001,'zoom':4}
+        assert {k:aim[k] for k in ['tripod','braced','stepDeg','zoom']}=={'tripod':True,'braced':False,'stepDeg':.001,'zoom':4}
         assert page.locator('.katex').count()==0
         page.reload(wait_until='networkidle')
         assert page.evaluate('__game.getState().readings[0].environment.horizon.aim')==aim
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        page.get_by_role('button',name='Resume expedition',exact=True).click()
         # A deadline reached en route is not a successful arrival or mission.
         setup(page,deadline=True)
         station(page,3).click()

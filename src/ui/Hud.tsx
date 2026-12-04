@@ -1,3 +1,4 @@
+import { Icon } from './common/Icon';
 import { JourneyOptions } from './common/JourneyOptions';
 import { JournalButton } from './ExpeditionAlbum';
 import { SaveButton } from './common/SaveSettings';
@@ -74,7 +75,7 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
         <ClockPanel className={`panel hud-block hud-time${s.tutorial.active ? '' : ' hud-time-button'}`} data-tut="hud-time"
           type={s.tutorial.active ? undefined : 'button'} aria-label={s.tutorial.active ? undefined : `Expedition day ${dayNumber(t)} · ${hhmm(sol)} local solar time · open next event`}
           title={s.tutorial.active ? undefined : 'Open scheduled events'} onClick={s.tutorial.active ? undefined : () => setEventsOpen(true)}>
-          <span className="hud-clock-icon" style={{ fontSize: 20 }}>{flare ? '🔥' : sys.features.locked ? '🌒' : night ? '🌙' : '☀️'}</span>
+          <span className="hud-clock-icon" style={{ fontSize: 20 }}><Icon name={flare ? 'flare' : sys.features.locked || night ? 'moon' : 'sun'} size={21}/></span>
           <span className="hud-clock-readout">
             <span className="day">Day {dayNumber(t)}</span>
             <span className={`clock ${flare ? 'amber' : ''}`}>
@@ -100,7 +101,7 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
             onClick={() => (setWarp(clock.warpIndex - 1), flag('warp-changed'))}
             disabled={clock.realtime}
           >
-            ◀
+            <Icon name="left" size={17}/>
           </button>
           <button
             className="btn small hide-phone"
@@ -108,7 +109,7 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
             style={{ minWidth: 40 }}
             aria-label={clock.paused?'Resume time':'Pause time'}
           >
-            {clock.paused ? '▶' : '❚❚'}
+            <Icon name={clock.paused ? 'play' : 'pause'} size={16}/>
           </button>
           <button className="rate btn ghost small" onClick={() => (togglePause(), flag('warp-changed'))} title="Tap to pause / resume">
             {clock.paused ? 'paused' : clock.realtime ? 'real time' : WARPS[clock.warpIndex].label}
@@ -119,7 +120,7 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
             onClick={() => (setWarp(clock.warpIndex + 1), flag('warp-changed'))}
             disabled={clock.realtime}
           >
-            ▶
+            <Icon name="right" size={17}/>
           </button>
         </div>
         <div className="spacer hide-phone" />
@@ -147,12 +148,12 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
               O₂ {fmt(Math.max(0, s.survival.o2), 0)}
             </span>
             <span className="mono" style={{ fontSize: 12 }}>
-              🍲 {fmt(s.survival.food, 0)}
+              <Icon name="food" size={15}/> {fmt(s.survival.food, 0)}
             </span>
             <span className={`mono ${s.survival.power < 15 ? 'red' : ''}`} style={{ fontSize: 12 }}>
-              ⚡{fmt(s.survival.power, 0)}%
+              <Icon name="power" size={15}/>{fmt(s.survival.power, 0)}%
             </span>
-            {s.survival.leak && <span className="red">⚠</span>}
+            {s.survival.leak && <span className="red"><Icon name="warning" size={16}/></span>}
           </button>
         )}
         {s.settings.survival && (
@@ -188,16 +189,18 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
           </div>
         </div>
         <button className="panel hud-block btn" onClick={() => setMenu(true)} aria-label="Menu">
-          ☰
+          <Icon name="menu"/>
         </button>
       </div>
       {!s.tutorial.active && <EventMenu open={eventsOpen} onClose={() => setEventsOpen(false)} now={t} supplyEnd={end} launchWindow={launchWindow} onOpenLaunch={openModeledWindow} />}
       {menu && (
         <Modal top onClose={() => setMenu(false)}>
-          <h2>Expedition</h2><JourneyOptions onNavigate={() => setMenu(false)} />{s.practiceReturn && <button className="btn" onClick={leaveFlightPractice}>Return to my preserved expedition</button>}
-          <div className="row cruise-wrap"><PhotoButton /><ResumeButton /><ExperienceNotes /><SaveButton /></div><JournalButton />
+          <div className="expedition-menu-heading"><div><span className="eyebrow">On this expedition</span><h2>Expedition</h2></div><button className="btn primary" onClick={() => setMenu(false)}>Resume</button></div>
+          <section className="menu-section"><h3>Your next move</h3><JourneyOptions onNavigate={() => setMenu(false)} />{s.practiceReturn && <button className="btn" onClick={leaveFlightPractice}>Return to my preserved expedition</button>}
+          </section><section className="menu-section"><h3>Records & memories</h3><div className="row cruise-wrap"><PhotoButton /><ResumeButton /><JournalButton /></div><ExperienceNotes /></section>
+          <section className="menu-section"><h3>Practice</h3>
           <button className="btn small" onClick={() => { s.set({ schoolOpen: { chapter: s.chapter } }); setMenu(false); }}>Open Flight School</button>
-          <dl className="kv" style={{ margin: '8px 0 12px' }}>
+          </section><details className="menu-run-details"><summary>Expedition details</summary><dl className="kv" style={{ margin: '8px 0 12px' }}>
             <dt>System seed</dt>
             <dd>{s.seed}</dd>
             <dt>Mode</dt>
@@ -206,14 +209,16 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
             <dd>{s.settings.survival ? 'on' : 'off'}</dd>
             <dt>Fuel budget</dt>
             <dd>{fmt(fuel / 1000, 2)} km/s</dd>
-          </dl>
+          </dl></details>
+          <section className="menu-section"><h3>Preferences</h3>
           <Toggle
             on={s.settings.formulas}
             onChange={(v) =>
               !mode.formulasLocked && !s.settings.challenges?.includes('noFormula') && s.set({ settings: { ...s.settings, formulas: v } })
             }
+            disabled={!!mode.formulasLocked || !!s.settings.challenges?.includes('noFormula')}
             label="Formula sheet"
-            sub={mode.formulasLocked ? `Not available in ${mode.name}.` : 'Shown in tools and on the progress sheet.'}
+            sub={mode.formulasLocked ? `Not available in ${mode.name}.` : s.settings.challenges?.includes('noFormula') ? 'Disabled by the No formula sheet challenge.' : 'Shown in tools and on the progress sheet.'}
           />
           {isCadetExpedition(s) && <Toggle
             on={s.settings.cadetGuidance !== false}
@@ -249,9 +254,10 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
               </button>
             </div>
           )}
-          {!s.tutorial.active && <CheckpointPanel onDone={() => setMenu(false)} />}
-          <PacingReportButton top />
           <AudioSettings settings={s.settings} onChange={(settings) => s.set({ settings })} />
+          </section><section className="menu-section"><h3>Saves & recovery</h3><SaveButton />
+          {!s.tutorial.active && <CheckpointPanel onDone={() => setMenu(false)} />}
+          </section><PacingReportButton top />
           <div className="row" style={{ justifyContent: 'space-between', marginTop: 16 }}>
             <button
               className="btn"
@@ -262,9 +268,7 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
             >
               Save & quit to title
             </button>
-            <button className="btn primary" onClick={() => setMenu(false)}>
-              Resume
-            </button>
+            <button className="btn" onClick={() => window.dispatchEvent(new Event('stranded-access'))}><Icon name="settings" size={17}/>Access & display</button>
           </div>
         </Modal>
       )}
@@ -298,6 +302,7 @@ function CheckpointPanel({ onDone }: { onDone: () => void }) {
         </span>
       </div>
       <div className="faint" style={{ fontSize: 12 }}>Loading keeps unlocked hints and spent hint/verification costs.</div>
+      {finite && left <= 0 && <p className="muted">No checkpoint saves remain in this expedition. You can still download a backup.</p>}
       {readOnly&&<p role="status">Checkpoint changes are disabled in this tab. Reload to use the latest expedition.</p>}
       {hasCheckpointUndo()&&<button className="btn small" disabled={readOnly} onClick={()=>{if(undoCheckpointLoad()){toast('Returned to the expedition from before the last checkpoint load.');onDone();}}}>Undo last checkpoint load</button>}
       {Array.from({ length: SLOTS }, (_, i) => {
@@ -358,7 +363,7 @@ function ReadinessBlock({ t, end, budget }: { t: number; end: number; budget: nu
           </div>
         </div>
         <span className="mono" style={{ fontSize: 13 }}>
-          <span className="show-phone" aria-hidden="true">🎯 </span>
+          <span className="show-phone" aria-hidden="true"><Icon name="target" size={18}/></span>
           {logged}/{total}
         </span>
       </button>

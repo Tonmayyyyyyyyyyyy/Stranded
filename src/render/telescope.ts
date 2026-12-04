@@ -122,6 +122,19 @@ export interface ScopeScene {
   extraLights?: { dir: Vec3; radius: number; style?: 'giant'; color: RGB; phase?: PlanetPhase }[];
 }
 
+/** The same PSF/phase policy serves terrestrial scopes and spacecraft cameras.
+ * seeingPx is the channel's FWHM in backing pixels, never an error-bar estimate. */
+export function drawOpticalPlanet(ctx: CanvasRenderingContext2D, o: {
+  phase: PlanetPhase; x: number; y: number; radius: number; seeingPx: number;
+  now: number; paused: boolean; style?: 'blue' | 'giant'; dpr: number; background: string;
+}) {
+  if (phaseResolved(2 * o.radius, o.seeingPx, 2 * o.radius / o.dpr)) {
+    ctx.fillStyle = o.background;
+    ctx.beginPath(); ctx.arc(o.x, o.y, o.radius, 0, TAU); ctx.fill();
+    drawPlanetPhase(ctx, o.phase, o.x, o.y, o.radius, o.seeingPx / 2.355, o.now, o.paused, o.style);
+  } else drawPhasePoint(ctx, o.phase, o.x, o.y, Math.max(1.3 * o.dpr, o.seeingPx * .6), o.style);
+}
+
 export function drawScope(ctx: CanvasRenderingContext2D, view: ScopeView, sc: ScopeScene, dpr: number): ScopeProjector {
   const P = scopeProjector(view);
   const { w, h } = view;
@@ -207,8 +220,7 @@ export function drawScope(ctx: CanvasRenderingContext2D, view: ScopeView, sc: Sc
     if (light.style === 'giant' && light.phase) {
       const radius=light.radius*P.k,phase=light.phase;
       if(phase.elongation>sc.sunRadius+light.radius&&(!sc.glareSource||solarGlare(sc.glareSource,light.dir)<GLARE_LIMIT)){
-        if(phaseResolved(2*light.radius,sc.seeing,2*radius/dpr)){ctx.fillStyle=css(bg);ctx.beginPath();ctx.arc(p.x,p.y,radius,0,TAU);ctx.fill();drawPlanetPhase(ctx,phase,p.x,p.y,radius,seeingPx/2.355,sc.realTime,!!sc.phasePaused,'giant');}
-        else drawPhasePoint(ctx,phase,p.x,p.y,Math.max(1.3*dpr,seeingPx*.6),'giant');
+        drawOpticalPlanet(ctx, {phase,x:p.x,y:p.y,radius,seeingPx,now:sc.realTime,paused:!!sc.phasePaused,style:'giant',dpr,background:css(bg)});
       }
     } else if (light.style === 'giant') drawPlanet(ctx, p.x, p.y, light.radius * P.k, seeingPx, sc.realTime, dpr, day, true);
     else {
@@ -226,12 +238,7 @@ export function drawScope(ctx: CanvasRenderingContext2D, view: ScopeView, sc: Sc
       if (p.x + radius >= 0 && p.x - radius <= w && p.y + radius >= 0 && p.y - radius <= h &&
         phase.elongation > sc.sunRadius + sc.targetRadius &&
         (!sc.glareSource || solarGlare(sc.glareSource, sc.targetDir) < GLARE_LIMIT)) {
-        if (phaseResolved(2 * sc.targetRadius, sc.seeing, 2 * radius / dpr)) {
-          // Diffuse sky stays visible in front of the dark hemisphere, which blocks background stars.
-          ctx.fillStyle = css(bg);
-          ctx.beginPath(); ctx.arc(p.x, p.y, radius, 0, TAU); ctx.fill();
-          drawPlanetPhase(ctx, phase, p.x, p.y, radius, seeingPx / 2.355, sc.realTime, !!sc.phasePaused, sc.targetStyle === 'giant' ? 'giant' : 'blue');
-        } else drawPhasePoint(ctx, phase, p.x, p.y, Math.max(1.3 * dpr, seeingPx * 0.6), sc.targetStyle === 'giant' ? 'giant' : 'blue');
+        drawOpticalPlanet(ctx, {phase,x:p.x,y:p.y,radius,seeingPx,now:sc.realTime,paused:!!sc.phasePaused,style:sc.targetStyle,dpr,background:css(bg)});
       }
     } else if (p) drawPlanet(ctx, p.x, p.y, sc.targetRadius * P.k, seeingPx, sc.realTime, dpr, day, sc.targetStyle === 'giant');
   }
@@ -241,7 +248,7 @@ export function drawScope(ctx: CanvasRenderingContext2D, view: ScopeView, sc: Sc
     if (p && p.x >= -w && p.x <= 2 * w && p.y >= -h && p.y <= 2 * h) {
       const radius = sc.moonRadius * P.k;
       const lighting = sc.lunarLighting;
-      if (lighting?.closeUp && radius >= 2 * dpr) {
+      if (lighting?.closeUp && phaseResolved(2 * radius, seeingPx, 2 * radius / dpr)) {
         ctx.save();
         const planet = unoccluded < 1 && sc.targetDir && P.project(sc.targetDir);
         if (planet) {
@@ -251,7 +258,7 @@ export function drawScope(ctx: CanvasRenderingContext2D, view: ScopeView, sc: Sc
           ctx.arc(planet.x, planet.y, sc.targetRadius * P.k, 0, TAU);
           ctx.clip('evenodd');
         }
-        drawLunarDisk(ctx, lighting.light, sc.moonDir, p.x, p.y, radius, sc.seed, lighting.at, sc.realTime, lighting.paused);
+        drawLunarDisk(ctx, lighting.light, sc.moonDir, p.x, p.y, radius, sc.seed, lighting.at, sc.realTime, lighting.paused, seeingPx / 2.355);
         ctx.restore();
       } else {
         const exposure = lighting ? lunarExposure(lighting.light, sc.moonDir).fraction : 1;

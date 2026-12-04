@@ -1,3 +1,4 @@
+import { ScienceTask } from '../common/ScienceTask';
 import { remoteRoverTrip } from '../../game/surfaceTravel';
 import { siteLocation } from '../../engine/flightSites';
 import { RadiusCrossCheck } from '../common/RadiusCrossCheck';
@@ -104,7 +105,7 @@ export function Gnomon() {
     const rect = e.currentTarget.getBoundingClientRect();
     setMark(Math.max(0, Math.min(span, Math.round(((e.clientX - rect.left) / rect.width * 600 - 70) / Math.min(460 / span, 90) * 1000) / 1000)));
   }
-  return <main className="shadow-screen" aria-label="Two-site shadow expedition">
+  return <main className="shadow-screen science-tool shadow-tool" aria-label="Two-site shadow expedition">
     <header className="shadow-heading"><div><span className="meter-label">FIELD SCIENCE · TWO SITES, ONE SUN</span><h1>Noon shadows</h1><p>Measure a whole world with two sticks and a rover.</p></div><div className="row"><button className="btn small" onClick={()=>s.go('hub')}>← Camp</button><button className="btn small" onClick={() => setLesson(true)}>How this works</button></div></header>
     {!available ? <div className="panel panel-pad stack"><b>{noonCycle ? 'No usable northward baseline' : 'No usable noon cycle at this camp'}</b><p>This route needs a repeating local noon and room for a northward baseline. The hill instrument is available for a radius measurement.</p><button className="btn" onClick={() => s.go('hill')}>Open the hill instrument</button></div> : <>
       <div className="shadow-steps" aria-label="Experiment progress"><span className={trip.dist > 0 && !driving ? 'done' : 'active'}>1 · Deploy the rover</span><span className={capture ? 'done' : trip.dist > 0 && !driving ? 'active' : ''}>2 · Capture both views</span><span className={result ? 'done' : capture ? 'active' : ''}>3 · Mark and compare</span></div>
@@ -116,6 +117,7 @@ export function Gnomon() {
             {!s.tutorial.active && <button className="btn small" onClick={() => s.set({ screen: 'map', surfaceMapView: 'north' })}>Open north survey map</button>}
           </section>
           <div className="panel shadow-instrument" data-tut="shadow-stage">
+            <ScienceTask step={capture ? '3 · Mark the captured views' : '2 · Capture after the rover arrives'} action={capture ? 'Place your marker on the fuzzy shadow tip' : 'Keep both stations at the same instant'} state={capture ? 'recorded' : 'live'} />
             <div className="shadow-view-header"><div><span className={`shadow-dot ${where}`} /> <b>{where === 'camp' ? 'Camp stick' : 'Rover stick'}</b></div><span className="chip">{capture ? 'FROZEN VIEW' : 'LIVE PREVIEW'}</span></div>
             <div className="row shadow-view-tabs" role="group" aria-label="Choose shadow view"><button className={`btn small ${where === 'camp' ? 'primary' : ''}`} onClick={() => choose('camp')}>Camp view</button><button className={`btn small ${where === 'rover' ? 'primary' : ''}`} disabled={!trip.dist && !capture} onClick={() => choose('rover')}>Rover view</button></div>
             <ShadowInstrument view={view} mark={mark} span={span} obscured={!capture && !!(weather || flare)} disabled={!capture} onKey={(e) => {
@@ -195,6 +197,7 @@ function ShadowInstrument({ view, mark, span, obscured, disabled, onKey, onDown,
     <line x1="0" y1={ground} x2="600" y2={ground} stroke="#c0ac8b" strokeOpacity=".5" strokeWidth=".8" />
     {high && <><path d={`M${x0} ${ground} L${x0 + edgeA * scale} ${ground} L${x0 + edgeA * scale} ${ground + 11} L${x0} ${ground + 5}Z`} fill="#141e24" opacity=".85" /><rect x={x0 + edgeA * scale} y={ground} width={Math.max(1, (edgeB - edgeA) * scale)} height="11" fill={`url(#${id}-tip)`} /></>}
     <ellipse cx={x0 + 2} cy={ground + 3} rx="16" ry="4" fill="#1b211f" opacity=".75" />
+    <g pointerEvents="none"><path d={`M${x0-13} ${ground+2} L${x0-9} ${ground-9} H${x0+9} L${x0+13} ${ground+2}Z`} fill={`url(#${id}-metal)`} stroke="#3c4849" /><circle cx={x0-8} cy={ground-2} r="1.4" fill="#343d3e" /><circle cx={x0+8} cy={ground-2} r="1.4" fill="#343d3e" /><rect x={x0-10} y={ground-9} width="20" height="3" rx="1" fill="#424f4d" /></g>
     <ellipse cx={x0} cy={ground + 1} rx="11" ry="3" fill={`url(#${id}-metal)`} stroke="#394340" strokeWidth=".6" />
     <rect x={x0 - 4} y={stickTop} width="8" height={ground - stickTop} rx="2" fill={`url(#${id}-metal)`} stroke="#626e68" strokeWidth=".6" />
     {[.25,.5,.75].map(f=><line key={f} x1={x0-3.5} x2={x0+3.5} y1={ground-f*SHADOW_STICK*scale} y2={ground-f*SHADOW_STICK*scale} stroke="#46514d" strokeWidth="1.2" />)}

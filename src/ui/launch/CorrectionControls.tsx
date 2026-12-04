@@ -8,6 +8,7 @@ import { fmt } from '../../game/format';
 import { drawStarship } from '../../render/ship';
 import { CanvasView } from '../common/CanvasView';
 import { FlightButton, FlightThrottle, FlightToolbar, useFlightControls } from '../common/FlightControls';
+import './flightVisual.css';
 
 export function CorrectionControls({ initial, heading, dv, budget, sensitivity = 1, onSave, onCommit }: {
   initial: CorrectionCraft; heading: number; dv: number; budget: number; sensitivity?: number;
@@ -42,6 +43,10 @@ export function CorrectionControls({ initial, heading, dv, budget, sensitivity =
       <p>Rotate toward the blue burn marker. Build the planned Δv with the throttle, then cut thrust and commit. Any thrust spent while off-heading uses fuel and changes the resulting course.</p>
       <p>The left/right readout locates the marker relative to your ship’s nose. Turn toward it to reduce that angle.</p>
     </FlightToolbar>
+    <dl className="correction-live-instruments" aria-label="Live correction instruments">
+      <div><dt>Plan</dt><dd>{fmt(dv,1)} m/s</dd></div><div><dt>Delivered vector</dt><dd>{fmt(norm(view.vector),1)} m/s</dd></div>
+      <div><dt>Fuel remaining</dt><dd>{fmt(Math.max(0,budget-view.spent),1)} m/s</dd></div>
+    </dl>
     <CanvasView className="correction-view" role="img" aria-label="Ship heading and planned burn direction" draw={({ ctx, w, h, dpr, dt, now }) => {
       if (!controls.paused && dt > 0) {
         const seconds = dt * CRUISE_BURN_RATE;
@@ -59,9 +64,9 @@ export function CorrectionControls({ initial, heading, dv, budget, sensitivity =
       ctx.strokeStyle = '#79c4ff'; ctx.lineWidth = 2 * dpr;
       ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + radius * Math.cos(heading), y - radius * Math.sin(heading)); ctx.stroke();
       drawStarship(ctx, x, y, Math.PI / 2 - live.current.heading, 28 * dpr,
-        { now, shield: false, light: 1, thrust: controls.paused || live.current.spent >= budget ? 0 : controls.throttle });
+        { now, shield: false, light: 1, ambientDensity:0,thrust: controls.paused || live.current.spent >= budget ? 0 : controls.throttle });
     }} />
-    <div className="row cruise-wrap">
+    <div className="row cruise-wrap correction-steering">
       <FlightButton label="Rotate left" action="left" icon="↶" shortcut="← A" controls={controls} />
       <FlightButton label="Rotate right" action="right" icon="↷" shortcut="→ D" controls={controls} />
       {[-1, 1].map((amount) => <button className="btn small" key={amount} onClick={() => {
@@ -70,12 +75,7 @@ export function CorrectionControls({ initial, heading, dv, budget, sensitivity =
       }} disabled={!controls.paused}>Aim 1° {amount > 0 ? 'left' : 'right'}</button>)}
     </div>
     <FlightThrottle controls={controls} />
-    <dl className="kv">
-      <dt>Planned Δv</dt><dd>{fmt(dv, 1)} m/s</dd>
-      <dt>Delivered vector</dt><dd>{fmt(norm(view.vector), 1)} m/s</dd>
-      <dt>Fuel spent</dt><dd>{fmt(view.spent, 1)} m/s</dd>
-      <dt>Fuel remaining</dt><dd>{fmt(Math.max(0, budget - view.spent), 1)} m/s</dd>
-    </dl>
+    <p className="faint">Fuel spent {fmt(view.spent,1)} m/s · diagram shows commanded direction, with craft enlarged.</p>
     <div className="row"><button className="btn primary" disabled={!controls.paused && controls.throttle > 0} onClick={() => {
       controls.release();
       onCommit(live.current);

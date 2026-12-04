@@ -8,7 +8,7 @@ import { Modal } from './common/widgets';
 import { CalibrationProfile, ExpeditionCollection } from './ExpeditionAlbum';
 
 export function CalibrationPanel() { return <CalibrationProfile/>; }
-export function AtlasGrid() { return <ExpeditionCollection/>; }
+export function AtlasGrid({query=''}:{query?:string}) { return <ExpeditionCollection query={query}/>; }
 
 /** Name the star, the planets and the moon. Private to this device. */
 export function NamesDialog({ onClose }: { onClose: () => void }) {

@@ -17,6 +17,8 @@ export interface TransferMapData {
   revised: Vec3[];
   fix?: Vec3;
   shipAt?: (at: number) => Vec3;
+  /** Worksheet encounter velocities in the giant's rest frame, not a flown local track. */
+  encounter?: { at: number; incoming: Vec3; outgoing: Vec3 };
 }
 
 export function transferMap(outcome: Outcome, sys: StarSystem, preview?: CruiseBurn): TransferMapData {
@@ -47,10 +49,12 @@ export function transferMap(outcome: Outcome, sys: StarSystem, preview?: CruiseB
     if (!firstLeg) return { orbits, planned: [], revised: [] };
     const first = arc(r, firstLeg[0], tof1);
     // Both legs meet at the dated patched-conic encounter.
-    const exit = add(vg, flyFlyby(sub(firstLeg[1], vg), muModel, plan.flyby));
+    const incoming = sub(firstLeg[1], vg);
+    const outgoing = flyFlyby(incoming, muModel, plan.flyby);
+    const exit = add(vg, outgoing);
     const last = arc(rg, exit, span - tof1);
     first[first.length - 1] = frame(rg);
-    return { orbits, planned: [...first, ...last.slice(1)], revised: [], fix: frame(rg),
+    return { orbits, planned: [...first, ...last.slice(1)], revised: [], fix: frame(rg), encounter: { at: epoch + tof1, incoming, outgoing },
       shipAt: t => frame(t < epoch + tof1 ? propagate(r, firstLeg[0], t - epoch, mu)[0] : propagate(rg, exit, t - epoch - tof1, mu)[0]) };
   }
   const planned = arc(r, escape, span);

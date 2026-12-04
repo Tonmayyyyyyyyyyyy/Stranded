@@ -26,6 +26,7 @@ export function IceCoreReadout({ cores }: { cores: IceCore[] }) {
         <span>Core {index + 1}</span>
       </div>)}
     </div>
+    <p className="resource-core-status">Sample sleeves are schematic. The measured depths and weighed water fractions are listed below.</p>
     <table className="ice-core-table"><thead><tr><th>Core</th><th>Depth to ice</th><th>Wet mass</th><th>Dry mass</th><th>Water</th></tr></thead>
       <tbody>{cores.map((core,index) => <tr key={index}><th>{index + 1}</th><td>{fmt(core.depth, 2)} m</td><td>{core.wetMass} g</td><td>{core.dryMass} g</td><td>{fmt(waterFraction(core) * 100, 1)}%</td></tr>)}</tbody></table>
     <dl className="kv">

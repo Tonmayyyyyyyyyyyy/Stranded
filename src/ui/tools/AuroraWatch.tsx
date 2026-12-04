@@ -1,3 +1,6 @@
+import { ViewLabel } from '../common/ViewLabel';
+import { ObservationStrip } from '../common/ObservationStrip';
+import '../common/scienceVisual.css';
 import { currentObservationSite } from '../../game/sim';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEG, HOUR } from '../../engine/constants';
@@ -67,7 +70,7 @@ export function AuroraWatch({ camera, orient, land, phase, close }: {
   }
 
   return <section ref={panel} tabIndex={-1} className="panel panel-pad stack moon-watch" aria-label="Aurora watch">
-    <div className="row between"><b>Aurora watch</b><button className="btn small" onClick={close}>Back to sky tools</button></div>
+    <div className="row between"><b>Aurora watch</b><ViewLabel kind="live">{clock.paused ? 'Held sky' : 'Live sky'}</ViewLabel><button className="btn small" onClick={close}>Back to sky tools</button></div>
     <div role="status" className={`panel-inset aurora-conditions${view.direction ? ' aurora-active' : ''}`}>{view.reason}</div>
     <div className="row moon-watch-controls">
       <button className="btn small" disabled={!view.direction} onClick={faceGlow}>Face the glow</button>
@@ -81,12 +84,14 @@ export function AuroraWatch({ camera, orient, land, phase, close }: {
       <p>Charged particles guided by the planet’s magnetic field excite gases high in the atmosphere. They trace curtains around the magnetic pole. Stronger space weather can bring the oval farther from the pole. A dark, clear sky helps the glow stand out.</p>
       <p>Drag to frame the curtains, or use the arrow keys to pan. Pinch, scroll, or use + and − to zoom.</p>
     </details>
-    {!!photos.length && <details className="measurement-help"><summary>Aurora photos ({photos.length})</summary>
+    <ObservationStrip label="Kept aurora views" entries={photos.map(p=>({at:p.at,label:'Aurora view'}))} />
+    {!!photos.length && <details className="measurement-help"><summary>Aurora photos ({photos.length})</summary><ViewLabel kind="reconstructed">Views reconstructed from saved epoch and camera</ViewLabel>
       <div className="stack">{photos.map((p) => <button className="btn small" key={p.at} onClick={() => show(p)}>Aurora · Day {dayNumber(p.at)}</button>)}</div>
     </details>}
     {preview && <Modal onClose={() => { setPreview(null); requestAnimationFrame(() => returnFocus.current?.focus()); }}>
       <section className="stack sky-photograph" aria-label="Aurora photograph">
         <h2 ref={heading} tabIndex={-1}>Aurora photograph</h2>
+        <ViewLabel kind="reconstructed">Reconstructed saved view · not original pixels</ViewLabel>
         <SkyPhotograph at={preview.at} camera={preview.camera} system={system} catalog={catalog} land={land} aurora={frozen} label="Night sky photograph of the aurora" />
         <div className="muted">Day {dayNumber(preview.at)}</div>
       </section>

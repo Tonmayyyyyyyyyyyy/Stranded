@@ -21,6 +21,9 @@ import { unlockHint } from '../../game/hints';
 import { HINT_POINT_COST, scoredInputsFor } from '../../engine/scoring';
 import { stellarEvidence } from '../../game/stellarFix';
 import { UncertaintyBreakdown } from './UncertaintyBreakdown';
+import { Icon } from '../common/Icon';
+import { ViewLabel } from '../common/ViewLabel';
+import './navigationVisual.css';
 
 // Constellation layout: columns follow the solve chain from measurements to the launch.
 const POS: Record<QuantityKey | 'launch', [number, number]> = {
@@ -71,6 +74,9 @@ export function Sheet() {
   const [sel, setSel] = useState<QuantityKey | 'launch'>(sys.features.stars ? 'P1' : 'g');
   const [naming, setNaming] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [view, setView] = useState<'constellation' | 'list'>('constellation');
+  const [query, setQuery] = useState('');
+  const [focusChain, setFocusChain] = useState(false);
   const variant = variantOf(sys.features);
   const LAUNCH_INPUTS: QuantityKey[] = variant === 'stars' ? scoredInputsFor(variant) : ROCKET_INPUTS;
   const EDGES = edgesFor(variant, s.sheet);
@@ -104,12 +110,39 @@ export function Sheet() {
   const stellar = variant === 'stars' && s.navFix ? stellarEvidence(s, sys) : null;
   const fixSupported = !!stellar && stellar.matches.length === 1 && stellar.matches[0].label === s.navFix;
   const allLaunch = LAUNCH_INPUTS.every((k) => est(k)) && (variant !== 'stars' || fixSupported);
+  const dependencies = new Set<QuantityKey | 'launch'>([sel]);
+  const followInputs = (key: QuantityKey | 'launch') => {
+    const inputs = key === 'launch' ? LAUNCH_INPUTS : EDGES[key as keyof typeof EDGES] ?? [];
+    for (const input of inputs) if (!dependencies.has(input)) { dependencies.add(input); followInputs(input); }
+  };
+  followInputs(sel);
+  const resultText = (key: QuantityKey) => {
+    const e = est(key);
+    if (!e || !Number.isFinite(e.value)) return 'Not entered';
+    return `${sig(toDisplay(key, e.value), 5)} ${Number.isFinite(e.sigma) ? `± ${sig(toDisplay(key, e.sigma), 2)}` : '· uncertainty unavailable'} ${QUANTITY_INFO[key].unit}`;
+  };
 
   return (
-    <div className={`tool${expanded ? ' sheet-inspection-focus' : ''}`}>
+    <div className={`tool navigation-worksheet${expanded ? ' sheet-inspection-focus' : ''}`}>
       <div className="tool-stage" style={{ background: 'radial-gradient(ellipse at 40% 40%, #0c1630 0%, #05070f 70%)' }}>
-        <div className="faint" style={{ position:'absolute', top:'calc(var(--hud-h) + var(--safe-top) + 8px)', left:12, fontSize:12, lineHeight:'14px' }}>Scroll the diagram to reach every quantity.</div>
-        <div role="region" aria-label="Navigation quantity diagram" style={{ position:'absolute', inset:'calc(var(--hud-h) + var(--safe-top) + 24px) 8px 8px', overflow:'auto' }}>
+        <div className="worksheet-viewbar panel" aria-label="Worksheet display">
+          <div className="row"><ViewLabel kind="model" /><span className="worksheet-view-hint">Your navigation model</span></div>
+          <div className="row" role="group" aria-label="Worksheet view">
+            <button className="btn small" aria-pressed={view === 'constellation'} onClick={() => setView('constellation')}><Icon name="sheet" size={16}/>Constellation</button>
+            <button className="btn small" aria-pressed={view === 'list'} onClick={() => setView('list')}><Icon name="layers" size={16}/>Quantities</button>
+            {view === 'constellation' && <button className="btn small" aria-pressed={focusChain} onClick={() => setFocusChain(!focusChain)}>Focus selected inputs</button>}
+          </div>
+        </div>
+        {view === 'list' ? <section className="worksheet-quantity-list" aria-label="Navigation quantities">
+          <label className="field">Find a quantity<input className="input" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Name or symbol"/></label>
+          <p className="muted">Select a quantity to inspect or edit its evidence. Entered values and model results remain separate.</p>
+          {nodes.filter(k => `${k} ${k === 'launch' ? 'launch plan navigation' : `${QUANTITY_INFO[k].symbol} ${labelFor(k, variant)}`}`.toLowerCase().includes(query.toLowerCase())).map(k => <button key={k} className={`worksheet-quantity ${sel === k ? 'selected' : ''}`} aria-pressed={sel === k} onClick={() => { setSel(k); sfx('click'); if(k !== 'launch') flag(`sheet-node-${k}`); }}>
+            <span><strong>{k === 'launch' ? (variant === 'stars' ? 'Fold navigation' : 'Launch plan') : labelFor(k, variant)}</strong><span className="muted">{k === 'launch' ? 'Uses your navigation model' : `${QUANTITY_INFO[k].symbol} · ${(PRIMARY_KEYS as readonly string[]).includes(k) ? 'Your entry' : 'Derived model'}`}</span></span>
+            <span className="mono">{k === 'launch' ? allLaunch ? 'Inputs available' : 'Needs more evidence' : resultText(k)}</span>
+          </button>)}
+          {query && !nodes.some(k => `${k} ${k === 'launch' ? 'launch plan navigation' : `${QUANTITY_INFO[k].symbol} ${labelFor(k, variant)}`}`.toLowerCase().includes(query.toLowerCase())) && <p role="status">No quantity matches. Try its name or symbol.</p>}
+        </section> : <div role="region" aria-label="Navigation quantity diagram" className="worksheet-diagram-region">
+        <div className="worksheet-diagram-hint muted">Scroll to reach every quantity. Select a star to inspect its evidence.</div>
         <svg data-tut="sheet-map" viewBox={vb} preserveAspectRatio="xMidYMid meet" style={{ display:'block', width:'100%', height:'auto', minWidth:graphWidth*54, minHeight:graphHeight*54, aspectRatio:`${graphWidth} / ${graphHeight}` }}>
           <defs>
             <filter id="glow" x="-1" y="-1" width="3" height="3">
@@ -125,7 +158,7 @@ export function Sheet() {
           {(Object.keys(EDGES) as (keyof typeof EDGES)[]).flatMap((k) =>
             (EDGES[k] ?? []).map((src) => {
               const lit = !!est(k) && !!est(src);
-              return <line className={lit ? "model-link ready" : "model-link"} key={`${src}-${k}-${est(k)?.value}-${est(src)?.value}`} x1={pos(src)[0]} y1={pos(src)[1]} x2={pos(k)[0]} y2={pos(k)[1]} stroke={lit ? 'rgba(140,200,255,0.55)' : 'rgba(140,160,200,0.13)'} strokeWidth={lit ? 0.025 : 0.015} strokeDasharray={lit ? undefined : '0.06 0.06'} />;
+              return <line opacity={focusChain && !(dependencies.has(k) && dependencies.has(src)) ? .16 : 1} className={lit ? "model-link ready" : "model-link"} key={`${src}-${k}-${est(k)?.value}-${est(src)?.value}`} x1={pos(src)[0]} y1={pos(src)[1]} x2={pos(k)[0]} y2={pos(k)[1]} stroke={lit ? 'rgba(140,200,255,0.55)' : 'rgba(140,160,200,0.13)'} strokeWidth={lit ? 0.025 : 0.015} strokeDasharray={lit ? undefined : '0.06 0.06'} />;
             }),
           )}
           {LAUNCH_INPUTS.map((k) => (
@@ -154,7 +187,7 @@ export function Sheet() {
             );
           })}
         </svg>
-        </div>
+        </div>}
       </div>
       <div className="tool-side">
         <CadetGoal inTool />
@@ -167,7 +200,7 @@ export function Sheet() {
             </button>
           </div>
           <div className="muted" style={{ fontSize: 12 }}>
-            Every star is a quantity. Measured ones light up; sharper stars have smaller error bars. Lines show what depends on what. Tap a star.
+            Every star is a quantity. Entered ones light up; sharper stars have smaller entered error bars. Lines show dependencies. Precision does not certify accuracy.
           </div>
         </div>
         {sel === 'launch' ? (
@@ -233,6 +266,7 @@ function NodePanel({ k, derivedEst, onSelectInput }: { k: QuantityKey; derivedEs
           {info.symbol} <span className="muted" style={{ fontSize: 14, fontWeight: 500 }}>{labelFor(k, variant)}</span>
         </h2>
       </div>
+      <div className="row"><ViewLabel kind="model" /><span className="muted">{isPrimary ? 'Your entered estimate' : 'Derived from your estimates'}</span></div>
       <div className="muted" style={{ fontSize: 13 }}>{node.what}</div>
       {s.settings.formulas && node.formula && <div className="formula"><Equation text={node.formula} /></div>}
 

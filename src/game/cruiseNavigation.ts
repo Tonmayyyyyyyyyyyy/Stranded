@@ -8,6 +8,7 @@ import type { CoastStart, CruiseBurn } from '../engine/launch';
 import { propagate } from '../engine/orbits';
 import { modelFromPrimaries, posAt, targetState, velAt } from '../engine/planner';
 import { mulberry32 } from '../engine/rng';
+import { planetPhase, type PlanetPhase } from '../engine/planetPhase';
 import type { StarSystem } from '../engine/types';
 import { add, norm, scale, sub, unit, type Vec3 } from '../engine/vec';
 import type { Outcome } from './store';
@@ -34,6 +35,9 @@ export interface OpticalPlate {
   resolved: boolean;
   bearingSigma: number;
   diskSigma: number;
+  /** Instrument point-spread FWHM; distinct from bearing/diameter uncertainty. */
+  resolutionFwhm: number;
+  phase: PlanetPhase;
 }
 
 export const bodyName = (body: CruiseBody) => body === 'home' ? 'Departure planet' : 'Destination planet';
@@ -97,7 +101,9 @@ export function opticalPlate(
   const resolved = diameter >= 4 * ARCSEC;
   const field = Math.max(28 * ARCSEC, Math.min(diameter * 3.2, 0.7));
   const center = heading(look) + signed() * field * 0.18;
-  return { center, field, bodyOffset: heading(look) + signed() * bearingSigma - center, diameter, resolved, bearingSigma, diskSigma };
+  const phase = planetPhase(look,scale(ship,-1));
+  return { center, field, bodyOffset: heading(look) + signed() * bearingSigma - center, diameter, resolved, bearingSigma, diskSigma,
+    resolutionFwhm:1.6*ARCSEC, phase };
 }
 
 /** These are telescope readings produced by the same instrument as the manual watches. */

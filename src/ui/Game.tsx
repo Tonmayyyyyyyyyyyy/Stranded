@@ -1,3 +1,4 @@
+import { Icon, type IconName } from './common/Icon';
 import { Crew } from './Crew';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { clock } from '../game/clock';
@@ -30,13 +31,13 @@ import { isCadetExpedition } from '../game/cadetGuidance';
 import { dialogOpen } from './common/dialogFocus';
 import { focusAndReveal } from './common/focus';
 
-const NAV: { screen: Screen; label: string; ico: string }[] = [
-  { screen: 'hub', label: 'Camp', ico: '⛺' },
-  { screen: 'crew', label: 'Crew', ico: '◇' },
-  { screen: 'observatory', label: 'Sky', ico: '🔭' },
-  { screen: 'sheet', label: 'Sheet', ico: '✦' },
-  { screen: 'launch', label: 'Launch', ico: '🚀' },
-  { screen: 'codex', label: 'Codex', ico: '📜' },
+const NAV: { screen: Screen; label: string; ico: IconName }[] = [
+  { screen: 'hub', label: 'Camp', ico: 'camp' },
+  { screen: 'crew', label: 'Crew', ico: 'crew' },
+  { screen: 'observatory', label: 'Sky', ico: 'telescope' },
+  { screen: 'sheet', label: 'Sheet', ico: 'sheet' },
+  { screen: 'launch', label: 'Launch', ico: 'launch' },
+  { screen: 'codex', label: 'Codex', ico: 'book' },
 ];
 
 export function Game() {
@@ -108,10 +109,10 @@ export function Game() {
       <div className="game-guide-slot" data-school-guide-slot />
       {!tutorial && screen !== 'crew' && screen !== 'codex' && <Echo />}
       <div className="game-feedback-slot" data-feedback-slot />
-      {(!firstDiscovery || screen !== 'pendulum') && <nav className="nav panel" data-tut="nav">
+      {(!firstDiscovery || screen !== 'pendulum') && <nav className="nav panel" data-tut="nav" aria-label="Expedition stations">
         {NAV.filter(n => n.screen !== 'crew' || !tutorial && !freeRoam).map((n) => (
-          <button key={n.screen} data-tut={`nav-${n.label.toLowerCase()}`} className={`btn ghost ${screen === n.screen ? 'active' : ''}`} onClick={() => { if (n.screen === 'observatory') setOpenStars(stellar); go(n.screen); }}>
-            <span className="ico">{n.ico}</span>
+          <button key={n.screen} data-tut={`nav-${n.label.toLowerCase()}`} aria-current={screen === n.screen ? 'page' : undefined} className={`btn ghost ${screen === n.screen ? 'active' : ''}`} onClick={() => { if (n.screen === 'observatory') setOpenStars(stellar); go(n.screen); }}>
+            <Icon className="ico" name={n.ico} size={21}/>
             {stellar && n.screen === 'launch' ? 'Fold' : n.label}
           </button>
         ))}

@@ -48,6 +48,7 @@ with sync_playwright() as p:
         assert start['plan'].get('flyby') is None
         assert start['departure']['cue']['dv'] > 1000
         assert start['departure']['craft']['elapsed'] >= 360
+        page.get_by_role('button', name='Burn & flight data', exact=True).click()
         expect(page.get_by_role('progressbar', name='Departure burn progress')).to_be_visible()
         page.screenshot(path=str(OUT / f'parking-{width}.png'))
         if width != 1440:
@@ -61,8 +62,12 @@ with sync_playwright() as p:
                 __departure.current = {...departure, craft:{...departure.craft, heading:departure.cue.heading}};
             }''')
             page.reload(wait_until='networkidle')
+            if page.get_by_role('button', name='Resume expedition', exact=True).count():
+                page.get_by_role('button', name='Resume expedition', exact=True).click()
             expect(page.get_by_role('region', name='Departure flight', exact=True)).to_be_visible()
-            expect(page.get_by_text('Aligned', exact=True)).to_be_visible()
+            expect(page.get_by_role('region', name='Primary flight instruments').get_by_text('Aim error', exact=True).locator('xpath=following-sibling::dd[1]')).to_have_text('0.0°')
+        else:
+            page.get_by_role('button', name='Back to paused flight', exact=True).click()
         if width == 390:
             page.get_by_role('button', name='Ready to fly', exact=True).click()
             page.get_by_role('slider', name='Throttle', exact=True).fill('18')
@@ -72,8 +77,10 @@ with sync_playwright() as p:
             spent = page.evaluate('__game.getState().pendingLaunch.departure.craft.spent')
             assert spent > 60
             expect(page.get_by_role('button', name='Begin cruise')).to_have_count(0)
+            page.get_by_role('button', name='Burn & flight data', exact=True).click()
             page.get_by_role('button', name='Recalculate burn cue', exact=True).click()
             assert page.evaluate('__game.getState().pendingLaunch.departure.cue.spentBefore') == spent
+            page.get_by_role('button', name='Back to paused flight', exact=True).click()
 
         if width == 844:
             # Click the actual controls on animation frames for a precise burn under CI load.
@@ -95,9 +102,15 @@ with sync_playwright() as p:
                 });
             })''')
         else:
+            page.get_by_role('button', name='Burn & flight data', exact=True).click()
             page.get_by_role('button', name='Let ECHO fly', exact=True).click()
             expect(page.get_by_text('ECHO flying the burn', exact=True)).to_be_visible()
+            page.get_by_role('button', name='Burn & flight data', exact=True).click()
             expect(page.get_by_role('button', name='Take over', exact=True)).to_be_visible()
+            page.get_by_role('button', name='Back to paused flight', exact=True).click()
+            page.get_by_role('button', name='Resume flight', exact=True).click()
+        expect(page.locator('.flight-status')).to_contain_text('Escape confirmed', timeout=20000)
+        page.get_by_role('button', name='Burn & flight data', exact=True).click()
         begin = page.get_by_role('button', name='Begin cruise', exact=True)
         expect(begin).to_be_enabled(timeout=20000)
         begin.click()

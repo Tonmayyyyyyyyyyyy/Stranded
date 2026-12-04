@@ -1,3 +1,5 @@
+import { Icon } from '../common/Icon';
+import '../storyVisual.css';
 import { AccessButton } from '../common/AccessButton';
 import { SaveButton } from '../common/SaveSettings';
 import { okToReplace } from '../common/replaceExpedition';
@@ -75,7 +77,7 @@ const OUTCOME_TEXT: Record<string, { title: string; text: string; cls: string; e
     title: 'Life support exhausted',
     text: 'The expedition ran out of supplies.',
     cls: 'red',
-    echo: 'Moving everyone to deep cryo on the last of the power. Someone will find the beacon. Someone always finds the beacon.',
+    echo: 'Moving everyone to deep cryo on the last of the power. The beacon carries our names and observations. Rescue is uncertain; the record is preserved.',
   },
 };
 
@@ -361,7 +363,7 @@ function Debrief() {
               {scored && (s.settings.challenges?.length ?? 0) > 0 && (
                 <>
                   <dt>Challenges (+{((challengeBonus(s)-1)*100).toFixed(0)}%)</dt>
-                  <dd title={s.settings.challenges!.map((c) => CHALLENGES[c].name).join(', ')}>{s.settings.challenges!.map((c) => CHALLENGES[c].icon).join(' ')}</dd>
+                  <dd title={s.settings.challenges!.map((c) => CHALLENGES[c].name).join(', ')}>{s.settings.challenges!.map((c) => CHALLENGES[c].name).join(', ')}</dd>
                 </>
               )}
               {s.rewindsUsed > 0 && (
@@ -518,7 +520,7 @@ function Debrief() {
             <div className="row">
               {earned.map((a) => (
                 <span key={a} className="chip" title={ACHIEVEMENTS[a].text}>
-                  {ACHIEVEMENTS[a].icon} {ACHIEVEMENTS[a].name}
+                  <Icon name="check" size={16}/> {ACHIEVEMENTS[a].name}
                 </span>
               ))}
             </div>

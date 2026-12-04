@@ -18,7 +18,7 @@ import { CruiseCorrection, correctionEpoch, type CorrectionReport } from './Crui
 import { CruiseWatch } from './CruiseWatch';
 import { LessonModal } from '../tutorial/Tutorial';
 import { ArrivalRoutes } from './ArrivalRoutes';
-import { TransferKey, TransferMap } from './TransferMap';
+import { GiantEncounter, TransferKey, TransferMap } from './TransferMap';
 
 export function Flight() {
   const outcome = useGame(s => s.outcome);
@@ -89,6 +89,7 @@ export function Flight() {
         </section>
         <TransferMap outcome={outcome} sys={sys} at={nav.coast.at} />
         <TransferKey outcome={outcome} />
+        <GiantEncounter outcome={outcome} sys={sys} at={nav.coast.at} />
       </div>
       {training}
     </main>;
@@ -147,9 +148,9 @@ function FlightPlayback({ outcome, skipped }: { outcome: Outcome; skipped: boole
   }
   if (routesOpen) return <ArrivalRoutes outcome={outcome} options={options} sys={sys} onChoose={conclude} onClose={() => setRoutesOpen(false)} />;
   const at = from + elapsed * progress;
-  return <div className="screen">
+  return <div className="screen transfer-playback">
     <TransferMap outcome={outcome} sys={sys} at={at} fullscreen />
-    <div className="flight-map-key panel panel-pad"><TransferKey outcome={outcome} /><span className="muted">Mission day {dayNumber(at)}</span></div>
+    <div className="flight-map-key panel panel-pad"><TransferKey outcome={outcome} /><span className="muted">Mission day {dayNumber(at)}</span><GiantEncounter outcome={outcome} sys={sys} at={at} /></div>
     <div className="echo panel panel-pad" style={{ bottom: 'calc(30px + var(--safe-bottom))' }}>
       <div className="avatar" />
       <div style={{ flex: 1 }}>

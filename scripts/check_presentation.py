@@ -127,14 +127,23 @@ with sync_playwright() as p:
  over.tap();assert over.get_attribute('aria-pressed')=='true' and up.get_attribute('aria-pressed')=='false'
  page.get_by_role('button',name='Access',exact=True).tap();page.get_by_role('button',name='Close',exact=True).tap()
  assert over.get_attribute('aria-pressed')=='false';assert page.get_by_role('button',name='Ready to fly',exact=True).is_visible()
- telemetry=page.get_by_role('region',name='Flight telemetry · scroll for all readings',exact=True)
- telemetry.focus();page.keyboard.press('ArrowDown');page.wait_for_timeout(180);assert telemetry.evaluate('(e)=>e.scrollTop')>0
+ # The redesigned deck keeps critical values in view; optional full telemetry
+ # opens in a keyboard-contained reading dialog with the flight paused.
+ primary=page.get_by_role('region',name='Primary flight instruments',exact=True)
+ assert primary.is_visible() and primary.locator('dd').count()>=5
+ page.get_by_role('button',name='Flight data',exact=True).click()
+ data=page.get_by_role('dialog',name='Flight data',exact=True)
+ assert data.is_visible() and data.locator('dd').count()>=8
+ for _ in range(12):
+  page.keyboard.press('Tab');assert page.evaluate("!!document.activeElement.closest('[role=dialog]')")
+ page.get_by_role('button',name='Back to paused flight',exact=True).click()
+ assert page.get_by_role('button',name='Ready to fly',exact=True).is_visible()
  for width,height in [(390,844),(844,390),(320,740)]:
   page.set_viewport_size({'width':width,'height':height});page.wait_for_timeout(180)
   clipped=page.evaluate("Array.from(document.querySelectorAll('.flight-toolbar button,.prologue-hud dd,.prologue-controls button')).filter(e=>{const r=e.getBoundingClientRect();return r.x<0||r.right>innerWidth||e.scrollWidth>e.clientWidth+2}).map(e=>e.textContent)")
   assert not clipped,(width,clipped)
   page.screenshot(path=str(out/f'flight-mobile-large-{width}.png'))
- metrics['mobile_rover_and_flight_toggles']=True;metrics['flight_readouts_keyboard_and_reflow']=True
+ metrics['mobile_rover_and_flight_toggles']=True;metrics['critical_readouts_visible_and_full_data_pauses']=True;metrics['flight_readouts_keyboard_and_reflow']=True
  metrics['errors']=errors
  (out/'results.json').write_text(json.dumps(metrics,indent=2));assert not errors,errors
  b.close();print(json.dumps(metrics))

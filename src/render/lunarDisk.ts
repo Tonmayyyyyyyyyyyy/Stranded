@@ -2,11 +2,10 @@ import { lunarDiskPoint, lunarSurfaceLight, lunarView, type LunarLight } from '.
 import { mulberry32, unitHash } from '../engine/rng';
 import { unit, type Vec3 } from '../engine/vec';
 
-const SIZE = 80;
-interface MapTexture { bitmap: HTMLCanvasElement; albedo: Float32Array; time: number; seed: number; generated: number }
+interface MapTexture { bitmap: HTMLCanvasElement; albedo: Float32Array; time: number; seed: number; generated: number; size: number }
 const textures = new WeakMap<HTMLCanvasElement, MapTexture>();
 
-function lunarAlbedo(seed: number) {
+function lunarAlbedo(seed: number, SIZE: number) {
   const noise = mulberry32(seed ^ 0xa13bc92);
   const craters = Array.from({ length: 12 }, () => ({ x: noise() * 1.6 - .8, y: noise() * 1.6 - .8, r: .03 + noise() * .12 }));
   return Float32Array.from({ length: SIZE * SIZE }, (_, n) => {
@@ -26,12 +25,13 @@ function lunarAlbedo(seed: number) {
 }
 
 export function drawLunarDisk(ctx: CanvasRenderingContext2D, light: LunarLight, direction: Vec3, x: number, y: number,
-  radius: number, seed: number, at: number, now: number, paused: boolean) {
+  radius: number, seed: number, at: number, now: number, paused: boolean, blurSigma = 0) {
+  const SIZE = radius > 128 ? 512 : radius > 64 ? 256 : 128;
   let texture = textures.get(ctx.canvas);
-  if (!texture || texture.seed !== seed) {
+  if (!texture || texture.seed !== seed || texture.size !== SIZE) {
     const bitmap = document.createElement('canvas');
     bitmap.width = bitmap.height = SIZE;
-    texture = { bitmap, albedo: lunarAlbedo(seed), time: NaN, seed, generated: -Infinity };
+    texture = { bitmap, albedo: lunarAlbedo(seed, SIZE), size: SIZE, time: NaN, seed, generated: -Infinity };
     textures.set(ctx.canvas, texture);
   }
   if (texture.time !== at && (paused || now - texture.generated >= 85)) {
@@ -57,5 +57,8 @@ export function drawLunarDisk(ctx: CanvasRenderingContext2D, light: LunarLight, 
     texture.time = at;
     texture.generated = now;
   }
+  ctx.save();
+  if (blurSigma >= .35) ctx.filter = `blur(${blurSigma.toFixed(2)}px)`;
   ctx.drawImage(texture.bitmap, x - radius, y - radius, 2 * radius, 2 * radius);
+  ctx.restore();
 }

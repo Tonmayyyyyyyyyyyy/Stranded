@@ -60,6 +60,8 @@ with sync_playwright() as playwright:
         live = page.get_by_role('img', name=re.compile('^Telescope;'))
         keep = watch.get_by_role('button', name='Keep phase view')
         expect(watch.get_by_text('Crescent', exact=True)).to_be_visible()
+        page.wait_for_timeout(180)
+        page.screenshot(path=str(out / f'crescent-{width}.png'))
         # Rendered brightness must be stronger on the Sun-facing half of the eyepiece.
         contrast = live.evaluate("""(c, phase) => {
             const w = c.width, h = c.height, cx = w / 2, cy = h / 2;
@@ -67,10 +69,14 @@ with sync_playwright() as playwright:
             const edge = Math.round(Math.min(w, h) * 0.18);
             const data = ctx.getImageData(Math.floor(cx-edge), Math.floor(cy-edge), 2*edge, 2*edge).data;
             const sides = [0,0];
+            const bg=ctx.getImageData(5,Math.floor(cy),1,1).data;
+            const backgroundRedToBlue=bg[0]/Math.max(1,bg[2]);
             for (let i = 0; i < data.length; i += 4) {
                 const px = i / 4 % (2*edge) - edge, py = Math.floor(i / 4 / (2*edge)) - edge;
                 const side = Number(px * phase.limbX + py * phase.limbY >= 0);
-                sides[side] += Math.max(0, data[i+2] - 2*data[i] - 45);
+                // Isolate the planet's neutral cloud/land signal from the blue
+                // daylight field, without requiring a saturated blue albedo.
+                sides[side] += Math.max(0,data[i]-data[i+2]*backgroundRedToBlue-2);
             }
             return sides;
         }""", chosen['crescent'])

@@ -1,3 +1,5 @@
+import { ScienceTask } from '../common/ScienceTask';
+import { ViewLabel } from '../common/ViewLabel';
 import { batteryRoundTripBaselineKm, remoteRoverTrip } from '../../game/surfaceTravel';
 import { siteLocation } from '../../engine/flightSites';
 import { useMemo, useEffect, useRef, useState } from 'react';
@@ -137,7 +139,7 @@ export function Rover() {
   }, [p]);
 
   return (
-    <div className="tool">
+    <div className="tool science-tool">
       <div className="tool-stage parallax-stage" data-tut="rover-stage">
         <div className="parallax-exposure">
         {cap ? (
@@ -203,7 +205,8 @@ export function Rover() {
                 const x = w / 2 + m.x * k;
                 const y = h / 2 + m.y * k;
                 ctx.strokeStyle = key === 'A' ? '#6cf0ff' : '#ffc46b';
-                ctx.lineWidth = 1.5 * dpr;
+                ctx.lineWidth = (key === frame ? 2.2 : 1) * dpr;
+                ctx.setLineDash(key === frame ? [] : [3*dpr,3*dpr]);
                 ctx.beginPath();
                 ctx.arc(x, y, 6 * dpr, 0, Math.PI * 2);
                 ctx.moveTo(x - 14 * dpr, y);
@@ -214,7 +217,8 @@ export function Rover() {
                 ctx.lineTo(x, y - 7 * dpr);
                 ctx.moveTo(x, y + 7 * dpr);
                 ctx.lineTo(x, y + 14 * dpr);
-                ctx.stroke();
+                ctx.stroke();ctx.setLineDash([]);
+                ctx.font=`600 ${12*s.accessibility.textSize*dpr}px Inter`;ctx.fillStyle=key === 'A' ? '#6cf0ff' : '#ffc46b';ctx.fillText(key,x+10*dpr,y-10*dpr);
               }
             }}
           />
@@ -226,12 +230,13 @@ export function Rover() {
           <button className="btn small" aria-pressed={frame === 'A' && !blink} onClick={() => show('A')}>Mark in A</button>
           <button className="btn small" aria-pressed={frame === 'B' && !blink} onClick={() => show('B')}>Mark in B</button>
           <button className="btn small" onClick={() => setBlink((value) => !value)}>{blink ? 'Pause blink' : 'Play blink'}</button>
-          <span className="faint" data-camera-frame={frame}>{frame} · {blink ? 'blinking' : 'frozen'} · expedition day {fmt(cap.at / DAY + 1, 3)} · {frame === 'A' ? 'camp telescope' : 'rover camera'}</span>
+          <ViewLabel kind="recorded">Captured pair · same instant</ViewLabel><span className="faint" data-camera-frame={frame}>{frame} · {blink ? 'blinking' : 'frozen'} · expedition day {fmt(cap.at / DAY + 1, 3)} · {frame === 'A' ? 'camp telescope' : 'rover camera'}</span>
         </div>}
       </div>
 
       <div className="tool-side">
         <ToolHeader title="Rover & parallax" sub={`Two sites, one instant: the ${what} shifts against the distant stars. The shift gives the distance.`} />
+        <ScienceTask step={cap ? '3 · Compare the recorded pair' : driving ? '1 · Establish the baseline' : '2 · Capture a common instant'} action={cap ? 'Mark the same image centre in A and B' : driving ? 'Let the rover reach its station' : 'Choose a baseline, then take both images'} detail={cap ? 'Magnification changes the view, not the measured angular separation. Your manual marks determine the result.' : 'Both sites must have a usable view. The transverse component of your baseline sets the useful parallax scale.'} state={cap ? 'recorded' : undefined} />
         <SavedOuting useSite={setTarget} target={target} driving={driving} />
         <div className="panel panel-pad stack" data-tut="rover-drive">
           <b>1 · Position the rover</b>

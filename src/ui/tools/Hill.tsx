@@ -1,3 +1,5 @@
+import { presentation } from '../../game/accessibility';
+import { ScienceTask } from '../common/ScienceTask';
 import { presentationNow } from '../../game/presentationPause';
 import { focusAndReveal } from '../common/focus';
 import { RadiusCrossCheck } from '../common/RadiusCrossCheck';
@@ -117,7 +119,7 @@ export function Hill() {
   };
 
   return (
-    <div className="tool">
+    <div className="tool science-tool">
       <div className="tool-stage" data-tut="hill-stage">
         <CanvasView
           tabIndex={0} role="img" aria-label="Horizon instrument; arrows adjust pitch, plus or minus zoom, Space braces, Enter reads"
@@ -206,13 +208,16 @@ export function Hill() {
             // Elevation scale relative to the instrument's own level.
             const step = pickStep(4 / zoom);
             ctx.fillStyle = 'rgba(255,255,255,0.75)';
-            ctx.font = `${11 * dpr}px JetBrains Mono`;
+            ctx.font = `${12 * presentation.textSize * dpr}px JetBrains Mono`;
             ctx.textAlign = 'right';
             for (let e = Math.floor((V.pitch - 2 / zoom) / step) * step; e <= V.pitch + 2 / zoom; e += step) {
               const y = hp / 2 - (e - V.pitch) * ppd;
               ctx.fillRect(w - 46 * dpr, y, 14 * dpr, dpr);
               ctx.fillText(`${e.toFixed(step < 0.01 ? 3 : 2)}°`, w - 50 * dpr, y + 4 * dpr);
             }
+            // Machined field rim: outside the aiming centre and scale.
+            ctx.strokeStyle='rgba(32,43,49,.9)';ctx.lineWidth=7*dpr;ctx.strokeRect(3*dpr,3*dpr,w-6*dpr,hp-6*dpr);
+            ctx.strokeStyle='rgba(166,183,186,.34)';ctx.lineWidth=dpr;ctx.strokeRect(7*dpr,7*dpr,w-14*dpr,hp-14*dpr);
             // Vignette.
             const v = ctx.createRadialGradient(w / 2, hp / 2, Math.min(w, hp) * 0.35, w / 2, hp / 2, Math.max(w, hp) * 0.75);
             v.addColorStop(0, 'rgba(0,0,0,0)');
@@ -244,6 +249,8 @@ export function Hill() {
       </div>
       <div className="tool-side">
         <ToolHeader title="The hill" sub="Measure how far the horizon dips below level. The dip depends on your height and the planet’s radius." />
+        <ScienceTask step={moving ? 'Travel' : 'Aim · brace · read'} action={moving ? `Reach ${stations[moving.to].name}` : 'Align the reticle with the visible horizon'} detail="The field shows the apparent horizon. Bracing steadies your hand; it does not remove refraction." state="live" />
+        <div className="science-hill-context"><svg viewBox="0 0 76 46" aria-hidden="true"><path d="M2 40 20 29 31 31 51 8 74 40" fill="#344550" stroke="#859ca5" /><path d="M50 7v13m-5-8h11M47 20l-5 18m10-18 7 18" stroke="#c9d3d6" fill="none" /></svg><span>{stations[at].name} · eye {fmt(h,1)} m above camp<br/>Elevation view · field {fmt(4/zoom,2)}° high</span></div>
         {shadowAvailable(sys) && <button className="btn small" onClick={() => s.go('gnomon')}>Alternative: two-site noon shadows</button>}
         <div className="panel panel-pad stack" aria-label="Horizon conditions">
           <b>Air and refraction</b>

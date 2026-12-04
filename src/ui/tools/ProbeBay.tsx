@@ -1,3 +1,5 @@
+import { ScienceTask } from '../common/ScienceTask';
+import { ViewLabel } from '../common/ViewLabel';
 // Chapter 2: weigh the moonless blue planet with a flyby. Choose how close
 // the probe should pass (using your own measured radius), launch it, then read
 // its radio Doppler speed — far away and at closest approach — and its radar
@@ -72,7 +74,8 @@ export function ProbeBay() {
     }, { pauseOnArrival: true });
   }
 
-  const samples = useMemo(() => p ? receivedProbeSamples(sys, p, t).map((q) => ({ x: slog(q.hours), y: q.speed / 1000 })) : [], [sys, p, t]);
+  const received = useMemo(() => p ? receivedProbeSamples(sys, p, t) : [], [sys, p, t]);
+  const samples = useMemo(() => received.map((q) => ({ x: slog(q.hours), y: q.speed / 1000 })), [received]);
   const sel = band ? samples.filter((q) => q.x >= band[0] && q.x <= band[1]) : [];
   const mean = sel.length ? sel.reduce((a, q) => a + q.y, 0) / sel.length : null;
   // Use scatter and the observed trend within this band as a local guide.
@@ -86,14 +89,14 @@ export function ProbeBay() {
   const altKm = alt === null ? null : alt / 1000;
 
   return (
-    <div className="tool probe-bay">
+    <div className="tool probe-bay science-tool">
       <div className="tool-stage" style={{ background: 'radial-gradient(ellipse at 50% 40%, #142040 0%, #05070f 70%)' }}>
         <div className="probe-chart-region">
           {samples.length > 0 ? (
             <div style={{ width: '100%', maxWidth: 760 }}>
               <Chart
                 ariaLabel="Recorded probe Doppler samples"
-                series={[{ pts: samples, color: '#6cc4ff', kind: 'dots', faded: (q) => !!band && (q.x < band[0] || q.x > band[1]) }]}
+                series={[{label:'Received Doppler-derived speeds',meaning:'observations', pts: samples, color: '#6cc4ff', kind: 'dots', faded: (q) => !!band && (q.x < band[0] || q.x > band[1]) }]}
                 xLabel={p?.windows ? "hours from planned pass (log scale)" : "hours from closest approach (log scale)"}
                 xFmt={(x) => fmt(hoursAt(x), Math.abs(hoursAt(x)) < 1 ? 2 : 0)}
                 xInput={{ toDisplay: hoursAt, fromDisplay: slog }}
@@ -109,17 +112,18 @@ export function ProbeBay() {
               </div>
             </div>
           ) : (
-            <div className="muted" style={{ textAlign: 'center', maxWidth: 420 }}>
+            <div className="science-probe-instrument"><ViewLabel kind="schematic">Aim geometry · not a predicted trajectory</ViewLabel><svg viewBox="0 0 640 250" role="img" aria-label={`Planned flyby aim ${fmt(aimR,2)} times your planet radius; true navigation scatter is unknown`}><defs><radialGradient id="probe-plan-material"><stop stopColor="#a9b9bf"/><stop offset=".5" stopColor="#647b86"/><stop offset="1" stopColor="#263741"/></radialGradient></defs><path d="M30 204H610M320 24V226" stroke="#536b7d" strokeDasharray="4 7"/><circle cx="320" cy="204" r="28" fill="url(#probe-plan-material)" stroke="#9ab0ba"/><path d={`M100 ${204-aimR*28}H535`} stroke="#91b4c6" strokeDasharray="7 5"/><path d={`M357 204V${204-aimR*28}m-6 0h12M351 204h12`} stroke="#e1c187" fill="none"/><text x="371" y={208-aimR*14} fill="#e1c187" fontSize="16">{fmt(aimR,2)} R₂</text><text x="320" y="246" fill="#b8c9d4" fontSize="14" textAnchor="middle">Your planet radius sets the planned clearance</text><g transform={`translate(108 ${204-aimR*28})`} fill="#9aabb3" stroke="#c1cbd0"><rect x="-10" y="-8" width="20" height="16" rx="2"/><path d="M-12-3H-37V3H-12M12-3H37V3H12" fill="#344d60"/><path d="M0-8V-20m-8 0h16" fill="none"/></g></svg><p>
               {!p
                 ? 'Launch the probe to open its receiver and begin listening.'
                 : lost
                   ? 'Signal lost at closest approach. The probe hit the planet — it was aimed too close.'
                   : `Waiting for telemetry. Planned pass: ${probeDate(p.arriveAt)}.`}
-            </div>
+            </p></div>
           )}
         </div>
       </div>
       <div className="tool-side">
+        <ScienceTask step={!p ? '1 · Aim and launch' : lost ? '3 · Review the recorded pass' : samples.length ? '2 · Select received samples' : '2 · Wait for the receiver window'} action={!p ? 'Choose a safe clearance using your radius estimate' : lost ? 'Use the readings received before signal loss' : samples.length ? 'Compare far-pass speed with the encounter peak' : 'Check the planned contact time'} detail="Only received samples appear in the chart. The aim schematic uses your assumptions and does not reveal the true path." state={samples.length ? 'recorded' : undefined} />
         <ToolHeader title="Probe bay" sub="No moon here. Weigh the planet by watching something fall past it." />
         <div className="panel panel-pad stack">
           <b>1 · Aim and launch</b>
@@ -154,7 +158,7 @@ export function ProbeBay() {
           <option value="current">Latest probe</option>
           {records.map((flight) => <option key={flight.launchedAt} value={String(flight.launchedAt)}>Launched {probeDate(flight.launchedAt)}</option>)}
         </select></label>}
-        {p && <ProbeListening key={p.launchedAt} probe={p} now={t} count={samples.length}
+        {p && <ProbeListening key={p.launchedAt} probe={p} now={t} count={samples.length} lastReceivedAt={received.length ? p.arriveAt + Math.round(received.at(-1)!.hours * 3600) : undefined}
           nextWindow={nextWindow} canWait={canWait} onWait={waitToNextWindow} />}
 
         {(samples.length > 0 || altKm !== null) && (

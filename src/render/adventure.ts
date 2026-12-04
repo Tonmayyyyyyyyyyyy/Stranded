@@ -1,9 +1,41 @@
 import { DEG } from '../engine/constants';
 import { unit, add, scale, type Vec3 } from '../engine/vec';
-import { eclipseOffset, ghostPosition, iceGates, isCamera, isLander, isOrbital, recorderPosition, starAltitude, stations, type AdventureState } from '../game/adventures';
+import { eclipseOffset, ghostPosition, iceGates, isCamera, isLander, isOrbital, recorderPosition, starAltitude, sunAngle, stations, type AdventureState } from '../game/adventures';
 import { makeProjector, dirFromAltAz, type Projector } from './projection';
-import { drawEquipment, surfaceTexture } from './materials';
+import { surfaceTexture } from './materials';
 import { drawStarship } from './ship';
+
+/** Enlarged survey symbols share the camp hardware's construction language.
+ * These are plan symbols, not extra simulated bodies or measured dimensions. */
+function planRover(ctx:CanvasRenderingContext2D,x:number,y:number,heading=0,scale=1) {
+  ctx.save();ctx.translate(x,y);ctx.rotate(heading);ctx.scale(scale,scale);
+  ctx.fillStyle='#151b1e';ctx.strokeStyle='#869899';ctx.lineWidth=.75;
+  for(const axle of [-6,0,6])for(const side of [-1,1]){ctx.fillRect(axle-2,side*6-2,4,4);ctx.strokeRect(axle-2,side*6-2,4,4);}
+  ctx.fillStyle='#8d948b';ctx.fillRect(-9,-5,18,10);ctx.strokeStyle='#bec5b8';ctx.strokeRect(-9,-5,18,10);
+  ctx.fillStyle='#254758';ctx.fillRect(-5,-4,10,8);ctx.strokeStyle='#7396a3';
+  for(const xx of [-2,2]){ctx.beginPath();ctx.moveTo(xx,-4);ctx.lineTo(xx,4);ctx.stroke();}
+  ctx.fillStyle='#d2d5c8';ctx.fillRect(6,-2,5,4);ctx.fillStyle='#1c282d';ctx.fillRect(9,-1,2,2);ctx.restore();
+}
+function habitat(ctx:CanvasRenderingContext2D,x:number,y:number) {
+  ctx.fillStyle='#777f7b';ctx.strokeStyle='#b8c5c1';ctx.lineWidth=1;
+  ctx.beginPath();ctx.roundRect(x-17,y-10,34,20,7);ctx.fill();ctx.stroke();
+  ctx.strokeStyle='#414f54';for(const dx of [-9,0,9]){ctx.beginPath();ctx.moveTo(x+dx,y-9);ctx.lineTo(x+dx,y+9);ctx.stroke();}
+  ctx.fillStyle='#233d4e';ctx.fillRect(x-8,y-6,16,12);ctx.fillStyle='#b7c0b6';ctx.fillRect(x+14,y-4,6,8);
+}
+function recorder(ctx:CanvasRenderingContext2D,x:number,y:number) {
+  ctx.fillStyle='#909f9e';ctx.strokeStyle='#c0ccca';ctx.lineWidth=1;ctx.fillRect(x-6,y-4,12,8);ctx.strokeRect(x-6,y-4,12,8);
+  ctx.fillStyle='#243c49';ctx.fillRect(x-3,y-2,6,3);ctx.strokeStyle='#9badae';ctx.beginPath();ctx.moveTo(x+5,y-4);ctx.lineTo(x+9,y-10);ctx.stroke();
+}
+function receiver(ctx:CanvasRenderingContext2D,x:number,y:number,bearing=90) {
+  ctx.save();ctx.translate(x,y);ctx.rotate((bearing-90)*DEG);ctx.strokeStyle='#b2c2c1';ctx.lineWidth=1.4;
+  ctx.beginPath();ctx.moveTo(-5,0);ctx.lineTo(10,0);ctx.moveTo(7,-7);ctx.quadraticCurveTo(-3,0,7,7);ctx.stroke();
+  ctx.beginPath();ctx.arc(-5,0,3,0,Math.PI*2);ctx.fillStyle='#748a91';ctx.fill();ctx.restore();
+}
+function coreTray(ctx:CanvasRenderingContext2D,x:number,y:number,integrity:number) {
+  ctx.fillStyle='#4e6366';ctx.strokeStyle='#bac8bd';ctx.lineWidth=1;ctx.fillRect(x-8,y-5,16,10);ctx.strokeRect(x-8,y-5,16,10);
+  // Integrity is the actual exercise limit; no invented plant growth.
+  ctx.fillStyle=integrity>0?'#a9c4b4':'#766f65';for(const xx of [-4,0,4])ctx.fillRect(x+xx-1,y-3,2,6);
+}
 
 export const ADVENTURE_FIELD = 14 * DEG;
 export const TRAINING_STAR_RADIUS = .25 * DEG;
@@ -46,7 +78,7 @@ export function drawAdventureCamera(ctx:CanvasRenderingContext2D,w:number,h:numb
   if(!buffer){buffer=document.createElement('canvas');cameraBuffers.set(ctx.canvas,buffer);}
   if(buffer.width!==w||buffer.height!==h){buffer.width=w;buffer.height=h;}
   const c=buffer.getContext('2d')!,{P,star,moon}=adventureCamera(s,w,h),eclipse=s.id==='eclipse-chase';
-  const p=P.project(star),alt=starAltitude(s),dpr=w/600;
+  const p=P.project(star),alt=starAltitude(s),dpr=w/(ctx.canvas.clientWidth||w);
   if(eclipse){
     c.fillStyle='#030507';c.fillRect(0,0,w,h);
     disk(c,P,star,TRAINING_STAR_RADIUS,'#e3e0ce');
@@ -67,7 +99,21 @@ export function drawAdventureCamera(ctx:CanvasRenderingContext2D,w:number,h:numb
       }
       c.lineTo(w,h);c.closePath();
       const soil=c.createLinearGradient(0,yH,0,h);soil.addColorStop(0,['#706c66','#55534e','#42433f'][layer]);soil.addColorStop(1,'#202925');c.fillStyle=soil;c.fill();
-      c.save();c.clip();surfaceTexture(c,layer===2?'regolith':'rock',{x:0,y:0,width:w,height:h},w*(.3+layer*.15),-s.aim*P.scale*DEG,yH,.45+layer*.13,.7);c.restore();
+      c.save();c.clip();
+      surfaceTexture(c,layer===2?'regolith':'rock',{x:0,y:0,width:w,height:h},w*(.3+layer*.15),-s.aim*P.scale*DEG,yH,.38+layer*.09,.7);
+      // Broad geological structure follows the same seeded angular landscape.
+      // It adds no ridge or sky body and cannot move eclipse contacts.
+      c.strokeStyle=layer===0?'#d0c1a20f':'#141b1a26';c.lineWidth=Math.max(1,dpr*(1+layer));
+      for(let band=0;band<7;band++){
+        c.beginPath();
+        for(let i=0;i<=80;i++){
+          const az=(s.aim-10+i*.25)*DEG;
+          const altitude=(-.1-band*.045+.025*Math.sin(az*42+s.seed+band)) * DEG;
+          const q=P.project(dirFromAltAz(altitude,az));if(q)i?c.lineTo(q.x,q.y):c.moveTo(q.x,q.y);
+        }
+        c.stroke();
+      }
+      c.restore();
     }
     // Stable angular terrain/pointing; no extra planets, invented stars or
     // altered contact geometry are painted in to manufacture a reward.
@@ -93,6 +139,7 @@ export function drawAdventureCamera(ctx:CanvasRenderingContext2D,w:number,h:numb
  * Positions, gates, shadow edge and path use the actual scenario coordinates. */
 export function drawAdventureField(ctx:CanvasRenderingContext2D,w:number,h:number,s:AdventureState,labels=true,thrust=0) {
   ctx.save();ctx.scale(w/600,h/400);
+  const cssWidth=ctx.canvas.clientWidth||w,labelScale=Math.max(1,600/cssWidth),compact=cssWidth<520;
   const land=isLander(s),orbital=isOrbital(s);
   ctx.fillStyle=land||orbital?'#080e17':'#434944';ctx.fillRect(0,0,600,400);
   if(!land&&!orbital){
@@ -107,35 +154,69 @@ export function drawAdventureField(ctx:CanvasRenderingContext2D,w:number,h:numbe
   ctx.strokeStyle='#acbfc422';ctx.lineWidth=.65;ctx.beginPath();for(let x=50;x<600;x+=50){ctx.moveTo(x,15);ctx.lineTo(x,365)}for(let y=50;y<365;y+=50){ctx.moveTo(15,y);ctx.lineTo(585,y)}ctx.stroke();
   ctx.setLineDash([5,7]);ctx.strokeStyle='#acb7b480';ctx.strokeRect(15,15,570,350);ctx.setLineDash([]);
   const marker=(x:number,y:number,text:string,color='#e4c598')=>{
-    ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,16,0,Math.PI*2);ctx.stroke();ctx.fillStyle=color;ctx.font='12px sans-serif';ctx.textAlign='center';if(labels)ctx.fillText(text,x,y-22);
+    ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,16,0,Math.PI*2);ctx.stroke();ctx.fillStyle=color;ctx.font=`${12*labelScale}px sans-serif`;ctx.textAlign='center';if(labels)ctx.fillText(text,x,y-22);
   };
   if(s.id==='last-light'){
     const edge=Math.max(15,Math.min(585,610-s.t*1.3));ctx.fillStyle='#02070bd1';ctx.fillRect(edge,15,585-edge,350);marker(270,65,'Ridge charger','#abc7b4');
   }
   ctx.strokeStyle='#a5bcba80';ctx.lineWidth=.7;ctx.beginPath();s.trace.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.stroke();
-  if(!land)marker(60,300,orbital?'Origin port':'Camp');
-  if((s.id==='last-light'||s.id==='glass-garden')&&s.stage===0){marker(500,170,s.id==='last-light'?'Rover':'Greenhouse');drawEquipment(ctx,s.id==='last-light'?'rover':'habitat',482,148,36,36);}
+  if(!land){
+    marker(60,300,orbital?'Origin port':'Camp');
+    if(orbital){ctx.strokeStyle='#a4bfc4';ctx.lineWidth=3;ctx.strokeRect(43,291,23,18);ctx.fillStyle='#344b57';ctx.fillRect(44,292,18,16);ctx.strokeStyle='#ccd5ce';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(67,295);ctx.lineTo(76,295);ctx.moveTo(67,305);ctx.lineTo(76,305);ctx.stroke();}
+    else habitat(ctx,60,300);
+  }
+  if(s.id==='last-light'){
+    // The charger is a mapped apparatus, not an invented sunlight source.
+    ctx.fillStyle='#294653';ctx.strokeStyle='#a2b8ba';ctx.lineWidth=1;ctx.fillRect(255,59,30,12);ctx.strokeRect(255,59,30,12);
+    ctx.beginPath();ctx.moveTo(270,59);ctx.lineTo(270,71);ctx.stroke();
+    if(s.stage===0){marker(500,170,'Stranded rover');planRover(ctx,500,170);}
+  }
+  if(s.id==='glass-garden'){
+    marker(500,170,'Greenhouse');habitat(ctx,500,170);if(s.stage===0)coreTray(ctx,500,170,s.integrity);
+  }
   if(s.id==='ghost-signal'){
-    stations.forEach((p,i)=>marker(p.x,p.y,`${i<s.stage?'✓ ':''}Station ${i+1}`,i===s.stage?'#e4c598':'#9caaa9'));
+    stations.forEach((p,i)=>{marker(p.x,p.y,`${i<s.stage?'✓ ':''}Station ${i+1}`,i===s.stage?'#e4c598':'#9caaa9');ctx.fillStyle='#7f9294';ctx.fillRect(p.x-3,p.y-3,6,6);});
     ctx.strokeStyle='#9dbfb5';ctx.setLineDash([4,5]);s.bearings.forEach(b=>{ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(b.x+600*Math.sin(b.angle*DEG),b.y-600*Math.cos(b.angle*DEG));ctx.stroke()});ctx.setLineDash([]);
-    if(s.stage>=3){const p=ghostPosition(s);marker(p.x,p.y,'Source');}
+    if(s.stage>=3&&!s.done){const p=ghostPosition(s);marker(p.x,p.y,'Decoded beacon');recorder(ctx,p.x,p.y);}
   }
-  if(isCamera(s))marker(390,105,'Observation ridge');
-  if(s.id==='blue-crossing'){iceGates.forEach((p,i)=>marker(p.x,p.y,`${i<s.stage?'✓ ':''}Gate ${i+1}`,i===s.stage?'#e4c598':'#9caaa9'));marker(550,90,'Shelter');}
+  if(isCamera(s)){marker(390,105,'Observation ridge');ctx.strokeStyle='#a7b8b3';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(383,113);ctx.lineTo(390,101);ctx.lineTo(397,113);ctx.stroke();}
+  if(s.id==='blue-crossing'){
+    iceGates.forEach((p,i)=>{marker(p.x,p.y,`${i<s.stage?'✓ ':''}Gate ${i+1}`,i===s.stage?'#e4c598':'#9caaa9');ctx.fillStyle='#81b5cc';ctx.fillRect(p.x-17,p.y-4,3,8);ctx.fillRect(p.x+14,p.y-4,3,8);});
+    marker(550,90,'Shelter');habitat(ctx,550,90);
+  }
   if(s.id==='quiet-grid'){
-    if(s.stage===0)marker(190,290,'Connector');marker(440,100,'Solar array');ctx.save();ctx.translate(440,100);ctx.rotate(s.aim*DEG);ctx.fillStyle='#243f50';ctx.fillRect(-22,-12,44,24);ctx.strokeStyle='#9aaab0';ctx.strokeRect(-22,-12,44,24);ctx.beginPath();ctx.moveTo(0,-12);ctx.lineTo(0,12);ctx.stroke();ctx.restore();
+    if(s.stage===0){marker(190,290,'Connector');recorder(ctx,190,290);}
+    marker(440,100,'Solar array');ctx.save();ctx.translate(440,100);ctx.rotate((s.aim-90)*DEG);ctx.fillStyle='#243f50';ctx.fillRect(-12,-22,24,44);ctx.strokeStyle='#9aaab0';ctx.strokeRect(-12,-22,24,44);
+    for(const yy of [-11,0,11]){ctx.beginPath();ctx.moveTo(-12,yy);ctx.lineTo(12,yy);ctx.stroke();}
+    ctx.strokeStyle='#a9d3d1';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(30,0);ctx.stroke();ctx.restore();
+    const sun=(sunAngle(s)-90)*DEG;ctx.strokeStyle='#d0c09b';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(440+Math.cos(sun)*44,100+Math.sin(sun)*44);ctx.lineTo(440+Math.cos(sun)*31,100+Math.sin(sun)*31);ctx.stroke();
+    ctx.fillStyle=s.stage>=2?'#b3d4c8':'#5d6968';ctx.fillRect(435,125,10,7);
   }
-  if(orbital&&s.stage===0){const p=recorderPosition(s.t);marker(p.x,p.y,'Recorder');ctx.fillStyle='#9eacae';ctx.fillRect(p.x-5,p.y-4,10,8);}
+  if(orbital&&s.stage===0){const p=recorderPosition(s.t);marker(p.x,p.y,'Recorder');recorder(ctx,p.x,p.y);}
   if(land){
     ctx.beginPath();ctx.moveTo(0,365);ctx.lineTo(600,365);ctx.lineTo(600,400);ctx.lineTo(0,400);ctx.closePath();ctx.fillStyle='#474b4a';ctx.fill();ctx.save();ctx.clip();surfaceTexture(ctx,'rock',{x:0,y:365,width:600,height:35},180,0,365,.8);ctx.restore();
     ctx.strokeStyle='#a8cbbf';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(288,363);ctx.lineTo(312,363);ctx.stroke();
+    ctx.fillStyle='#d4dbbf';for(const xx of [285,315])ctx.fillRect(xx-1,359,2,5);
     drawStarship(ctx,s.x,365-s.y*1.8,0,22,{now:s.t*1000,legs:1,shield:false,thrust:s.impulse>0?thrust:0,lights:true,shade:.35});
   }else{
-    ctx.save();ctx.translate(s.x,s.y);ctx.rotate(Math.atan2(s.vy,s.vx));
+    const heading=Math.atan2(s.vy,s.vx);
+    ctx.save();ctx.translate(s.x,s.y);ctx.rotate(heading);
     if(orbital)drawStarship(ctx,0,0,Math.PI/2,16,{now:s.t*1000,shield:false,shade:.15});
-    else {ctx.fillStyle='#172024';ctx.strokeStyle='#afc1c3';ctx.lineWidth=1;ctx.fillRect(-8,-5,16,10);ctx.strokeRect(-8,-5,16,10);ctx.fillStyle='#344e58';ctx.fillRect(2,-3,4,6);}
-    ctx.restore();ctx.strokeStyle='#e1c194';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.x+s.vx*6,s.y+s.vy*6);ctx.stroke();
+    else planRover(ctx,0,0);
+    // Payload symbols disclose only the actual pickup stage. Their offset is
+    // illustrative: this exercise has no independently integrated trailer.
+    if(s.stage>0){
+      if(s.id==='last-light'){ctx.strokeStyle='#c1c7bf';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-9,0);ctx.lineTo(-17,0);ctx.stroke();planRover(ctx,-25,0,0,.75);}
+      if(s.id==='glass-garden')coreTray(ctx,-1,0,s.integrity);
+      if(s.id==='drift-recorder'||s.id==='quiet-grid'&&s.stage===1)recorder(ctx,-8,-9);
+    }
+    ctx.restore();
+    if(s.id==='ghost-signal'){receiver(ctx,s.x,s.y,s.aim);}
+    if(isCamera(s)){
+      const aim=(s.aim-90)*DEG;ctx.strokeStyle='#b6c9c6';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.x+Math.cos(aim)*23,s.y+Math.sin(aim)*23);ctx.stroke();
+    }
+    ctx.strokeStyle='#e1c194';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.x+s.vx*6,s.y+s.vy*6);ctx.stroke();
   }
-  if(labels){ctx.fillStyle='#c0cbc8';ctx.font='10px sans-serif';ctx.textAlign='left';ctx.fillText(land?'Side view · 1.8 px/m height · vehicle enlarged':orbital?'Orbit frame · 50 m grid · vehicle markers enlarged':'Plan view · 50 m grid · north ↑ east → · vehicle markers enlarged',15,390);}
+  if(labels){ctx.fillStyle='#c0cbc8';ctx.font=`${10*labelScale}px sans-serif`;ctx.textAlign='left';ctx.fillText(land?(compact?'Side · height ×1.8 · marker enlarged':'Side view · vertical exaggeration ×1.8 · vehicle enlarged'):orbital?'Orbit frame · 50 m grid · markers enlarged':compact?'Plan · 50 m grid · markers enlarged':'Plan view · 50 m grid · north ↑ east → · vehicle markers enlarged',15,390);}
   ctx.restore();
 }

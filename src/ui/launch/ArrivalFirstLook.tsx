@@ -8,6 +8,7 @@ import type { CatalogStar } from '../../engine/sky';
 import type { SystemNames } from '../../game/atlas';
 import { fmt } from '../../game/format';
 import { LOGS } from '../../game/story';
+import { surfaceLighting } from '../../render/lighting';
 import { drawSky } from '../../render/skyDraw';
 import { buildScene } from '../../render/scene';
 import { starRGB } from '../../render/paint';
@@ -53,7 +54,7 @@ export function ArrivalFirstLook({ sys, catalog, site, at, logs, names, onClose 
           draw={({ ctx, w, h, dpr }) => {
             const scene = buildScene(sky.view, catalog, at, site);
             drawSky(ctx, { az: az * DEG, alt: alt * DEG, fov: 86 * DEG, w, h },
-              scene, catalog, terrain, { realTime: 0, starColor: starRGB(sys), starAngularRadius: sky.starRadius, targetColor: sys.features.real ? [239, 177, 130] : [255, 204, 164], targetMagnitude: sky.homeMagnitude, dpr, reduceFlicker: true });
+              scene, catalog, terrain, { realTime: 0, lighting: surfaceLighting(sky.view, scene, az * DEG, site.height ?? 0, true), starColor: starRGB(sys), starAngularRadius: sky.starRadius, targetColor: sys.features.real ? [239, 177, 130] : [255, 204, 164], targetMagnitude: sky.homeMagnitude, dpr, reduceFlicker: true });
           }} />
       </div>
       <div className="row cruise-wrap">

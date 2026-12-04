@@ -17,11 +17,9 @@ import { currentWorld, fastForward, spendTime } from '../../game/sim';
 import { useGame, type GameState } from '../../game/store';
 import { roverRange, roverReserved } from '../../game/surfaceTravel';
 import { lifeSupportEnd } from '../../game/survival';
-import { buildScene } from '../../render/scene';
-import { drawSky } from '../../render/skyDraw';
-import { starRGB } from '../../render/paint';
-import { makeLandscape } from '../../render/terrain';
-import { CanvasView } from '../common/CanvasView';
+import { solarDiagramGeometry, solarNormalAtPointer } from '../../render/solarDiagram';
+import './worldVisual.css';
+import { CanvasView, canvasPoint } from '../common/CanvasView';
 import { ToolHeader } from '../common/sheetBits';
 import { toast, useGameTime } from '../common/widgets';
 import { LessonModal } from '../tutorial/Tutorial';
@@ -70,12 +68,48 @@ export function MotionControl({ label, onMotion, disabled = false, step = 1 }: {
     }} /></label>;
 }
 
+function TrialValve({ value, onChange, disabled }: { value:number; onChange:(value:number)=>void; disabled:boolean }) {
+  const adjust = (event:React.PointerEvent<SVGSVGElement>) => {
+    if(disabled)return;
+    const rect=event.currentTarget.getBoundingClientRect();
+    const x=(event.clientX-rect.left)/rect.width*240-120, y=88-(event.clientY-rect.top)/rect.height*130;
+    onChange(Math.max(0,Math.min(100,(Math.atan2(x,y)/DEG+65)/1.3)));
+  };
+  const angle=(-65+value*1.3)*DEG;
+  return <div className="resource-valve-control">
+    <div className="field">Open the valve for a trial batch</div>
+    <svg viewBox="0 0 240 130" role="slider" aria-label="Trial batch valve lever" aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={Math.round(value)} aria-valuetext={`${Math.round(value)} percent open; trial starts at 35 percent`}
+      aria-disabled={disabled} tabIndex={disabled?-1:0}
+      onPointerDown={event=>{if(!disabled){event.currentTarget.setPointerCapture(event.pointerId);adjust(event);}}}
+      onPointerMove={event=>{if(event.currentTarget.hasPointerCapture(event.pointerId))adjust(event);}}
+      onKeyDown={event=>{
+        const next=event.key==='Home'?0:event.key==='End'?100:['ArrowRight','ArrowUp'].includes(event.key)?value+5:['ArrowLeft','ArrowDown'].includes(event.key)?value-5:undefined;
+        if(next!==undefined&&!disabled){event.preventDefault();onChange(Math.max(0,Math.min(100,next)));}
+      }}>
+      <defs><linearGradient id="trial-valve-metal" x2="0" y2="1"><stop stopColor="#b1bcbb"/><stop offset=".45" stopColor="#576f79"/><stop offset="1" stopColor="#243d4a"/></linearGradient></defs>
+      <path d="M20 103H220" stroke="#243d4a" strokeWidth="19"/>
+      <path d="M20 100H220" stroke="url(#trial-valve-metal)" strokeWidth="14"/>
+      <rect x="104" y="86" width="32" height="27" rx="5" fill="#5c7379" stroke="#b5c2bd"/>
+      <circle cx="120" cy="88" r="8" fill="#303f46" stroke="#bdc6bc"/>
+      <path d={`M120 88L${120+Math.sin(angle)*52} ${88-Math.cos(angle)*52}`} stroke="#b5c4bd" strokeWidth="6" strokeLinecap="round"/>
+      <circle cx={120+Math.sin(angle)*52} cy={88-Math.cos(angle)*52} r="9" fill="#b7a47d" stroke="#e0d5b9"/>
+      <text x="22" y="42" fill="#b8c8d1" fontSize="11">Closed</text><text x="183" y="42" fill="#b8c8d1" fontSize="11">Open</text>
+    </svg>
+    <input aria-label="Trial batch valve opening" className="resource-slider" type="range" min="0" max="100" step="1" value={value} disabled={disabled}
+      onChange={event=>onChange(event.target.valueAsNumber)}/>
+    <p className="resource-core-status">Move the lever or use arrow keys. Opening beyond 35% authorizes a batch of up to 2 kg; production still needs power and feedstock.</p>
+  </div>;
+}
+
 export function MinerControls({ sys, deposit, docked, enabled }: { sys: StarSystem; deposit: IceDeposit; docked: boolean; enabled: boolean }) {
   const s = useGame();
   const e = s.surface.economy!;
   const drilled = e.drilled[deposit.id] ?? 0;
   const depleted = rawRemaining(s, deposit) < .05;
   const depth = 2.5;
+  const survey = s.surface.surveyed?.[deposit.id]?.estimate;
+  const seamKnown = deposit.exposed || drilled >= deposit.depth;
   const drawnSeam = deposit.exposed || drilled >= deposit.depth ? deposit.depth : s.surface.surveyed?.[deposit.id]?.estimate.depth;
   const canUnload = docked && e.bin > .01 && e.water < WATER_CAPACITY;
   function work(depthRequest: number, mass: number) {
@@ -91,10 +125,34 @@ export function MinerControls({ sys, deposit, docked, enabled }: { sys: StarSyst
     if (minutes > 0) fastForward(clock.t + minutes * 60);
   }
   return <div className="stack resource-miner" aria-label="Ice extraction controls">
-    <div className="resource-cutaway" aria-hidden="true">
-      <div className="resource-drill" style={{ height: `${18 + 69 * Math.min(1, drilled / depth)}%` }} />
-      {drawnSeam !== undefined && <div className="resource-ice-seam" style={{ top: `${18 + 69 * Math.min(1, drawnSeam / depth)}%`, opacity: depleted ? .22 : .85 }} />}
+    <div className="resource-cutaway" role={enabled && !deposit.exposed ? 'slider' : 'img'}
+      aria-label={enabled && !deposit.exposed ? 'Lower drill head in the cutaway' : 'Extraction cutaway; measured seam estimates are shown as a band'}
+      aria-valuemin={enabled && !deposit.exposed ? 0 : undefined} aria-valuemax={enabled && !deposit.exposed ? depth : undefined}
+      aria-valuenow={enabled && !deposit.exposed ? drilled : undefined} aria-valuetext={enabled && !deposit.exposed ? `${fmt(drilled,2)} metres` : undefined}
+      tabIndex={enabled && !deposit.exposed ? 0 : undefined}
+      onPointerDown={event => {
+        if (!enabled || deposit.exposed) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        const rect = event.currentTarget.getBoundingClientRect();
+        work(Math.max(0, Math.min(depth, ((event.clientY-rect.top)/rect.height-.18)/.69*depth)),0);
+      }}
+      onPointerMove={event => {
+        if (!enabled || deposit.exposed || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        work(Math.max(0,Math.min(depth,((event.clientY-rect.top)/rect.height-.18)/.69*depth)),0);
+      }}
+      onKeyDown={event => {
+        if (!enabled || deposit.exposed) return;
+        const next = event.key === 'ArrowDown' ? drilled+.05 : event.key === 'ArrowUp' ? drilled-.05 : undefined;
+        if (next !== undefined) {event.preventDefault();work(Math.max(0,Math.min(depth,next)),0);}
+      }}>
+      <div className="resource-drill" style={{ height: `${18 + 69 * Math.min(1, drilled / depth)}%` }}><i className="resource-drill-head" /></div>
+      <div className="resource-depth-ruler" aria-hidden="true">{[0,.5,1,1.5,2,2.5].map(value=><span key={value} style={{top:`${18+69*value/depth}%`}}>{value.toFixed(1)} m</span>)}</div>
+      {drawnSeam !== undefined && (seamKnown ? <div className="resource-ice-seam" style={{ top: `${18 + 69 * Math.min(1, drawnSeam / depth)}%`, opacity: depleted ? .22 : .85 }} /> :
+        <div className="resource-core-estimate" style={{ top: `${18+69*Math.max(0,drawnSeam-(survey?.depthSigma??0))/depth}%`, height:`${Math.max(5,138*(survey?.depthSigma??0)/depth)}%` }} />)}
     </div>
+    <div className="resource-core-scale"><span>Extraction schematic</span><span>{depth} m depth scale</span></div>
+    <p className="resource-core-status">{drawnSeam === undefined ? 'No buried seam is drawn before sampling.' : seamKnown ? `Ice exposed at ${fmt(drawnSeam,2)} m${depleted?' · deposit exhausted':''}.` : `Core estimate ${fmt(drawnSeam,2)} ± ${fmt(survey?.depthSigma??0,2)} m; the dashed band is an estimate, not a revealed seam.`} {enabled && !deposit.exposed && 'Drag down the cutaway or use its arrow keys to lower the head.'}</p>
     <Quantity title="Rover bin" value={e.bin} max={ROVER_BIN_KG} />
     {depleted ? <p className="muted">This seam is exhausted.</p> : enabled ? <>
       {!deposit.exposed && <label className="field">Lower drill head · {fmt(drilled, 2)} m
@@ -115,56 +173,83 @@ export function MinerControls({ sys, deposit, docked, enabled }: { sys: StarSyst
   </div>;
 }
 
-function CampPowerView({ e, label }: { e: Economy; label: string }) {
-  const { system, catalog } = currentWorld();
-  const where = useMemo(() => makeLandscape(system.seed, system.hillHeight), [system]);
-  return <CanvasView className="resource-sky" role="img" aria-label={label} draw={({ ctx, w, h, dpr, now }) => {
-    const t = clock.t;
-    const scene = buildScene(system, catalog, t, system.site);
-    const az = Math.atan2(scene.sun[0], scene.sun[1]);
-    const starHeight = Math.asin(Math.max(-1, Math.min(1, scene.sun[2])));
-    drawSky(ctx, { az, alt: Math.max(12 * DEG, starHeight * .60), fov: 105 * DEG, w, h }, scene, catalog, where,
-      { realTime: now, dpr, starColor: starRGB(system), starAngularRadius: Math.asin(system.star.radius / scene.sunDist), reduceFlicker: true });
-    const ground = h * .75;
-    const x = w * .51;
-    const width = Math.min(w * .56, 380 * dpr);
-    const height = Math.max(26 * dpr, width * .20);
-    const sun = campGeneration(useGame.getState(), system, e, t);
-    const angle = e.panelAngle ?? Math.max(0, sun.sunlight);
-    const rotation = (angle - 40 * DEG) * .65;
-    ctx.fillStyle = '#111b28'; ctx.fillRect(0, ground, w, h - ground);
-    ctx.strokeStyle = '#667b91'; ctx.lineWidth = 4 * dpr;
-    for (const direction of [-1, 1]) {
-      ctx.beginPath(); ctx.moveTo(x + direction * width * .26, ground + 8 * dpr);
-      ctx.lineTo(x + direction * width * .20, ground - height * .52); ctx.stroke();
-    }
-    ctx.save(); ctx.translate(x, ground - height * .74); ctx.rotate(rotation);
-    if (sun.solar > 0) {
-      const glow = ctx.createLinearGradient(0, -height * 2, 0, 0);
-      glow.addColorStop(0, '#ffc67500'); glow.addColorStop(1, '#ffc67573');
-      ctx.strokeStyle = glow; ctx.lineWidth = 2 * dpr;
-      const travel = height * 1.35;
-      const rayAngle = Math.max(15 * DEG, Math.min(85 * DEG, sun.sunlight - rotation));
-      for (let i = 1; i <= 8; i++) {
-        const px = (i / 9 - .5) * width;
-        ctx.beginPath(); ctx.moveTo(px - Math.cos(rayAngle) * travel, -height / 2 - Math.sin(rayAngle) * travel);
-        ctx.lineTo(px, -height / 2); ctx.stroke();
-      }
-    }
-    const cells = ctx.createLinearGradient(0, -height / 2, 0, height / 2);
-    cells.addColorStop(0, '#4c73a0'); cells.addColorStop(.54, '#1d416a'); cells.addColorStop(1, '#101c37');
-    ctx.fillStyle = cells; ctx.strokeStyle = '#9db8cb'; ctx.lineWidth = 2 * dpr;
-    ctx.fillRect(-width / 2, -height / 2, width, height);
-    ctx.strokeRect(-width / 2, -height / 2, width, height);
-    ctx.strokeStyle = '#a8c7e27a'; ctx.lineWidth = dpr;
-    for (let i = 1; i < 12; i++) {
-      const px = (-.5 + i / 12) * width;
-      ctx.beginPath(); ctx.moveTo(px, -height / 2); ctx.lineTo(px, height / 2); ctx.stroke();
-    }
-    ctx.beginPath(); ctx.moveTo(-width / 2, 0); ctx.lineTo(width / 2, 0); ctx.stroke();
-    ctx.fillStyle = `rgba(193,150,94,${e.dust * .70})`; ctx.fillRect(-width / 2, -height / 2, width, height);
-    ctx.restore();
-  }} />;
+function CampPowerView({ e, label, disabled, onAngle }: { e: Economy; label: string; disabled: boolean; onAngle: (angle: number) => void }) {
+  const { system } = currentWorld();
+  const sun = campGeneration(useGame.getState(), system, e, clock.t);
+  const angle = e.panelAngle ?? Math.max(0, sun.sunlight);
+  const drag = useRef(false);
+  const pick = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (disabled) return;
+    const p = canvasPoint(event), c = event.currentTarget;
+    onAngle(solarNormalAtPointer(p.x, p.y, c.width * .40, c.height * .58));
+  };
+  return <figure className="solar-apparatus">
+    <CanvasView className="resource-solar-diagram" role="slider" tabIndex={disabled ? -1 : 0}
+      aria-label={label} aria-valuemin={0} aria-valuemax={90} aria-valuenow={Math.round(angle / DEG)}
+      aria-valuetext={`${fmt(angle / DEG, 0)} degrees panel normal; sun ${fmt(sun.sunlight / DEG, 1)} degrees; ${e.panelAngle === null ? 'automatic tracking' : 'manual'}`}
+      aria-disabled={disabled} aria-orientation="horizontal"
+      onPointerDown={event => { if (!disabled) { drag.current = true; event.currentTarget.setPointerCapture(event.pointerId); pick(event); } }}
+      onPointerMove={event => { if (drag.current) pick(event); }}
+      onPointerUp={() => { drag.current = false; }} onPointerCancel={() => { drag.current = false; }}
+      onKeyDown={event => {
+        if (disabled) return;
+        const step = (event.shiftKey ? 5 : 1) * DEG;
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? 90 * DEG :
+          ['ArrowRight', 'ArrowUp'].includes(event.key) ? angle + step : ['ArrowLeft', 'ArrowDown'].includes(event.key) ? angle - step : undefined;
+        if (next !== undefined) { event.preventDefault(); onAngle(Math.max(0, Math.min(90 * DEG, next))); }
+      }}
+      draw={({ ctx, w, h, dpr }) => {
+        const generation = campGeneration(useGame.getState(), system, e, clock.t);
+        const normalAngle = e.panelAngle ?? Math.max(0, generation.sunlight);
+        const g = solarDiagramGeometry(normalAngle, generation.sunlight);
+        const x = w * .40, y = h * .58, length = Math.min(w * .39, 240 * dpr), normalLength = h * .26;
+        ctx.fillStyle = '#101b26'; ctx.fillRect(0, 0, w, h);
+        ctx.font = `${12 * dpr}px Inter`; ctx.fillStyle = '#b8cad5'; ctx.textAlign = 'left';
+        ctx.fillText('SIDE VIEW · normal aimed toward the star', 14 * dpr, 24 * dpr);
+        ctx.strokeStyle = '#526572'; ctx.lineWidth = dpr; ctx.beginPath(); ctx.moveTo(12 * dpr, y); ctx.lineTo(w - 12 * dpr, y); ctx.stroke();
+        ctx.fillStyle = '#82939b'; ctx.fillText('horizon', w - 66 * dpr, y + 19 * dpr);
+        ctx.strokeStyle = '#6f7e87'; ctx.lineWidth = 5 * dpr; ctx.beginPath(); ctx.moveTo(x, y + h * .26); ctx.lineTo(x, y); ctx.stroke();
+        ctx.save(); ctx.translate(x, y); ctx.rotate(g.planeRotation);
+        const cells = ctx.createLinearGradient(0, -11 * dpr, 0, 11 * dpr);
+        cells.addColorStop(0, '#476884'); cells.addColorStop(.5, '#233e57'); cells.addColorStop(1, '#152a3c');
+        ctx.fillStyle = cells; ctx.fillRect(-length / 2, -10 * dpr, length, 20 * dpr);
+        ctx.strokeStyle = '#9cafb8'; ctx.lineWidth = 2 * dpr; ctx.strokeRect(-length / 2, -10 * dpr, length, 20 * dpr);
+        ctx.strokeStyle = '#6d8ea6'; ctx.lineWidth = dpr;
+        for (let i = 1; i < 10; i++) { const px = length * (i / 10 - .5); ctx.beginPath(); ctx.moveTo(px, -9 * dpr); ctx.lineTo(px, 9 * dpr); ctx.stroke(); }
+        ctx.fillStyle = `rgba(179,145,103,${e.dust * .7})`; ctx.fillRect(-length / 2, -10 * dpr, length, 20 * dpr); ctx.restore();
+        ctx.strokeStyle = '#a7d5d6'; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + g.normal.x * normalLength, y + g.normal.y * normalLength); ctx.stroke();
+        const nx = x + g.normal.x * normalLength, ny = y + g.normal.y * normalLength;
+        ctx.fillStyle = '#d0e2df'; ctx.beginPath(); ctx.arc(nx, ny, 5 * dpr, 0, Math.PI * 2); ctx.fill();
+        ctx.textAlign = 'center'; ctx.fillText(`normal ${fmt(normalAngle / DEG, 0)}°`, nx, Math.max(44 * dpr, ny - 12 * dpr));
+        if (generation.sunlight > 0) {
+          const travel = Math.min(w * .37, h * .57);
+          ctx.strokeStyle = '#dfc99c'; ctx.lineWidth = 1.5 * dpr;
+          for (const f of [-.36, 0, .36]) { const px = x + g.tangent.x * length * f, py = y + g.tangent.y * length * f;
+            ctx.beginPath(); ctx.moveTo(px + g.star.x * travel, py + g.star.y * travel); ctx.lineTo(px, py); ctx.stroke(); }
+          const sx = x + g.star.x * travel, sy = y + g.star.y * travel;
+          ctx.fillStyle = '#ddc69d'; ctx.textAlign = 'right'; ctx.fillText(`sun ${fmt(generation.sunlight / DEG, 1)}°`, Math.min(w - 12 * dpr, sx + 20 * dpr), Math.max(44 * dpr, sy - 12 * dpr));
+        }
+        ctx.fillStyle = '#bdced6'; ctx.textAlign = 'left';
+        ctx.fillText(generation.sunlight <= 0 ? 'Star below horizon · no direct solar input' : `Incidence ${fmt(g.incidence / DEG, 1)}° · ${fmt(generation.solar, 1)} kW actual output`, 14 * dpr, h - 16 * dpr);
+      }} />
+    <figcaption>Drag the normal marker to aim the array; arrow keys adjust 1°, Shift adjusts 5°. The panel face is perpendicular to its normal. {e.panelAngle === null ? 'Automatic tracking is on; a manual adjustment takes control.' : 'Manual aiming.'}</figcaption>
+  </figure>;
+}
+
+function ProcessView({ e, target = 'buffer', cell = false }: { e: Economy; target?: PlantTarget; cell?: boolean }) {
+  const mars = target === 'mars-air';
+  const plantPower = e.lastGrid.loads?.plant?.supplied ?? 0;
+  return <div className="resource-process-view" aria-label={cell ? 'Fuel cell physical flow' : 'Processing plant physical flow'}>
+    <div className="resource-process-vessel"><strong>{cell ? 'Reactants' : mars ? 'Mars air intake' : 'Water supply'}</strong>
+      <span>{cell ? `${fmt(e.cellHydrogen,2)} kg H₂ + ${fmt(e.cellOxygen,2)} kg O₂` : mars ? 'CO₂ from atmosphere' : `${fmt(e.water,1)} kg H₂O stored`}</span>
+      <span>{cell ? 'Chemical energy enters cell' : `${fmt(plantPower,2)} kW supplied to plant`}</span></div>
+    <div className="resource-process-flow" aria-hidden="true">→</div>
+    <div className="resource-process-vessel"><strong>{cell ? 'Battery + water' : mars ? 'Oxygen + exhaust' : 'Separated gases'}</strong>
+      <span>{cell ? `${fmt(e.returnWater,2)} kg water recovered` : mars ? 'O₂ retained · CO vented outside' : `${fmt(e.hydrogen,2)} kg H₂ · ${fmt(e.oxygen,2)} kg O₂ buffered`}</span>
+      <span>{cell ? `${fmt(e.cellDelivered??0,2)} kWh delivered · ${fmt(e.cellHeat??0,2)} kWh heat so far` : `Route: ${targetLabel[target]}`}</span></div>
+    <p className="resource-process-note">{cell ? 'H₂ + ½ O₂ → H₂O + electrical output + heat. Reactants are consumed; splitting the recovered water requires new electrical input.' : mars ? 'CO₂ → CO + ½ O₂. Electrical energy separates the gases; no hydrogen or water is produced by this route.' : `Electrical input splits water into hydrogen and oxygen. Per kg of water: ${fmt(H2_SHARE,3)} kg H₂ + ${fmt(O2_SHARE,3)} kg O₂. Tank routing and storage limits still apply.`}
+      {!cell && (e.order ? ` ${fmt(e.order.produced,2)} / ${fmt(e.order.amount,2)} kg delivered in this order.` : ' No plant order is running.')}</p>
+  </div>;
 }
 
 export function ResourceWorkshop() {
@@ -226,7 +311,7 @@ export function ResourceWorkshop() {
             aria-pressed={tab === station} onClick={() => setTab(station)}>{['Power deck', 'Processing plant', 'Rover and fuel cell'][index]}</button>)}
         </div>
         {tab === 'power' && <>
-          <CampPowerView e={e} label="Camp solar array at the current sun angle" />
+          <CampPowerView e={e} label="Aim the solar array normal" disabled={packed} onAngle={angle => mutate(sys, () => ({ panelAngle: angle }))} />
           <section className="panel panel-pad stack" aria-label="Camp grid status">
             <div className="resource-grid-readout">
               <div><span>Solar</span><b>{fmt(sky.solar, 1)} kW</b></div>
@@ -247,7 +332,7 @@ export function ResourceWorkshop() {
           </section>
         </>}
         {tab === 'plant' && <section className="panel panel-pad stack" aria-label="Propellant and life support stores">
-          <div className={`resource-pipes ${e.order ? 'running' : ''}`} aria-hidden="true"><span>H₂O</span><i /><span>H₂ + O₂</span><i /><span>{e.order?.target === 'air' || e.order?.target === 'mars-air' ? 'AIR' : 'TANKS'}</span></div>
+          <ProcessView e={e} target={e.order?.target ?? target} />
           <Quantity title="Main propellant equivalent" value={stores.main} max={stores.mainCapacity} tone="var(--amber)" />
           <Quantity title="Hop propellant" value={stores.hop} max={stores.hopCapacity} />
           <Quantity title="Plant buffer" value={e.hydrogen + e.oxygen} max={BUFFER_CAPACITY} tone="var(--green)" />
@@ -258,7 +343,7 @@ export function ResourceWorkshop() {
           <p className="muted">Air reserve equals {fmt(availableAir / O2_PERSON_DAY, 0)} awake person-days or about {fmt(addedAirDays(s, availableAir), 0)} days for the current crew and cryopods.{s.settings.survival ? '' : ' This mode uses the fixed expedition deadline.'}</p>
         </section>}
         {tab === 'rover' && <section className="panel panel-pad stack" aria-label="Rover charge and reactants">
-          <div className={`resource-cell-graphic ${cellEnergy(e) > 0 ? 'ready' : ''}`} aria-hidden="true"><i /><i /><i /><i /><i /></div>
+          <ProcessView e={e} cell />
           <Quantity title="Rover battery" value={s.surface.roverBattery * ROVER_KWH_PER_EQUIVALENT_M} max={roverRange(s) * ROVER_KWH_PER_EQUIVALENT_M} unit="kWh" />
           <Quantity title="Field fuel-cell reactants" value={matchedPropellant(e.cellHydrogen, e.cellOxygen)} max={CELL_CAPACITY} />
           <p>{fmt(cellEnergy(e), 2)} kWh available from the cell. {fmt(e.returnWater, 2)} kg water returns to storage when docked.</p>
@@ -270,8 +355,8 @@ export function ResourceWorkshop() {
       <div className="stack">
         {tab === 'power' && <section className="panel panel-pad stack" aria-label="Power deck controls">
           <h3>Solar array</h3>
-          <label className="field">Aim panels at the sun · {e.panelAngle === null ? 'tracking' : `${fmt(e.panelAngle / DEG, 0)}°`}
-            <input className="resource-slider" aria-label="Panel elevation" type="range" min="0" max="90" step="1"
+          <label className="field">Panel normal elevation · {e.panelAngle === null ? 'tracking' : `${fmt(e.panelAngle / DEG, 0)}°`}
+            <input className="resource-slider" aria-label="Panel normal elevation" type="range" min="0" max="90" step="1"
               value={e.panelAngle === null ? Math.max(0, sky.sunlight / DEG) : e.panelAngle / DEG}
               disabled={packed} onChange={event => { const angle = event.target.valueAsNumber * DEG; mutate(sys, () => ({ panelAngle: angle })); }} /></label>
           <div className="row between surface-wrap muted">
@@ -308,9 +393,9 @@ export function ResourceWorkshop() {
           {!e.order && <>
             <label className="field">Delivery target (kg) <input className="input" type="number" min="0" max="2000" step="1" value={amount}
               onChange={event => setAmount(Math.min(2000, Math.max(0, event.target.valueAsNumber || 0)))} /></label>
-            <label className="field">Open the valve for a trial batch
-              <input className="resource-slider" type="range" min="0" max="100" step="1" value={valve} disabled={packed || !check?.amount}
-                onChange={event => { const open = event.target.valueAsNumber; setValve(open); if (open >= 35) authorize(Math.min(check?.amount ?? 0, 2)); }} /></label>
+            <TrialValve value={valve} disabled={packed || !check?.amount} onChange={open=>{
+              setValve(open);if(open>=35)authorize(Math.min(check?.amount??0,2));
+            }}/>
             <button className="btn primary" disabled={packed || !check?.amount} onClick={() => authorize(check!.amount)}>Delegate to {CREW[dutyOperator(s,'plant')].name} until target or reserve</button>
           </>}
           {e.order && <><p role="status">{targetLabel[e.order.target]} · {fmt(e.order.produced, 2)} / {fmt(e.order.amount, 2)} kg delivered.</p>

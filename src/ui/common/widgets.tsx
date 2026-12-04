@@ -35,11 +35,12 @@ export function Modal({ children, onClose, top, className, label, access = true,
   );
 }
 
-export function Toggle({ on, onChange, label, sub }: { on: boolean; onChange: (v: boolean) => void; label: ReactNode; sub?: ReactNode }) {
+export function Toggle({ on, onChange, label, sub, disabled = false }: { on: boolean; onChange: (v: boolean) => void; label: ReactNode; sub?: ReactNode; disabled?: boolean }) {
   return (
     <button
       type="button"
       role="switch" aria-checked={on}
+      disabled={disabled}
       className="toggle btn ghost"
       style={{ width: '100%', borderRadius: 0, padding: '10px 0' }}
       onClick={() => onChange(!on)}

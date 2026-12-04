@@ -90,6 +90,7 @@ with sync_playwright() as playwright:
         page.reload(wait_until='domcontentloaded')
         page.wait_for_function('Boolean(window.__game?.getState().probe)')
         page.evaluate('__clock.paused = true; __clock.emit()')
+        page.get_by_role('button', name='Resume expedition', exact=True).click()
         expect(chart).to_be_visible()
         assert page.evaluate('__game.getState().probe') == original
 

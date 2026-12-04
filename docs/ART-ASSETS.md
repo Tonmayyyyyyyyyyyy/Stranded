@@ -14,6 +14,8 @@ The homecoming header `home-horizon.webp` was generated on 3 December 2026 as sc
 
 Scientific telescope images and adventure sky disks are procedural. Generated art supplies no apparent diameter, phase, parallax displacement, eclipse contact or measurement answer. Surface coloration on fictional planets is illustrative and static; the observing tools explain that it is not a recovered map or rotation clock.
 
+The cabin interior `src/assets/cabin-interior.webp` was generated on 4 December 2026 as decorative environment artwork for the GFX-25 pass. It is 1536 × 1024 px and 1,541,694 bytes, SHA-256 `537549030613f756c19d3d42451f84ec063ee516cf65bceb5723df602c901811`. The lossless WebP transcode was checked for identical decoded RGB pixels against `/workspace/generated_images/exec-1727bbda-fec4-492a-bcdd-5d553afca727.png`. It contains no people, instrument observations or narrative clues. Crew status, tasks and acquired objects are separate state-driven UI; the illustration does not certify berth occupancy or discovered evidence. The hashed runtime asset is included by the offline build.
+
 SHA-256:
 
 - Crew: `c6cd34655d97c058c0089964069fecfcb765a339f19d564d50abbe4e5c01e5df`

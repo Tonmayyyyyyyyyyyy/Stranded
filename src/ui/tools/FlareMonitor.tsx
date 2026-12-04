@@ -1,3 +1,6 @@
+import { ViewLabel } from '../common/ViewLabel';
+import { ObservationStrip } from '../common/ObservationStrip';
+import '../common/scienceVisual.css';
 import { currentObservationSite } from '../../game/sim';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { DAY, HOUR } from '../../engine/constants';
@@ -85,7 +88,7 @@ export function FlareMonitor({ onClose }: { onClose: () => void }) {
   }
 
   return <section ref={panel} tabIndex={-1} className="panel panel-pad stack flare-monitor" aria-label="Flare monitor">
-    <div className="row between"><b>Flare monitor</b><button className="btn small" onClick={onClose}>Back to Sky</button></div>
+    <div className="row between"><b>Flare monitor</b><ViewLabel kind="live">{clock.paused ? 'Held sky' : 'Live sky'}</ViewLabel><button className="btn small" onClick={onClose}>Back to Sky</button></div>
     <div className="flare-readout panel-inset">
       <span className="meter-label">CURRENT SKY GLOW</span>
       <strong className="mono">{glow === null ? '—' : `${glow.toFixed(2)}×`}</strong>
@@ -114,10 +117,12 @@ export function FlareMonitor({ onClose }: { onClose: () => void }) {
       </select></label>}
       <div className="flare-record stack">
         <div className="row between"><b>Recorded glow</b><span className="faint">Every 15 min</span></div>
+        <ViewLabel kind="recorded">Received sky-glow readings</ViewLabel>
+        <ObservationStrip label="Latest clear sky-glow readings" entries={shown.samples.filter(q=>q.glow!==null).map(q=>({at:q.at,label:glowLabel(q.glow)}))} />
         {segments.length > 0 ? <Chart ariaLabel="Measured sky glow during this session" height={146}
           series={[
-            { pts: [{ x: shown.samples[0].at / DAY + 1, y: 1 }, { x: shown.samples.at(-1)!.at / DAY + 1, y: 1 }], kind: 'line', color: 'transparent' },
-            ...segments.map((pts) => ({ pts, kind: pts.length > 1 ? 'line' as const : 'dots' as const, color: '#ffb372' })),
+            { label:'Session bounds · not readings',meaning:'guide',pts: [{ x: shown.samples[0].at / DAY + 1, y: 1 }, { x: shown.samples.at(-1)!.at / DAY + 1, y: 1 }], kind: 'line', color: 'transparent' },
+            ...segments.map((pts) => ({ label:'Recorded glow · clear interval',meaning:'observations' as const,pts, kind: pts.length > 1 ? 'line' as const : 'dots' as const, color: '#ffb372' })),
           ]}
           xLabel="expedition day" yLabel="sky glow (× quiet)" /> :
           <p className="faint">No clear samples in this session yet.</p>}

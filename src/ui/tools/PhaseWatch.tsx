@@ -1,3 +1,6 @@
+import { ObservationStrip } from '../common/ObservationStrip';
+import { ViewLabel } from '../common/ViewLabel';
+import '../common/scienceVisual.css';
 import { currentObservationSite } from '../../game/sim';
 import { useEffect, useRef, useState } from 'react';
 import { DAY, HOUR } from '../../engine/constants';
@@ -49,7 +52,7 @@ export function PhaseWatch({ read, onFrame, onClose }: { read: (at: number) => P
     sfx('shutter');
   }
   return <section className="panel panel-pad stack phase-watch" ref={panel} tabIndex={-1} aria-label="Planet phase watch">
-    <div className="row between"><b>Planet phase watch</b><button className="btn small" onClick={onClose}>Back to Sky</button></div>
+    <div className="row between"><b>Planet phase watch</b><ViewLabel kind="live">{clock.paused ? 'Held sky' : 'Live sky'}</ViewLabel><button className="btn small" onClick={onClose}>Back to Sky</button></div>
     <div className="panel-inset phase-status">
       <b role="status">{view.sighting ? phaseCaption(view.sighting.phase.cosine) : view.reason}</b>
       <div className="mono faint">{dateLabel(t)} expedition</div>
@@ -68,8 +71,9 @@ export function PhaseWatch({ read, onFrame, onClose }: { read: (at: number) => P
     <button className="btn primary" disabled={!canKeep} onClick={keep}>Keep phase view</button>
     {clock.rate > 60 && <p className="faint">Hold the view or slow the clock to keep it.</p>}
     {message && <div className="muted" role="status">{message}</div>}
+    <ObservationStrip label="Phase observing sequence" entries={(records??[]).map(r=>({at:r.at,label:phaseCaption(r.phase.cosine)}))} />
     {!!records?.length && <details className="measurement-help phase-gallery">
-      <summary>Saved phase views ({records.length})</summary>
+      <summary>Saved phase views ({records.length})</summary><ViewLabel kind="reconstructed">Reconstructed from saved phase and seeing</ViewLabel>
       <p>The angle from the star is rounded to the nearest half degree. Compare that angle with the shape in each image.</p>
       <div className="phase-photos">
         {records.slice().reverse().map((record) => <figure className="panel-inset phase-photo" key={record.at}>

@@ -1,3 +1,5 @@
+import { profileExaggeration } from '../../render/surfaceProfile';
+import './worldVisual.css';
 import { HandlingSummary } from '../common/HandlingSummary';
 import { CREW, dutyOperator } from '../../game/narrativeState';
 import { allocateHopFuel, hopFuelUse, hopThrustScale, reserveDebit } from '../../engine/hopFuel';
@@ -298,6 +300,7 @@ export function SurfaceMap() {
           }}
           onWheel={(e) => (view.current.span = Math.max(4e3, Math.min(REGION_WIDTH * 1.04, view.current.span * (e.deltaY > 0 ? 1.15 : 0.87))))}
           draw={({ ctx, w, h, dpr, now }) => {
+            const compact = w / dpr < 520;
             const span = view.current.span;
             const cx = view.current.cx;
             const X = (x: number) => w / 2 + ((x - cx) / span) * w;
@@ -320,6 +323,18 @@ export function SurfaceMap() {
             gr.addColorStop(1, '#2c241a');
             ctx.fillStyle = gr;
             ctx.fill();
+            // Surveyed profile axes; vertical scale varies independently of zoom.
+            ctx.font = `${11 * dpr}px Inter`; ctx.textAlign = 'left';
+            ctx.fillStyle = '#c2d1dc';
+            ctx.fillText('TERRAIN TRANSECT · south ← north →', 14 * dpr, 111 * dpr);
+            ctx.fillText(`Elevation ${compact ? 'm' : 'in m'} · vertical exaggeration ×${fmt(profileExaggeration(span, w, h, hmax), 1)}${compact ? '' : ' · vehicle symbols enlarged'}`, 14 * dpr, 130 * dpr);
+            if(compact)ctx.fillText('Vehicle symbols enlarged',14*dpr,147*dpr);
+            for (let z = -2000; z <= 6000; z += 1000) {
+              const yy = Y(z); if (yy < (compact ? 164 : 145) * dpr || yy > h - 36 * dpr) continue;
+              ctx.strokeStyle = '#c3d1dc24'; ctx.lineWidth = dpr; ctx.setLineDash([3 * dpr, 5 * dpr]);
+              ctx.beginPath(); ctx.moveTo(50 * dpr, yy); ctx.lineTo(w, yy); ctx.stroke(); ctx.setLineDash([]);
+              ctx.fillStyle = '#c2d1dc'; ctx.fillText(`${z}`, 8 * dpr, yy - 4 * dpr);
+            }
             // Site detail is shown only when there is room for the labels.
             ctx.font = `${11 * dpr}px Inter`;
             ctx.textAlign = 'center';
@@ -327,10 +342,14 @@ export function SurfaceMap() {
             for (const f of span < 80e3 ? tr.features : []) {
               const col = f.kind === 'ice' ? '#bfe6ff' : f.kind === 'hill' ? '#ffc46b' : '#5be3a4';
               ctx.fillStyle = col;
-              ctx.globalAlpha = 0.18;
-              ctx.fillRect(X(f.x0), Y(2400), X(f.x1) - X(f.x0), base - Y(2400) + h);
-              ctx.globalAlpha = 1;
-              ctx.fillText(f.kind === 'ice' ? 'Ice field' : f.kind === 'hill' ? 'Hill foot' : 'Flat plain', (X(f.x0) + X(f.x1)) / 2, Y(2300));
+              ctx.strokeStyle = col; ctx.lineWidth = 5 * dpr;
+              ctx.beginPath();
+              for (let px = Math.max(0, X(f.x0)); px <= Math.min(w, X(f.x1)); px += 3 * dpr) {
+                const yy = Y(tr.height(cx + ((px - w / 2) / w) * span)) + 3 * dpr;
+                px === Math.max(0, X(f.x0)) ? ctx.moveTo(px, yy) : ctx.lineTo(px, yy);
+              }
+              ctx.stroke();
+              if(!compact)ctx.fillText(f.kind === 'ice' ? 'Ice field' : f.kind === 'hill' ? 'Hill foot' : 'Flat plain', (X(f.x0) + X(f.x1)) / 2, Y(2300));
             }
             if (span < 80e3) {
               ctx.fillStyle = '#ffc46b';
@@ -369,7 +388,7 @@ export function SurfaceMap() {
             for (const event of weather) {
               if (event.at > t || event.end <= t) continue;
               ctx.fillStyle = event.kind === 'frost' ? '#88c9fa39' : '#e9a57135';
-              ctx.fillRect(X(event.x-event.width),0,X(event.x+event.width)-X(event.x-event.width),base);
+              ctx.fillRect(X(event.x-event.width),base+29*dpr,X(event.x+event.width)-X(event.x-event.width),6*dpr);
             }
             // Finds the scanner has seen.
             for (const f of finds) {
@@ -432,6 +451,8 @@ export function SurfaceMap() {
           <div className="row surface-wrap"><button className="btn small" onClick={() => { view.current.cx = 0; view.current.span = REGION_WIDTH * 1.04; }}>Fit region</button>
             <button className="btn small" onClick={() => { view.current.cx = campX; view.current.span = 30_000; }}>Center on camp</button>
             <button className="btn small" aria-expanded={nightFix} onClick={() => showNightFix(!nightFix)}>Night navigation</button></div>
+          <p className="muted">Surveyed meridian profile, not a plan-view map. North is to the right; height is exaggerated by the amount printed on the view.</p>
+          <div className="surface-profile-key" aria-label="Ground material legend">{Object.entries(GROUND).map(([key, material]) => <span key={key}><i style={{ '--material': material.color } as React.CSSProperties} />{material.name}</span>)}</div>
           {tr.starterTrack && <p className="muted">A graded service track links the recommended landing plain and the exposed starter seam.</p>}
           <details><summary>Choose a regional site</summary>
             <div className="surface-site-list">{REGIONAL_SITES.map(mark =>
@@ -459,7 +480,10 @@ export function SurfaceMap() {
             {target !== null && driveQuote && <div className="stack">
               <strong>Selected point · {fmt(Math.abs(target-campX)/1000,1)} km {target >= campX ? 'north' : 'south'}</strong>
               <p className="muted">{tripDescription(driveQuote)}. Rock and ledges cover about {fmt(driveQuote.rock*100,0)}% of the surveyed route. Check Surface conditions for temporary hazards.</p>
-              {returnQuote && <p className={returnQuote.reachable === false ? 'amber' : 'muted'}>Return from this waypoint · {tripDescription(returnQuote)}.</p>}
+              {returnQuote && <section className="surface-return-plan" aria-label="Return-energy forecast">
+                <div className="row between surface-wrap"><b>Return from this waypoint</b><span className={returnQuote.reachable === false ? 'amber' : 'mono'}>{returnQuote.reachable === false ? 'Return not reachable as planned' : `${fmt(returnQuote.finalCharge * ROVER_KWH_PER_EQUIVALENT_M,2)} kWh on reaching camp`}</span></div>
+                <p className={returnQuote.reachable === false ? 'amber' : 'muted'}>{tripDescription(returnQuote)}. Forecast starts after the outward leg and includes its remaining charge; changing weather or your driving can change the result.</p>
+              </section>}
               <div className="row surface-wrap">
                 <button className="btn primary small" disabled={busy || longTrip} onClick={driveManually}>Drive rover yourself</button>
                 <button className="btn small" disabled={busy || longTrip || driveQuote.reachable === false || !tripSeconds(driveQuote)} onClick={drive}>Auto-drive rover</button>

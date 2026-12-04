@@ -1,3 +1,6 @@
+import { ViewLabel } from '../common/ViewLabel';
+import { ObservationStrip } from '../common/ObservationStrip';
+import '../common/scienceVisual.css';
 import { currentObservationSite } from '../../game/sim';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DAY, HOUR } from '../../engine/constants';
@@ -95,7 +98,7 @@ export function OccultationWatch({ read, onCentre, onWiden, onClose }: { read: (
   }
 
   return <section ref={panel} tabIndex={-1} className="panel panel-pad stack moon-watch" aria-label="Moon occultation watch">
-    <div className="row between"><b>Moon occultation watch</b><button className="btn small" onClick={onClose}>Back to moon chart</button></div>
+    <div className="row between"><b>Moon occultation watch</b><ViewLabel kind="live">{clock.paused ? 'Held sky' : 'Live sky'}</ViewLabel><button className="btn small" onClick={onClose}>Back to moon chart</button></div>
     <div aria-label="Live moon image" className="panel-inset">
       <b role="status">{view.image ? VIEWS[view.image] : view.reason}</b>
       <div className="mono muted">{timeLabel(t)}</div>
@@ -124,6 +127,7 @@ export function OccultationWatch({ read, onCentre, onWiden, onClose }: { read: (
       </> : <p>Use the tracker to look for the moon passing through zero east–west offset. A fresh recorded crossing and a period on your progress sheet let the watch estimate a broad window.</p>}
       <p>Step forward in larger jumps while scouting and use small steps near the limb. Each mark records the current frame. Keep a visible and hidden frame within one hour on each side of the same event. Normal expedition time and supplies pass as you step.</p>
     </details>
+    <ObservationStrip label="Recorded occultation contacts" entries={records.flatMap(r=>[{at:r.visible,label:'Last visible before disappearance'},{at:r.hidden,label:'First hidden'},{at:r.stillHidden,label:'Last hidden before return'},{at:r.returned,label:'First visible on return'}])} />
     <WatchLog records={records} manual={hasChallenge(s, 'handFit')} sheetPeriod={s.sheet.Pm?.value} />
   </section>;
 }
@@ -136,6 +140,7 @@ function WatchLog({ records, manual, sheetPeriod }: { records: OccultationRecord
   const b = records.find((r) => r.visible === later) ?? records.at(-1);
   const interval = !manual && a && b ? repeatInterval(a, b, Number(cycles)) : null;
   return <details className="measurement-help"><summary>Watch log ({records.length})</summary>
+    <ViewLabel kind="recorded">Recorded visibility classifications · not pixel exposures</ViewLabel>
     <div className="stack">
       {records.slice().reverse().map((r) => <div key={r.visible} className="panel-inset stack">
         <b>{timeLabel(contactBounds(r).midpoint)} · estimated centre of watch</b>

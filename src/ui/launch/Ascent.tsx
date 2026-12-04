@@ -18,7 +18,12 @@ import { currentWorld } from '../../game/sim';
 import { useGame } from '../../game/store';
 import { drawStarship } from '../../render/ship';
 import { CanvasView } from '../common/CanvasView';
-import { useFlightDeckLayout } from '../common/useFlightDeckLayout';
+import { readFlightScene, useFlightDeckLayout } from '../common/useFlightDeckLayout';
+import { FlightReadings } from './FlightReadings';
+import { surfaceLightingAt } from '../../render/lighting';
+import { clock } from '../../game/clock';
+import './flightVisual.css';
+import { ascentSurface } from '../../render/ascentScene';
 import { FlightAssistDialog, FlightButton, FlightThrottle, FlightToolbar, useFlightControls } from '../common/FlightControls';
 import { flightSensitivity } from '../../game/flightInput';
 import { completeManualFlight, manualFlightRequired, markFlightAssisted } from '../../game/piloting';
@@ -162,12 +167,25 @@ export function Ascent() {
   }
 
   const deck = useFlightDeckLayout(done);
+  const lighting = useMemo(() => surfaceLightingAt(sys,(pending?.plan.departTime??clock.t)+telemetry.t,sys.site,Math.PI/2), [sys,pending?.plan.departTime,telemetry.t]);
   return (
     <div ref={deck} className="screen flight-screen ascent-screen" role="region" aria-label="Ascent flight" tabIndex={-1}>
       <CanvasView
-        draw={({ ctx, w, h, dpr, dt }) => {
+        draw={({ ctx, w, h, dpr, dt, now }) => {
           update(Math.min(dt, 0.05));
           const x = st.current;
+          const scene = readFlightScene(deck.current,w,h);
+          const thrust = controls.paused || assistDialog || done ? 0 : appliedThrust.current;
+          if(x.r-params.R<15000){
+            const frame=ascentSurface(ctx,w,h,dpr,sys,scene,x.r-params.R,x.th*params.R,s.camp?.x??0,lighting,now,thrust);
+            drawStarship(ctx,frame.x,frame.y,Math.PI/2-x.pitch,frame.size,{now,thrust,shield:false,legs:Math.max(0,1-(x.r-params.R)/100),lighting,
+              ambientDensity:params.rho0*Math.exp(-Math.max(0,x.r-params.R)/params.scaleH)});
+            // A local vertical scale is model telemetry, not a decorative distance guess.
+            ctx.fillStyle='#d5e1e8';ctx.strokeStyle='#a3b6c5';ctx.font=`${11*dpr}px Inter,sans-serif`;ctx.textAlign='left';
+            const bar=Math.min(scene.height*.18,100/frame.mpp), bx=scene.x+12*dpr, by=scene.y+scene.height*.75;
+            ctx.beginPath();ctx.moveTo(bx,by-bar);ctx.lineTo(bx,by);ctx.stroke();ctx.fillText(`${fmt(bar*frame.mpp,0)} m`,bx+5*dpr,by-bar*.45);
+            return;
+          }
           ctx.fillStyle = '#03050b';
           ctx.fillRect(0, 0, w, h);
           const sky = ctx.createRadialGradient(w * 0.25, h * 0.15, 0, w * 0.25, h * 0.15, Math.max(w, h));
@@ -179,9 +197,9 @@ export function Ascent() {
           }
           // Camera: zoom out as we climb.
           const span = Math.max(40e3, (x.r - params.R) * 3.2 + 30e3, 0);
-          const scale = Math.min(w, h) / span;
-          const cx = w / 2;
-          const cy = h * 0.55;
+          const scale = Math.min(scene.width, scene.height) / span;
+          const cx = scene.x + scene.width / 2;
+          const cy = scene.y + scene.height * .48;
           const sx = (r: number, th: number) => cx + (r * Math.sin(th) - (x.r * Math.sin(x.th))) * scale;
           const sy = (r: number, th: number) => cy - (r * Math.cos(th) - x.r * Math.cos(x.th)) * scale;
           // Atmosphere glow and the planet.
@@ -235,10 +253,25 @@ export function Ascent() {
           ctx.stroke();
           // Ship: pointing along pitch (above local horizontal, prograde to the right).
           const dir = x.th + Math.PI / 2 - x.pitch; // angle from "up" of the screen
-          const thrust = controls.paused || assistDialog || done ? 0 : appliedThrust.current;
-          drawStarship(ctx, cx, cy, dir, 30 * dpr, { now: performance.now(), thrust, shield: false, light: 1 });
+          drawStarship(ctx, cx, cy, dir, Math.min(48*dpr,scene.height*.28), { now, thrust, shield: false, lighting,
+            ambientDensity:params.rho0*Math.exp(-Math.max(0,x.r-params.R)/params.scaleH) });
         }}
       />
+      <div className="flight-view-label">{altitude<15000?'Live ascent · local scene reconstruction · craft enlarged':'Live flight · orbit view · craft enlarged'}</div>
+      <div className="flight-caption-slot" data-feedback-slot role="region" aria-label="Flight feedback" tabIndex={0} />
+      <FlightReadings pause={() => controls.pause(true)} values={[
+        {label:'Altitude',value:`${fmt(altitude/1000,1)} km`},
+        {label:'Speed',value:`${fmt(Math.hypot(telemetry.vr,telemetry.vt)/1000,2)} km/s`},
+        {label:'Pitch',value:`${fmt(pitch,0)}°`},
+        {label:`Load / ${ASCENT_PRESSURE_LIMIT/1000} kPa`,value:`${fmt(q/1000,1)} kPa`,tone:q>ASCENT_PRESSURE_LIMIT?'red':''},
+        {label:'High / low point',value:forecast?`${forecast.high===Infinity?'∞':fmt(forecast.high/1000,0)} / ${forecast.low<0?'below':fmt(forecast.low/1000,0)} km`:'Unavailable'},
+        {label:'Δv used',value:`${fmt(telemetry.dv/1000,2)} km/s`},
+      ]}>{close=><>
+        <p>Live telemetry and a zero-thrust, zero-drag coast estimate. This is a diagram with an enlarged craft.</p>
+        <dl className="kv"><dt>Climb / east speed</dt><dd>{fmt(telemetry.vr,0)} / {fmt(telemetry.vt,0)} m/s</dd><dt>Peak pressure</dt><dd>{fmt((telemetry.peakQ??0)/1000,1)} kPa</dd><dt>Minimum low point</dt><dd>{coastAltitude(minimumOrbit)}</dd><dt>Fuel use relative to reference</dt><dd>{fmt(telemetry.dv-baseline,0)} m/s</dd></dl>
+        {!auto&&!done&&<button className="btn" onClick={()=>{close();if(manualRequired)setAssistDialog(true);else takeOver();}}>{manualRequired?'Request ECHO rescue':'Let ECHO fly'}</button>}
+      </>}
+      </FlightReadings>
       {!done && <FlightToolbar title="Ascent · parking orbit" status={s.settings.flightPractice ? 'Practice · unscored' : manualRequired && s.piloting.assisted.length ? 'Assisted · unscored' : auto ? 'ECHO flying' : manualRequired ? 'Manual flight required' : 'Manual flight'} controls={controls}>
         <p>Dynamic pressure rises with air-relative speed. The marked load is the ship’s guidance limit. Ease the throttle near the pressure limit, then increase it as the air thins. The peak pressure remains on the instruments.</p>
         <p>Pitch is measured above the local horizon. At 90° you point up, and at 0° you point along it. The coast estimate assumes zero thrust and drag. Fuel beyond ECHO’s reference profile reduces your transfer reserve.</p>

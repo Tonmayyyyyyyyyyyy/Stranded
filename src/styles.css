@@ -1,18 +1,23 @@
 :root {
   --bg: #05070f;
-  --panel: rgba(11, 17, 32, 0.86);
-  --panel-solid: #0c1222;
-  --panel-border: rgba(150, 190, 255, 0.16);
-  --text: #e8eefc;
-  --muted: #93a2c3;
-  --faint: #5d6a88;
+  --panel: rgba(12, 21, 32, 0.95);
+  --panel-solid: #0c1520;
+  --panel-border: rgba(169, 190, 209, 0.26);
+  --text: #e8eef5;
+  --muted: #acbbcb;
+  --faint: #94a5b9;
   --blue: #6cc4ff;
   --blue-deep: #2a7fd4;
   --amber: #ffc46b;
   --green: #5be3a4;
   --red: #ff6b7d;
   --violet: #b59cff;
-  --radius: 14px;
+  --radius: 10px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
   --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --display: 'Space Grotesk', var(--font);
   --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
@@ -74,8 +79,8 @@ h1, h2, h3 { font-family: var(--display); margin: 0; letter-spacing: 0.01em; }
 .btn:hover { background: rgba(255, 255, 255, 0.12); border-color: rgba(150, 190, 255, 0.35); }
 .btn:active { transform: scale(0.97); }
 .btn:disabled { opacity: 0.4; cursor: default; transform: none; }
-.btn.primary { background: linear-gradient(180deg, #3d9cf0, #2272c4); border-color: #59b0ff; box-shadow: 0 4px 20px rgba(60, 150, 240, 0.35); }
-.btn.primary:hover { background: linear-gradient(180deg, #4eaaf8, #2a7fd4); }
+.btn.primary { background: linear-gradient(180deg, #235e80, #194764); border-color: #76badb; box-shadow: inset 0 1px 0 #c8edff26, 0 3px 12px #0004; }
+.btn.primary:hover { background: linear-gradient(180deg, #2b7095, #235574); }
 .btn.amber { background: linear-gradient(180deg, #f2b14f, #c9822a); border-color: #ffc46b; color: #1c1205; }
 .btn.danger { background: linear-gradient(180deg, #e9566a, #b53146); border-color: #ff7d8e; }
 .btn.ghost { background: transparent; border-color: transparent; }
@@ -102,6 +107,8 @@ input[type='range'] { width: 100%; accent-color: var(--blue); height: 28px; }
 }
 .hud > * { pointer-events: auto; }
 .hud-block { display: flex; align-items: center; gap: 10px; padding: 6px 12px; min-height: 48px; }
+.hud .hud-block.btn { background:var(--panel); }
+.hud .hud-block.btn:hover { background:#1c3042; }
 .hud-clock-readout, .hud-clock-readout > span { display: block; }
 .hud-time .day { font-family: var(--display); font-weight: 700; font-size: 17px; }
 .hud-time .clock { font-family: var(--mono); color: var(--muted); font-size: 13px; }
@@ -1417,6 +1424,70 @@ button:disabled { cursor: not-allowed; }
 .title-wrap .menu { min-width: 0; max-width: 100%; }
 .title-wrap .menu .btn { white-space: normal; min-width: 0; }
 
+/* Shared expedition interface: restrained surfaces, useful states, one icon family. */
+.technical-icon { display: inline-block; flex: 0 0 auto; vertical-align: middle; }
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+.toggle:disabled { opacity:1; cursor:not-allowed; }
+.toggle:disabled .switch { opacity:.55; }
+.eyebrow,.title-eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.title-eyebrow { margin-bottom: -12px; }
+.view-label { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--panel-border); border-radius: 4px; color: var(--muted); background: var(--panel-solid); font: 11px var(--font); line-height: 1.3; white-space: nowrap; }
+.view-label-mark { width: 5px; height: 5px; border: 1px solid currentColor; transform: rotate(45deg); }
+.view-label-live .view-label-mark { border-radius: 50%; transform: none; background: currentColor; }
+.school-intro { margin: 6px 0 14px; }
+.school-start { border: 1px solid #54778c; border-left: 3px solid #8dcbdf; border-radius: 6px; padding: 16px; background: linear-gradient(115deg,#142c3a,#101e2b); margin: 0 0 18px; }
+.school-start-heading { display: flex; align-items: center; gap: 12px; }
+.school-start-heading>div { flex: 1; }
+.school-start h3 { font-size: 19px; }
+.school-start p { margin: 10px 0 14px; color: var(--muted); font-size: 14px; }
+.school-start-actions { flex-wrap: wrap; }
+.school-module-heading { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 18px 0 6px; }
+.school-module-heading>span { font-size: 12px; }
+.school-reference { margin-top: 30px; padding-top: 20px; border-top: 1px solid var(--panel-border); }
+.school-reference>p { font-size: 14px; }
+.school-reference>details { margin: 8px 0; }
+.school-card { border-radius: 6px; box-shadow: none; background: #0d1925; }
+.school-card>.row:first-child .meter-label { color: #afc9d9; }
+.school-card .btn.primary { box-shadow: none; }
+.mission-disclosure,.mission-current-action,.mission-link { font: inherit; color: inherit; background: transparent; border: 0; width: 100%; text-align: left; cursor: pointer; }
+.mission-disclosure { padding: 0; gap: 8px; min-height: 40px; }
+.mission-current-action { padding: 8px 0; }
+.mission-title { display:block; font-family:var(--display); font-size:16px; font-weight:700; margin:2px 0 6px; }
+.mission-current-action>.mission-why { display: block; }
+.mission-link { display: flex; align-items: center; gap: 8px; padding: 8px 0; min-height: 36px; }
+.mission-list[hidden] { display: none; }
+.expedition-menu-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.expedition-menu-heading h2 { margin: 2px 0 0; }
+.menu-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--panel-border); }
+.menu-section>h3 { font-size: 14px; letter-spacing: .03em; margin-bottom: 10px; color: #cbdce7; }
+.menu-section .cruise-wrap { margin-bottom: 8px; }
+.menu-run-details { margin-top: 16px; }
+.menu-run-details>summary { color: var(--muted); cursor: pointer; padding: 8px 0; }
+@media (pointer: coarse) {
+  .btn { min-height:44px; }
+  .input,.field>select,.field>input:not([type=checkbox]):not([type=radio]) { min-height:44px; }
+  .btn.small,.modal-x,.title-access .btn { min-height: 44px; }
+  .modal-x { min-width: 44px; }
+  summary { min-height: 44px; align-content: center; }
+  .mission-link { min-height: 44px; }
+}
+@media (max-width: 600px) {
+  .school-start { padding: 12px; }
+  .school-start .view-label { display: none; }
+  .school-start-actions>.btn { flex: 1 1 130px; }
+  .school-start h3 { font-size: 18px; }
+  .school-filters { gap: 10px; }
+  .title-eyebrow { font-size: 10px; letter-spacing: .09em; }
+}
+@media (max-height: 520px) and (min-width: 600px) {
+  .school-start { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:16px; padding:12px; }
+  .school-start-heading,.school-start p { grid-column:1; }
+  .school-start p { margin:6px 0 0; }
+  .school-start-actions { grid-column:2; grid-row:1/3; display:grid; align-content:center; gap:6px; }
+  .school-start .view-label { display:none; }
+  .school-intro { margin:4px 0 10px; }
+}
+
 /* Keep enlarged flight text inside a readable, scrollable telemetry panel.
    Control rows keep their own space instead of covering live readouts. */
 .flight-toolbar { flex-wrap: wrap; }
@@ -1541,7 +1612,14 @@ button:disabled { cursor: not-allowed; }
 }
 .camp-scene .hotspot .stem { display:none; }
 .camp-scene .hotspot .tag { min-height:38px; display:flex; align-items:center; }
+.camp-scene .hotspot .tag { gap:7px; }
+@media(pointer:coarse) { .camp-scene .hotspot .tag { min-height:44px; } }
 .camp-stations-open { position:absolute; right:12px; top:calc(var(--hud-h) + var(--safe-top) + 10px); z-index:18; background:#102438f5; }
+.camp-toolbar { position:absolute; right:12px; top:calc(var(--hud-h) + var(--safe-top) + 10px); z-index:18; display:flex; align-items:center; gap:4px; padding:4px; background:#0c1b27f5; max-width:calc(100% - 24px); }
+.camp-toolbar .camp-stations-open { position:static; background:transparent; font-size:12px; padding-inline:10px; border-left:1px solid var(--panel-border); border-radius:0; }
+.camp-label-choice { display:flex; align-items:center; gap:6px; padding-inline:6px; font-size:12px; color:var(--muted); min-width:0; }
+.camp-label-choice select { min-width:0; min-height:36px; padding:4px; color:var(--text); background:#0c1b27; border:0; font:inherit; }
+@media(max-width:600px) { .camp-label-choice>span { display:none; }.camp-toolbar .camp-stations-open { padding-inline:8px; }.camp-toolbar { right:8px; max-width:calc(100% - 16px); } }
 .station-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); gap:10px; }
 .flight-heading { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; }
 .ascent-screen .prologue-echo { top:var(--landing-instructions-top,78px); max-height:86px; overflow:auto; touch-action:pan-y; }

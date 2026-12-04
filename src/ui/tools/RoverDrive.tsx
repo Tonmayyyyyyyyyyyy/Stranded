@@ -1,3 +1,8 @@
+import { buildScene } from '../../render/scene';
+import { drawSky } from '../../render/skyDraw';
+import { starRGB } from '../../render/paint';
+import { contactShadow, surfaceLightingAt } from '../../render/lighting';
+import './worldVisual.css';
 import { drawEquipment, surfaceTexture } from '../../render/materials';
 import { feedback } from '../../game/feedback';
 import { recordHandling } from '../../game/handlingRecords';
@@ -25,7 +30,7 @@ import { fmt } from '../../game/format';
 import { currentWorld, fastForward } from '../../game/sim';
 import { useGame } from '../../game/store';
 import { roverRange, STRIP, findsFor, terrainFor, relocateCamp, scanRoute, markSurfaceVisit } from '../../game/surface';
-import { skyColors } from '../../render/color';
+import { worldSkyColors } from '../../render/color';
 import { drawRover } from '../../render/rover';
 import { drawStarship } from '../../render/ship';
 import { CanvasView } from '../common/CanvasView';
@@ -39,7 +44,7 @@ const bumps = (x: number) => 0.1 * Math.sin(x / 2.3) + 0.05 * Math.sin(x / 0.9 +
 
 export function RoverDrive() {
   const s = useGame();
-  const { system: sys } = currentWorld();
+  const { system: sys, catalog } = currentWorld();
   const tr = useMemo(() => terrainFor(sys), [sys]);
   const finds = useMemo(() => findsFor(sys.seed), [sys]);
   const g = surfaceGravity(sys);
@@ -225,7 +230,7 @@ export function RoverDrive() {
       if (next !== notice) setNotice(next);
     }
     // Dust from the wheels.
-    if (Math.abs(S.v) > 1 && Math.random() < 0.6)
+    if (!reducedMotion && Math.abs(S.v) > 1 && Math.random() < 0.6)
       S.dust.push({ x: S.x - S.face * 1.2, y: ground(S.x) + 0.2, vx: -S.v * 0.3 + (Math.random() - 0.5), vy: Math.random() * 0.8, life: 1.2 });
     for (const p of S.dust) {
       p.x += p.vx * dtReal;
@@ -265,27 +270,22 @@ export function RoverDrive() {
           const X = (x: number) => w / 2 + (x - R.x) / mpp;
           const Y = (z: number) => gy - (z - ground(R.x)) / mpp;
           const sunAlt = starAltitude(sys, clock.t, coordinateAt(sys, campX, st.current.x)) / DEG;
-          const col = skyColors(sunAlt, !!sys.features.real);
-          const sky = ctx.createLinearGradient(0, 0, 0, gy);
-          sky.addColorStop(0, `rgb(${col.zenith.join(',')})`);
-          sky.addColorStop(1, `rgb(${col.horizon.join(',')})`);
-          ctx.fillStyle = sky;
-          ctx.fillRect(0, 0, w, h);
-          // Stars at night.
-          if (sunAlt < -8) {
-            for (let i = 0; i < 160; i++) {
-              const sx = ((Math.sin(i * 91.7) * 43758.5) % 1 + 1) % 1;
-              const sy = ((Math.sin(i * 12.3) * 23421.6) % 1 + 1) % 1;
-              ctx.fillStyle = `rgba(255,255,255,${0.3 + 0.5 * (((i * 37) % 10) / 10)})`;
-              ctx.fillRect(sx * w, sy * gy * 0.9, 1.3 * dpr, 1.3 * dpr);
-            }
-          }
+          const lighting = surfaceLightingAt(sys, clock.t, coordinateAt(sys, campX, R.x), 270 * DEG);
+          const col = worldSkyColors(sunAlt, !!sys.features.real, lighting.keyColor);
+          // The scenic driving camera shares the real local sky, so revisits
+          // and photographs do not invent a fixed decorative star field.
+          const scene = buildScene(sys, catalog, clock.t, coordinateAt(sys,campX,R.x));
+          drawSky(ctx,{az:270*DEG,alt:9*DEG,fov:100*DEG,w,h},scene,catalog,null,
+            {realTime:now,dpr,mars:!!sys.features.real,starColor:starRGB(sys),starAngularRadius:Math.asin(sys.star.radius/scene.sunDist),reduceFlicker:reducedMotion});
           // Distant ridges (parallax) and the hill, far away.
           for (const [k, par, c, amp] of [
             [1, 0.002, 0.72, 50],
             [2, 0.008, 0.85, 30],
           ] as const) {
-            ctx.fillStyle = `rgba(${col.ground.map((v) => Math.round(v * c + 18 * (1 - c))).join(',')},1)`;
+            const ridgeLight = ctx.createLinearGradient(0, gy - 180 * dpr, 0, gy + 20 * dpr);
+            ridgeLight.addColorStop(0, `rgb(${col.ground.map(v => Math.round(v * c + 20 * (1 - c))).join(',')})`);
+            ridgeLight.addColorStop(1, `rgb(${col.ground.map(v => Math.round(v * c * .6)).join(',')})`);
+            ctx.fillStyle = ridgeLight;
             ctx.beginPath();
             ctx.moveTo(0, h);
             for (let px = 0; px <= w + 8; px += 8 * dpr) {
@@ -295,6 +295,9 @@ export function RoverDrive() {
             }
             ctx.lineTo(w, h);
             ctx.fill();
+            ctx.save(); ctx.clip();
+            surfaceTexture(ctx, 'rock', {x:0,y:gy-210*dpr,width:w,height:230*dpr}, Math.max(100*dpr,w*.37), -R.x/mpp*par, gy, .25, .65);
+            ctx.restore();
           }
           // Ground.
           ctx.beginPath();
@@ -311,6 +314,22 @@ export function RoverDrive() {
           ctx.save();ctx.clip();
           surfaceTexture(ctx,surface==='ice'?'ice':surface==='sand'?'sand':surface==='scree'?'rock':'regolith',
             {x:0,y:0,width:w,height:h},Math.max(12*dpr,8/mpp),X(0),Y(0),.85,.6);
+          // Actual active conditions stay visible with motion reduced. The
+          // overlay follows the real ground and event extent, never a new ridge.
+          for(const event of alerts){
+            if(event.at>clock.t||event.end<=clock.t||event.kind==='boil-off')continue;
+            const left=Math.max(R.x-span/2,event.x-event.width),right=Math.min(R.x+span/2,event.x+event.width);
+            if(left>=right)continue;
+            if(event.kind==='frost'||event.kind==='dust'){
+              ctx.strokeStyle=event.kind==='frost'?'rgba(189,219,226,.7)':'rgba(177,142,97,.35)';ctx.lineWidth=(event.kind==='frost'?3:5)*dpr;ctx.beginPath();
+              for(let px=X(left);px<=X(right);px+=3*dpr){const wy=Y(ground(R.x+(px-w/2)*mpp))+2*dpr;px===X(left)?ctx.moveTo(px,wy):ctx.lineTo(px,wy);}ctx.stroke();
+            }else{
+              for(let cell=Math.floor(left/5);cell<=Math.ceil(right/5);cell++){
+                const wx=cell*5+Math.sin(cell*7.9)*1.8;if(wx<left||wx>right)continue;
+                const rr=(.18+Math.abs(Math.sin(cell*4.2))*.22)/mpp;ctx.fillStyle='#69716c';ctx.beginPath();ctx.moveTo(X(wx)-rr,Y(ground(wx))+rr*.3);ctx.lineTo(X(wx)-rr*.3,Y(ground(wx))-rr);ctx.lineTo(X(wx)+rr*.7,Y(ground(wx))-rr*.5);ctx.lineTo(X(wx)+rr,Y(ground(wx))+rr*.3);ctx.closePath();ctx.fill();
+              }
+            }
+          }
           ctx.restore();
           // Rocks.
           const cell = 4;
@@ -335,7 +354,8 @@ export function RoverDrive() {
           const ship = s.surface.shipX ?? campX;
           if (Math.abs(ship - R.x) < span && !(tow && s.surface.assembly === 'cradle')) {
             const shipH = 9 / mpp;
-            drawStarship(ctx, X(ship), Y(ground(ship)) - shipH * 0.47, -4 * DEG, shipH, { now, legs: 1, shield: false, lights: sunAlt < 3, shade: Math.max(0, Math.min(0.85, (6 - sunAlt) / 20)) });
+            contactShadow(ctx, X(ship), Y(ground(ship)), shipH * .48, lighting);
+            drawStarship(ctx, X(ship), Y(ground(ship)) - shipH * 0.47, -4 * DEG, shipH, { now, legs: 1, shield: false, lights: sunAlt < 3, shade: lighting.shade, light: -Math.sign(lighting.screenX || -1) });
           }
           ctx.textAlign = 'center';
           for (const f of finds) {
@@ -360,8 +380,30 @@ export function RoverDrive() {
             ctx.lineTo(fx, fy - 32 * dpr);
             ctx.fill();
           }
+          // Recognisable mapped stations belong to the same real route.
+          for (const site of REGIONAL_SITES) {
+            if (site.kind === 'edge' || Math.abs(site.x - R.x) > span * .65) continue;
+            const lx = X(site.x), ly = Y(ground(site.x)), stationSize = Math.max(30 * dpr, 2 / mpp);
+            if (site.kind === 'relay') {
+              contactShadow(ctx, lx, ly, stationSize * .4, lighting);
+              ctx.strokeStyle = '#9eacb4'; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.moveTo(lx,ly); ctx.lineTo(lx,ly-stationSize*.75); ctx.stroke();
+              ctx.fillStyle = '#203c52'; ctx.fillRect(lx-stationSize*.45,ly-stationSize*.75,stationSize*.9,stationSize*.24);
+              ctx.strokeStyle = '#7d99a9'; ctx.strokeRect(lx-stationSize*.45,ly-stationSize*.75,stationSize*.9,stationSize*.24);
+            } else {
+              for (let layer=0;layer<3;layer++) { ctx.fillStyle = ['#5e625f','#777b74','#92958b'][layer];ctx.beginPath();ctx.ellipse(lx,ly-layer*5*dpr,(13-layer*3)*dpr,5*dpr,0,0,Math.PI*2);ctx.fill(); }
+            }
+            ctx.font = `${11*dpr}px Inter`; ctx.textAlign = 'center'; ctx.fillStyle = '#d3dcd9'; ctx.fillText(site.label,lx,ly-stationSize-12*dpr);
+          }
+          // Geological end markers stand before the actual untraversable face/rift.
+          for (const sign of [-1,1]) {
+            const stop = sign * (REGION_LIMIT - 220), sx = X(stop);
+            if (Math.abs(stop - R.x) > span) continue;
+            const sy = Y(ground(stop)); ctx.strokeStyle = '#c9b99c';ctx.lineWidth=2*dpr;ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(sx,sy-32*dpr);ctx.stroke();
+            ctx.fillStyle='#ad8c5f';ctx.fillRect(sx-13*dpr,sy-34*dpr,26*dpr,14*dpr);ctx.strokeStyle='#292c2b';ctx.lineWidth=3*dpr;
+            ctx.beginPath();ctx.moveTo(sx-8*dpr,sy-30*dpr);ctx.lineTo(sx+8*dpr,sy-24*dpr);ctx.moveTo(sx+8*dpr,sy-30*dpr);ctx.lineTo(sx-8*dpr,sy-24*dpr);ctx.stroke();
+          }
           // Dust, then the rover.
-          for (const p of R.dust) {
+          for (const p of reducedMotion ? [] : R.dust) {
             ctx.fillStyle = `rgba(${col.ground.map((v) => Math.min(255, v + 60)).join(',')},${p.life * 0.4})`;
             ctx.beginPath();
             ctx.arc(X(p.x), Y(p.y), (2 + (1.2 - p.life) * 6) * dpr, 0, Math.PI * 2);
@@ -372,11 +414,14 @@ export function RoverDrive() {
           const size = Math.max(3.0 / mpp, 46 * dpr);
           if (tow) {
             const x = X(R.x - R.face * 5), y = Y(ground(R.x - R.face * 5));
-            ctx.strokeStyle='#a4c6dc';ctx.beginPath();ctx.moveTo(w/2,y-6*dpr);ctx.lineTo(x,y-6*dpr);ctx.stroke();
-            if (s.surface.assembly === 'cradle') drawStarship(ctx,x,y-size*.55,0,size*1.23,{now,legs:0,shield:false,light:1});
+            contactShadow(ctx,x,y,size*.5,lighting);
+            const hitchY = Y(ground(R.x)) - size*.26, loadY = y-size*.26;
+            ctx.strokeStyle=R.hitch>.7?'#d1a16a':'#9ea9ac';ctx.lineWidth=2*dpr;ctx.beginPath();ctx.moveTo(w/2-R.face*size*.45,hitchY);ctx.lineTo(x+R.face*size*.38,loadY);ctx.stroke();
+            for(const [hx,hy] of [[w/2-R.face*size*.45,hitchY],[x+R.face*size*.38,loadY]]) {ctx.fillStyle='#b7bdb8';ctx.beginPath();ctx.arc(hx,hy,3*dpr,0,Math.PI*2);ctx.fill();}
+            if (s.surface.assembly === 'cradle') drawStarship(ctx,x,y-size*.55,0,size*1.23,{now,legs:0,shield:false,shade:lighting.shade,light:-Math.sign(lighting.screenX||-1)});
             else {
               ctx.fillStyle='#1a2130';ctx.beginPath();ctx.arc(x-size*.29,y,7*dpr,0,2*Math.PI);ctx.arc(x+size*.29,y,7*dpr,0,2*Math.PI);ctx.fill();
-              if(!drawEquipment(ctx,'habitat',x-size*.55,y-size*.84,size*1.1,size,Math.max(0,Math.min(.85,(6-sunAlt)/20)))){ctx.fillStyle='#8c8a7f';ctx.fillRect(x-size*.42,y-size*.54,size*.84,size*.5);}
+              if(!drawEquipment(ctx,'habitat',x-size*.55,y-size*.84,size*1.1,size,lighting.shade,-Math.sign(lighting.screenX||-1),lighting)){ctx.fillStyle='#8c8a7f';ctx.fillRect(x-size*.42,y-size*.54,size*.84,size*.5);}
             }
           }
           if (anchor !== undefined) {
@@ -393,7 +438,12 @@ export function RoverDrive() {
             beam.addColorStop(0,'rgba(232,237,204,.26)');beam.addColorStop(1,'rgba(232,237,204,0)');
             ctx.fillStyle=beam;ctx.fillRect(w/2-145*dpr,gy-90*dpr,290*dpr,180*dpr);
           }
-          drawRover(ctx, w / 2, Y(ground(R.x)), size, { now, wheel: R.wheel * R.face, pitch: R.face > 0 ? pitch : -pitch, flip: R.face < 0, lights: lamps });
+          const bodyPitch = R.face > 0 ? pitch : -pitch;
+          const contacts = [-.4,0,.4].map(offset => {
+            const wx = R.x + R.face * offset * size * mpp;
+            return (Y(ground(wx)) - Y(ground(R.x))) + Math.sin(bodyPitch) * offset * size;
+          });
+          drawRover(ctx, w / 2, Y(ground(R.x)), size, { now, wheel: R.wheel * R.face, pitch: bodyPitch, flip: R.face < 0, lights: lamps, lighting, groundOffsets: contacts });
           // Mini-map of the whole strip.
           const mx0 = 16 * dpr;
           const mx1 = w - 16 * dpr;
@@ -441,6 +491,7 @@ export function RoverDrive() {
           <dd className={hud.battery < Math.abs(hud.x - campX) * 1.2 ? 'red' : ''}>
             {s.surface.economy ? `${fmt(hud.battery * ROVER_KWH_PER_EQUIVALENT_M, 2)} / ${fmt(roverRange(s) * ROVER_KWH_PER_EQUIVALENT_M, 1)} kWh` : `${fmt(hud.battery / 1000, 1)} / ${fmt(roverRange(s) / 1000, 0)} km`}
           </dd>
+          {Math.abs(hud.x) > REGION_LIMIT - 3600 && <><dt>Route limit</dt><dd className="amber">{hud.x < 0 ? 'Basalt face' : 'Fractured rift'} · {fmt((REGION_LIMIT-Math.abs(hud.x))/1000,1)} km</dd></>}
           <dt>From camp</dt>
           <dd>{fmt((hud.x - campX) / 1000, 2)} km</dd>
           {target !== null && (
@@ -452,6 +503,7 @@ export function RoverDrive() {
           <dt>{sunAltNow > 0 ? '☀️ Day' : '🌙 Night'}</dt>
           <dd>{fmt(clock.t / (24 * HOUR), 1)} d</dd>
         </dl>
+        {Math.abs(hud.x) > REGION_LIMIT - 3600 && <p className="surface-boundary-cue">The surveyed route ends at {hud.x < 0 ? 'a sheer basalt face' : 'a fractured rift'}. Slow down and turn back before the edge markers.</p>}
         {notice && <p className="amber" role="status">{notice}</p>}
         {weather && <p className="muted">{SURFACE_EVENT_NAME[weather.kind]}</p>}
         {!automatic && s.settings.difficulty === 'navigator' && (locality !== 'plain' || Math.abs(hud.slope) > .3) &&

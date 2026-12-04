@@ -1,5 +1,8 @@
+import { drawFieldBeam } from '../../render/instrumentMaterials';
+import { surfaceTexture } from '../../render/materials';
+import { ScienceTask } from '../common/ScienceTask';
 import { FirstDiscovery } from '../common/FirstDiscovery';
-import { experimentSpeed, canvasDpr } from '../../game/accessibility';
+import { experimentSpeed, canvasDpr, presentation } from '../../game/accessibility';
 import { presentationNow, isPresentationPaused } from '../../game/presentationPause';
 import { cycleCounter, observeCycle } from '../../game/swingCounter';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -219,7 +222,7 @@ export function Pendulum() {
   };
 
   return (
-    <div className="tool pendulum-tool">
+    <div className="tool pendulum-tool science-tool">
       <div className="tool-stage">
         <CanvasView
           onPointerDown={(e) => {
@@ -312,20 +315,9 @@ export function Pendulum() {
             gr.addColorStop(1, 'rgba(12,10,8,1)');
             ctx.fillStyle = gr;
             ctx.fillRect(0, gy, w, h - gy);
+            surfaceTexture(ctx,'regolith',{x:0,y:gy,width:w,height:h-gy},Math.max(100*dpr,ppm*2),0,gy,.45,.55);
             // Timber A-frame with a steel crossbar.
-            const beam = (x1: number, y1: number, x2: number, y2: number, wpx: number) => {
-              const g2 = ctx.createLinearGradient(x1 - wpx, 0, x1 + wpx, 0);
-              g2.addColorStop(0, '#5b3f26');
-              g2.addColorStop(0.5, '#8a6440');
-              g2.addColorStop(1, '#4a321e');
-              ctx.strokeStyle = g2;
-              ctx.lineWidth = wpx;
-              ctx.lineCap = 'round';
-              ctx.beginPath();
-              ctx.moveTo(x1, y1);
-              ctx.lineTo(x2, y2);
-              ctx.stroke();
-            };
+            const beam = (x1:number,y1:number,x2:number,y2:number,wpx:number) => drawFieldBeam(ctx,x1,y1,x2,y2,wpx,dpr);
             beam(px - 0.95 * ppm, gy, px - 0.22 * ppm, py, 10 * dpr);
             beam(px + 0.95 * ppm, gy, px + 0.22 * ppm, py, 10 * dpr);
             ctx.strokeStyle = '#aab4c6';
@@ -338,6 +330,16 @@ export function Pendulum() {
             ctx.beginPath();
             ctx.arc(px, py, 5 * dpr, 0, Math.PI * 2);
             ctx.fill();
+            // Through-bolts and straps tie the upper timber joints to the crossbar.
+            for(const side of [-1,1]){const joint=px+side*.22*ppm;ctx.fillStyle='#536168';ctx.fillRect(joint-6*dpr,py-5*dpr,12*dpr,18*dpr);ctx.fillStyle='#b7c0c3';ctx.beginPath();ctx.arc(joint,py+3*dpr,2.5*dpr,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#35424a';ctx.lineWidth=dpr;ctx.beginPath();ctx.moveTo(joint-1.5*dpr,py+3*dpr);ctx.lineTo(joint+1.5*dpr,py+3*dpr);ctx.stroke();}
+            // Steel saddle, clamp and fasteners preserve the exact pivot centre.
+            const metal=ctx.createLinearGradient(px-22*dpr,py-10*dpr,px+22*dpr,py+12*dpr);
+            metal.addColorStop(0,'#59656b');metal.addColorStop(.35,'#d2d7d5');metal.addColorStop(.55,'#77858b');metal.addColorStop(1,'#303e45');
+            ctx.fillStyle=metal;ctx.fillRect(px-21*dpr,py-9*dpr,42*dpr,15*dpr);
+            ctx.strokeStyle='#25323a';ctx.lineWidth=dpr;ctx.strokeRect(px-21*dpr,py-9*dpr,42*dpr,15*dpr);
+            for(const side of [-1,1]) {ctx.fillStyle='#253039';ctx.beginPath();ctx.arc(px+side*14*dpr,py-2*dpr,2.7*dpr,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#adbbc0';ctx.beginPath();ctx.moveTo(px+side*14*dpr-1.5*dpr,py-2*dpr);ctx.lineTo(px+side*14*dpr+1.5*dpr,py-2*dpr);ctx.stroke();}
+            ctx.fillStyle='#b9c3c5';ctx.beginPath();ctx.arc(px,py,3*dpr,0,Math.PI*2);ctx.fill();
+            for(const side of [-1,1]) {const foot=px+side*.95*ppm;ctx.fillStyle='#293237';ctx.fillRect(foot-12*dpr,gy-4*dpr,24*dpr,5*dpr);ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(foot,gy+2*dpr,19*dpr,3*dpr,0,0,Math.PI*2);ctx.fill();}
             // Protractor.
             ctx.strokeStyle = 'rgba(255,255,255,0.25)';
             ctx.lineWidth = dpr;
@@ -352,7 +354,7 @@ export function Pendulum() {
               ctx.stroke();
               if (a % (ppm / dpr < 60 ? 30 : 10) === 0) {
                 ctx.fillStyle = 'rgba(255,255,255,0.5)';
-                ctx.font = `${10 * dpr}px Inter`;
+                ctx.font = `${11.5 * presentation.textSize * dpr}px Inter`;
                 ctx.textAlign = 'center';
                 ctx.fillText(`${Math.abs(a)}°`, px + s * (pr + 26 * dpr), py + c * (pr + 26 * dpr) + 3 * dpr);
               }
@@ -393,6 +395,7 @@ export function Pendulum() {
         />
         {celebrate && <div className="panel panel-pad pendulum-milestone" role="status" aria-label="Twenty-swing celebration"><b>✦ Twenty-swing observation kept</b><div>Technique milestone · cosmetic · 0 score points</div></div>}
         <div ref={timerFocus} tabIndex={0} role="group" aria-label="Pendulum stopwatch" aria-describedby="pendulum-shortcuts" className="panel panel-pad stage-bottom pendulum-watch" style={{ padding: '8px 12px' }} data-tut="pend-watch">
+          <div className="science-release-row"><button className="btn small" onClick={release} disabled={running || !!ask}>Release bob</button><span>{lRead === null ? 'Measure pivot to bob centre on the scale first.' : 'Time a full return to the same endpoint.'}</span></div>
           <div className="pendulum-clock" aria-label="Pendulum clock status">
             <b>Stopwatch: experiment seconds{speed === .5 ? " · ½× pace" : " · real time"}</b>
             <span>{clock.paused ? 'Expedition paused' : `Expedition: ${speed}×`} · saved warp: {WARPS[clock.warpIndex].label}</span>
@@ -418,6 +421,7 @@ export function Pendulum() {
 
       <div className="tool-side"><FirstDiscovery />
         <ToolHeader title="Pendulum rig" sub={`Surface gravity from timing a pendulum · ${speed === .5 ? "½× practice pace" : "real time"}.`} />
+        <ScienceTask step={lRead === null ? '1 · Measure' : running ? '3 · Time' : '2 · Release'} action={lRead === null ? 'Place the hairline on the bob centre' : running ? 'Count complete returns to the same endpoint' : 'Release the bob, then start your watch'} detail={lRead === null ? 'The setting is approximate. Read your length from the physical scale below.' : 'Your timing and your counted cycles determine the period; no edge or endpoint is selected for you.'} state="live" />
         <p className="panel panel-pad">{preferences.autoCount ? "Automatic full-cycle counter: choose the start and stop at the same swing endpoint. Partial cycles are not counted; a poorly aligned stop still biases the timing." : "Manual counting. You can enable a full-cycle counter in Access."} {speed === .5 && "Slow practice: bob, watch and expedition clock all advance at half pace; results are unscored practice."}</p>
         <details className="panel panel-pad measurement-help"><summary>Time while measuring</summary><p>The bob and stopwatch use the same elapsed experiment time, even when the expedition clock is paused. Access and photography pause all three. Slow practice scales all three by ½. An unpaused expedition advances one game second per real second here, consuming its usual air/time. Warp controls are disabled while using the rig.</p><p>Leaving the rig restores the saved warp setting; the expedition keeps its current pause/resume state. Leaving during timing abandons that unfinished timing.</p></details>
         <div className="panel panel-pad stack" aria-label="Pendulum conditions">
@@ -602,7 +606,7 @@ function Scale({ trueL, nominal, value, onChange, disabled }: { trueL: number; n
           ctx.fillRect(0, 0, w, h);
           // Ruler ticks (mm).
           ctx.fillStyle = '#2b2116';
-          ctx.font = `${10 * dpr}px JetBrains Mono`;
+          ctx.font = `${11.5 * presentation.textSize * dpr}px JetBrains Mono`;
           ctx.textAlign = 'center';
           for (let mm = Math.ceil(x0 * 1000); mm <= (x0 + span) * 1000; mm++) {
             const x = toX(mm / 1000, w);

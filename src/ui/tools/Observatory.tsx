@@ -1,5 +1,8 @@
+import { ScienceTask } from '../common/ScienceTask';
+import { ObservationStrip } from '../common/ObservationStrip';
+import { ViewLabel } from '../common/ViewLabel';
 import { presentationNow } from '../../game/presentationPause';
-import { canvasDpr } from '../../game/accessibility';
+import { canvasDpr, presentation } from '../../game/accessibility';
 import { automaticFitsAllowed } from '../../game/challenges';
 import { coordinateAt, REGIONAL_SITES } from '../../engine/surfaceRegion';
 import { siteLocation } from '../../engine/flightSites';
@@ -113,6 +116,8 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
   }, [sys,fieldSite]);
   const t = useGameTime(5);
   useClockState();
+  const pixelSample = useRef<{canvas:HTMLCanvasElement;x:number;y:number}|null>(null);
+  const [pixelLoupe,setPixelLoupe] = useState(false);
   const [mode, setMode] = useState<'sky' | 'scope'>('sky');
   const [tab, setTab] = useState<Tab>(startOnStars ? 'stars' : 'sky');
   const [moonChartFocus, setMoonChartFocus] = useState(true);
@@ -505,7 +510,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
   };
 
   return (
-    <div className={`tool ${wideWatch ? 'moon-watch-active wide-sky-watch-active' : watching || phaseWatching ? 'moon-watch-active' : tab === 'moon' && moonChartFocus ? 'moon-analysis-focus' : tab === 'orbit' ? 'orbit-analysis-focus' : ''}${flareWatching || tab === 'stars' ? ' flare-watch-active' : ''}${tab === 'stars' ? ' wide-sky-watch-active stellar-watch-active' : ''}`}>
+    <div className={`tool science-tool ${wideWatch ? 'moon-watch-active wide-sky-watch-active' : watching || phaseWatching ? 'moon-watch-active' : tab === 'moon' && moonChartFocus ? 'moon-analysis-focus' : tab === 'orbit' ? 'orbit-analysis-focus' : ''}${flareWatching || tab === 'stars' ? ' flare-watch-active' : ''}${tab === 'stars' ? ' wide-sky-watch-active stellar-watch-active' : ''}`}>
       {tab !== 'orbit' && <div className={`tool-stage${mode === 'scope' && tab === 'micro' ? ' micrometer-stage' : ''}`} data-tut="obs-stage">
         {mode === 'sky' ? (
           <CanvasView photoSource="Observing-site sky" photoLocation={`${sys.site.lat / DEG}° latitude · ${sys.site.lon / DEG}° longitude${s.surface.outpost?.active ? " · field observatory" : " · camp"}`} photoConditions={obscured(clock.t) ? "Obscured by the observing conditions" : "Visible sky at the exposure time"}
@@ -622,7 +627,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
               if (sel && visible.some((v) => v.key === skyKey(sel))) label(toLocalDir(objDir(sel, clock.t), scene.frame), skyCode(sys.seed, sel), 'rgba(255,196,107,0.95)');
               // Compass.
               ctx.fillStyle = 'rgba(255,255,255,0.55)';
-              ctx.font = `600 ${11 * dpr}px Inter`;
+              ctx.font = `600 ${12 * presentation.textSize * dpr}px Inter`;
               ctx.textAlign = 'center';
               for (const [name, az] of [['N', 0], ['E', 90], ['S', 180], ['W', 270]] as const) {
                 const p = P.project([Math.sin(az * DEG), Math.cos(az * DEG), 0]);
@@ -786,14 +791,16 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
                   const tagX = X - ay * span * .55, tagY = Y + ax * span * .55;
                   ctx.fillStyle = active ? '#ffc46b' : color;
                   ctx.beginPath(); ctx.arc(tagX, tagY, (s.accessibility.largeTargets ? 14 : 9) * dpr, 0, TAU); ctx.fill();
-                  ctx.fillStyle = '#07101d'; ctx.font = `700 ${11 * dpr}px Inter`; ctx.textAlign = 'center'; ctx.fillText(key, tagX, tagY + 4 * dpr);
+                  ctx.fillStyle = '#07101d'; ctx.font = `700 ${12 * presentation.textSize * dpr}px Inter`; ctx.textAlign = 'center'; ctx.fillText(key, tagX, tagY + 4 * dpr);
                 }
               }
+              const activeWire = wire === 'B' ? calip.current.x2 : calip.current.x1;
+              pixelSample.current={canvas:ctx.canvas,x:w/2+activeWire*P.k*ax,y:h/2+activeWire*P.k*ay};
               // Scale bar.
               const bar = pickBar(w / P.k / 4);
               ctx.fillStyle = 'rgba(255,255,255,0.8)';
               ctx.fillRect(16 * dpr, h - 24 * dpr, bar.rad * P.k, 2 * dpr);
-              ctx.font = `${11 * dpr}px JetBrains Mono`;
+              ctx.font = `${12 * presentation.textSize * dpr}px JetBrains Mono`;
               ctx.textAlign = 'left';
               ctx.fillText(bar.label, 16 * dpr, h - 30 * dpr);
             }}
@@ -828,10 +835,12 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
       </div>}
 
       <div className="tool-side">
+        {!watching && !wideWatch && !phaseWatching && <ScienceTask step={tab === 'micro' ? 'Frame · place wires · keep' : tab === 'sky' ? 'Find · inspect · identify' : 'Observe · compare · infer'} action={tab === 'micro' ? 'Place the two wires on the visible disk edges' : mode === 'sky' ? 'Point at a light and inspect it through the telescope' : 'Compare the visible image with the reference stars'} detail={tab === 'micro' ? 'Select A or B, then drag its handle or use fine steps. The step size is a control increment, not optical accuracy.' : 'Keep original observations before drawing a conclusion.'} state={['year','track','orbit','giant','stars','moon','transit'].includes(tab) ? undefined : 'live'} />}
         {mode === 'scope' && tab === 'micro' && <div className="panel micrometer-controls" role="group" aria-label="Micrometer wire controls">
           <div className="row">{(['A', 'B', 'pan'] as const).map((value) => <button key={value} className="btn small" aria-pressed={wire === value} onClick={() => { chooseWire(value); sfx('detent'); }}>{value === 'pan' ? 'Pan image' : `Wire ${value}`}</button>)}</div>
           <div className="row"><button className="btn small" aria-label={sys.features.inner ? 'Decrease selected wire position' : 'Move selected wire left'} disabled={wire === 'pan'} onClick={() => { adjustWire(-1); sfx('detent'); }}>{sys.features.inner ? '− Wire' : '← Wire'}</button><button className="btn small" aria-label={sys.features.inner ? 'Increase selected wire position' : 'Move selected wire right'} disabled={wire === 'pan'} onClick={() => { adjustWire(1); sfx('detent'); }}>{sys.features.inner ? '+ Wire' : 'Wire →'}</button><select className="input" aria-label="Wire step in arcseconds" value={wireStep} onChange={(e) => setWireStep(Number(e.target.value))}><option value={1}>1″</option><option value={.1}>0.1″</option><option value={.01}>0.01″</option></select></div>
           <div className="row"><button className="btn small" aria-label="Magnify micrometer image" onClick={() => setFovLog((v) => Math.max(Math.log10(minScopeFov), v - .1))}>Zoom +</button><button className="btn small" aria-label="Widen micrometer image" onClick={() => setFovLog((v) => Math.min(Math.log10(4), v + .1))}>Zoom −</button><span className="faint">{wire === 'pan' ? 'Image pan selected' : `Wire ${wire} selected`}</span></div>
+          <div className="science-precision"><div><b>{wire === 'pan' ? 'Image pointing' : `Active wire ${wire}`}</b><span className="mono">Step {wireStep}″</span><button className="btn small" aria-expanded={pixelLoupe} onClick={()=>setPixelLoupe(!pixelLoupe)}>{pixelLoupe ? 'Close pixel inspection' : 'Inspect visible pixels'}</button></div>{pixelLoupe && <><CanvasView className="science-pixel-canvas" role="img" aria-label="Four times magnified crop of the current telescope pixels around the selected wire" style={{height:110,width:'100%',border:'1px solid #637582',borderRadius:5}} maxFps={15} draw={({ctx,w,h,dpr})=>{ctx.fillStyle='#020509';ctx.fillRect(0,0,w,h);const sample=pixelSample.current;if(!sample)return;const ratio=sample.canvas.width/Math.max(1,sample.canvas.clientWidth),sw=w/dpr*ratio/4,sh=h/dpr*ratio/4;ctx.imageSmoothingEnabled=false;ctx.drawImage(sample.canvas,sample.x-sw/2,sample.y-sh/2,sw,sh,0,0,w,h);}} /><span className="faint">4× crop of the current pixels · no added resolving power. Your selected wire supplies the centre.</span></>}</div>
         </div>}
         {auroraWatching ? <AuroraWatch land={land} phase={() => auroraPhase.current}
           camera={() => ({ az: cam.current.az, alt: cam.current.alt, fov: cam.current.fov, w: viewSize.current.w, h: viewSize.current.h })}
@@ -854,6 +863,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
           <p className="muted">{fmt(fieldSite.height ?? 0,0)} m elevation. The portable scope sees over more of the local horizon. Automated trackers stay at camp.</p>
           <button className="btn small" onClick={() => {const live=useGame.getState();useGame.setState({screen:'map',surface:{...live.surface,outpost:live.surface.outpost && {...live.surface.outpost,active:false}}});}}>Return to surface map</button>
         </section>}
+        <div className="science-optical-status"><ViewLabel kind="live">{clock.paused ? 'Held sky · expedition paused' : 'Live sky'}</ViewLabel><span>Ecliptic north ↑ · east ← in telescope</span></div>
         <ToolHeader title="Observatory" sub={fieldSite || s.camp?.coordinate
           ? `Sky from ${fieldSite ? 'the outpost' : 'camp'} · ${fmt(Math.abs(sys.site.lat / DEG), 2)}° ${sys.site.lat < 0 ? 'S' : 'N'} · ${fmt(Math.abs(sys.site.lon / DEG), 2)}° ${sys.site.lon < 0 ? 'W' : 'E'}`
           : 'Tracker + telescope. Positions are measured against the background stars.'} />
@@ -1397,6 +1407,7 @@ function TransitPanel({ onPoint, onTracker }: { onPoint: () => void; onTracker: 
   return (
     <div className="panel panel-pad stack">
       <b>{sys.features.real ? 'Earth transit timer' : 'Transit timer'}</b>
+      <ViewLabel kind="live">{clock.paused ? 'Held solar view' : 'Live solar view'} · hourly camera readings</ViewLabel>
       {sys.features.real && <p className="muted route-comparison-note">In this circular, coplanar model, Earth can cross the Sun at inferior conjunction. Real transits also need Earth and Mars to align in latitude.</p>}
       <div className="muted" style={{ fontSize: 13 }}>
         When the inner planet passes exactly between us and the star, it crosses the star’s face as a small black dot. The solar camera logs where the
@@ -1420,8 +1431,8 @@ function TransitPanel({ onPoint, onTracker }: { onPoint: () => void; onTracker: 
             ariaLabel="Solar-camera transit readings"
             cursor={manual?manualMid:null} onCursor={manual?setManualMid:undefined}
             series={[
-              { pts, color: '#ffc46b', kind: 'dots', faded: (p) => !!band && (p.x < band[0] || p.x > band[1]) },
-              ...(fit && used.length ? [{ pts: [used[0].x, used[used.length - 1].x, mid ?? used[0].x].sort((a, b) => a - b).map((x) => ({ x, y: fit.intercept + fit.slope * x })), color: 'rgba(108,196,255,0.8)', kind: 'line' as const }] : []),
+              { label:'Recorded solar-camera offsets',meaning:'observations',pts, color: '#ffc46b', kind: 'dots', faded: (p) => !!band && (p.x < band[0] || p.x > band[1]) },
+              ...(fit && used.length ? [{ label:'Candidate crossing fit',meaning:'model' as const,pts: [used[0].x, used[used.length - 1].x, mid ?? used[0].x].sort((a, b) => a - b).map((x) => ({ x, y: fit.intercept + fit.slope * x })), color: 'rgba(108,196,255,0.8)', kind: 'line' as const }] : []),
             ]}
             band={band}
             onBand={setBand}
@@ -1461,6 +1472,8 @@ function TransitPanel({ onPoint, onTracker }: { onPoint: () => void; onTracker: 
       )}
       {picks.length > 0 && (
         <div className="stack">
+          <ViewLabel kind="model">Your alignment estimates · derived from recorded sightings</ViewLabel>
+          <ObservationStrip label="Kept alignment estimates" entries={picks.map(at=>({at,label:'Player alignment estimate'}))} />
           {picks.map((p, i) => (
             <div key={p} className="row between">
               <span>

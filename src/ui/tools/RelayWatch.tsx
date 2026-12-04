@@ -1,5 +1,8 @@
+import { ViewLabel } from '../common/ViewLabel';
+import '../common/scienceVisual.css';
 import { DAY } from '../../engine/constants';
 import { useGame } from '../../game/store';
+import { clock } from '../../game/clock';
 import { RELAY_SIGHTING_STEP, relayMotion } from '../../game/relayObservation';
 import { sightingChange } from '../../game/skyObservation';
 import { Chart } from '../common/Chart';
@@ -18,7 +21,7 @@ export function RelayWatch({ scope, canKeep, canStep, canRead, followLabel, reas
     }]} height={145} xLabel="minutes from first sighting" yLabel="shift against stars (°)" />
   </div>;
   return <section className="panel-inset relay-watch stack" aria-label="Moving-light watch">
-    <div className="row between"><b>Moving-light watch</b><span className="faint">{total} telescope sighting{total === 1 ? '' : 's'}</span></div>
+    <div className="row between"><b>Moving-light watch</b><ViewLabel kind="live">{clock.paused ? 'Held sky' : 'Live sky'}</ViewLabel><span className="faint">{total} telescope sighting{total === 1 ? '' : 's'}</span></div>
     {tag ? <>
       <div className="relay-tag stack">
         <span className="meter-label">Hull registration recovered</span>

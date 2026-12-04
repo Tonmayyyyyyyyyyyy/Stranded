@@ -96,8 +96,9 @@ with sync_playwright() as p:
         expect(diagnostics).to_contain_text('Model B:')
         diagnostics.get_by_role('button',name='Use model B',exact=True).click()
         expect(moon.locator('[aria-label="Selected moon fit"]')).to_contain_text('(B)')
-        diagnostics.get_by_text('Compare five-day model forecasts',exact=True).click()
-        expect(diagnostics.locator('[aria-label="Uncertain moon model forecasts, no observed samples"]')).to_be_visible()
+        comparison=moon.locator('[aria-label="Competing moon models"]')
+        comparison.get_by_text('Compare five-day model forecasts',exact=True).click()
+        expect(comparison.locator('[aria-label="Uncertain moon model forecasts, no observed samples"]')).to_be_visible()
         # Opposite-sense ambiguity is not restricted to large daily aliases.
         page.evaluate('''()=>__game.setState({moonTrack:Array.from({length:81},(_,i)=>{const t=i*.25;return {at:t*86400,v:(30*Math.sin(2*Math.PI*t/8.42-.01*t+.4)+.03*Math.sin(2.13*i))*Math.PI/648000}}),track:Array.from({length:21},(_,i)=>({at:i*86400,v:i*.01}))})''')
         expect(moon.locator('[aria-label="Moon fit status"]')).to_contain_text('More than one period')

@@ -1,3 +1,4 @@
+import { ScienceTask } from '../common/ScienceTask';
 import { automaticFitsAllowed } from '../../game/challenges';
 import { STELLAR_KEYS } from '../../game/stellarFix';
 import { currentObservationSite } from '../../game/sim';
@@ -85,6 +86,7 @@ export function StarsPanel({ selected, choose, point }: { selected: number; choo
   return <div className="stack">
     <section className="panel panel-pad stack" aria-label="Stellar survey">
       <div className="row between"><b>Stellar survey</b><span className="muted">{fitted}/3 fitted</span></div>
+      <ScienceTask step="Three stars · separated observing dates" action="Measure each star against the same reference field" detail="A candidate location comes from your dated observations and entered orbit scale. A beautiful fit is not independent confirmation." state={epochs.length ? "recorded" : undefined} />
       <p className="stellar-note">Catch how each star shifts against the background across your planet’s year.</p>
       <div className="stellar-targets" role="group" aria-label="Survey targets">
         {stars.map((star, i) => <button type="button" key={star.name} className={`btn small ${selected === i ? 'primary' : ''}`}
@@ -103,8 +105,8 @@ export function StarsPanel({ selected, choose, point }: { selected: number; choo
       </div>}
       <div className="stellar-note">{epochs.length} observing {epochs.length === 1 ? 'day' : 'days'} · {fmt(span / DAY, 0)} days covered{observedToday ? ' · Today logged' : ''}</div>
       {epochs.length > 0 && <Chart ariaLabel={`Recorded ${st.name} positions`} series={[
-        { pts: epochs.map(o => ({ x: o.t / DAY + 1, y: o.v / ARCSEC })), color: '#ffe6b8', kind: 'dots' },
-        ...(!manual && fit ? [{ pts: Array.from({ length: 121 }, (_, i) => {
+        { label:'Recorded stellar positions', meaning:'observations', pts: epochs.map(o => ({ x: o.t / DAY + 1, y: o.v / ARCSEC })), color: '#ffe6b8', kind: 'dots' },
+        ...(!manual && fit ? [{ label:'Parallax + drift model', meaning:'model' as const, pts: Array.from({ length: 121 }, (_, i) => {
           const x = epochs[0].t + span * i / 120;
           return { x: x / DAY + 1, y: fit.model(x) / ARCSEC };
         }), color: '#76dccc', kind: 'line' as const }] : []),

@@ -1,9 +1,14 @@
 import { drawEquipment } from './materials';
 import { personalColors } from './personalColors';
+import type { SurfaceLighting } from './lighting';
 // The ship: a lander-starship drawn in vector, shared by the prologue, the
 // landings and the camp. Nose up at angle 0; `size` is roughly its height.
 
 export interface ShipLook {
+  /** Local scene light; does not change flight dynamics. */
+  lighting?: SurfaceLighting;
+  /** Local modeled gas density; used as a pressure proxy for plume expansion. */
+  ambientDensity?: number;
   /** Main engine, 0..1. */
   thrust?: number;
   /** Attitude thrusters: −1 turning left, +1 turning right. */
@@ -26,7 +31,8 @@ export interface ShipLook {
 export function drawStarship(ctx: CanvasRenderingContext2D, x: number, y: number, ang: number, size: number, o: ShipLook) {
   const s = size;
   const t = o.now;
-  const light = o.light ?? 1;
+  const light = o.light ?? (o.lighting ? -Math.sign(o.lighting.screenX || 1) : 1);
+  const shade = o.shade ?? o.lighting?.shade ?? 0;
   const lit = o.lights ?? true;
   ctx.save();
   ctx.translate(x, y);
@@ -34,36 +40,39 @@ export function drawStarship(ctx: CanvasRenderingContext2D, x: number, y: number
 
   // Engine plume (drawn first, behind the hull).
   const thr = o.thrust ?? 0;
-  if (thr > 0) plume(ctx, s, thr, t);
+  if (thr > 0) plume(ctx, s, thr, t, o.ambientDensity ?? 0);
 
-  // Landing legs.
+  // Articulated outriggers share the hull's light: cylinders, pivots, foot plates.
   const legs = o.legs ?? 0;
   if (legs > 0) {
-    ctx.strokeStyle = '#8c939f';
-    ctx.lineWidth = Math.max(1, s * 0.035);
-    ctx.lineCap = 'round';
     for (const side of [-1, 1]) {
-      const a = (0.15 + 0.5 * legs) * side; // folds out from the hull
-      const hx = side * 0.26 * s;
-      const hy = 0.1 * s;
-      const fx = hx + Math.sin(a) * 0.5 * s;
-      const fy = hy + Math.cos(a) * 0.5 * s * (0.55 + 0.45 * legs);
-      ctx.beginPath();
-      ctx.moveTo(hx, hy);
-      ctx.lineTo(fx, fy);
-      ctx.moveTo(hx * 0.6, 0.3 * s);
-      ctx.lineTo((hx + fx) / 2, (hy + fy) / 2);
-      ctx.stroke();
-      ctx.fillStyle = '#5d636e';
-      ctx.beginPath();
-      ctx.ellipse(fx, fy, 0.07 * s, 0.022 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
+      const a = (0.15 + 0.5 * legs) * side;
+      const hx = side * .26*s, hy = .1*s;
+      const fx = hx + Math.sin(a)*.5*s, fy = hy + Math.cos(a)*.5*s*(.55+.45*legs);
+      metalLink(ctx,hx,hy,fx,fy,.035*s,light,shade);
+      metalLink(ctx,hx*.6,.3*s,(hx+fx)/2,(hy+fy)/2,.024*s,light,shade);
+      // Exposed hydraulic piston and sealed collar.
+      metalLink(ctx,hx+(fx-hx)*.1,hy+(fy-hy)*.1,hx+(fx-hx)*.42,hy+(fy-hy)*.42,.055*s,light,shade);
+      for (const [px,py] of [[hx,hy],[(hx+fx)/2,(hy+fy)/2],[fx,fy]]) {
+        const hub=ctx.createRadialGradient(px-.006*s*light,py-.006*s,.001*s,px,py,.026*s);
+        hub.addColorStop(0,shadeHex('#d5d9dc',shade));hub.addColorStop(.6,shadeHex('#59636b',shade));hub.addColorStop(1,'#222a30');
+        ctx.fillStyle=hub;ctx.beginPath();ctx.arc(px,py,.026*s,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle='#263039';ctx.beginPath();ctx.arc(px,py,.007*s,0,Math.PI*2);ctx.fill();
+      }
+      const pad=ctx.createLinearGradient(fx-.075*s,fy-.025*s,fx+.075*s,fy+.025*s);
+      pad.addColorStop(0,shadeHex('#919b9d',shade));pad.addColorStop(.5,shadeHex('#566166',shade));pad.addColorStop(1,'#20282d');
+      ctx.fillStyle=pad;ctx.strokeStyle='#263137';ctx.lineWidth=Math.max(.6,s*.006);
+      ctx.beginPath();ctx.ellipse(fx,fy,.075*s,.025*s,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+      ctx.strokeStyle=shadeHex('#b3babc',shade);ctx.beginPath();ctx.ellipse(fx,fy-.005*s,.058*s,.01*s,0,Math.PI,Math.PI*2);ctx.stroke();
     }
   }
 
   // Side fins.
   for (const side of [-1, 1]) {
-    ctx.fillStyle = shadeHex(side * light > 0 ? '#565d6b' : '#323844', o.shade ?? 0);
+    const fin=ctx.createLinearGradient(side*.24*s,-.02*s,side*.44*s,.34*s);
+    fin.addColorStop(0,shadeHex(side*light>0?'#aeb7bf':'#5b6570',shade));
+    fin.addColorStop(.48,shadeHex('#56616d',shade));fin.addColorStop(1,shadeHex('#29333f',shade));
+    ctx.fillStyle=fin;
     ctx.beginPath();
     ctx.moveTo(side * 0.24 * s, -0.02 * s);
     ctx.lineTo(side * 0.43 * s, 0.22 * s);
@@ -71,9 +80,11 @@ export function drawStarship(ctx: CanvasRenderingContext2D, x: number, y: number
     ctx.lineTo(side * 0.27 * s, 0.24 * s);
     ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle=shadeHex('#8996a1',shade);ctx.lineWidth=Math.max(.6,s*.007);ctx.stroke();
+    ctx.strokeStyle='rgba(14,20,28,.7)';ctx.beginPath();ctx.moveTo(side*.29*s,.07*s);ctx.lineTo(side*.4*s,.27*s);ctx.stroke();
   }
 
-  const detailed = drawEquipment(ctx, 'ship', -.5 * s, -.66 * s, s, s, o.shade ?? 0, light);
+  const detailed = drawEquipment(ctx, 'ship', -.5 * s, -.66 * s, s, s, shade, light, o.lighting);
   if (!detailed) {
   // Hull: a tapered body with a rounded nose, lit from one side.
   const hull = new Path2D();
@@ -134,8 +145,8 @@ export function drawStarship(ctx: CanvasRenderingContext2D, x: number, y: number
   ctx.fillStyle = sh;
   ctx.fillRect(-0.4 * s, -0.7 * s, 0.8 * s, 1.0 * s);
   // Dim light: the whole hull darkens (the lights still shine).
-  if (o.shade) {
-    ctx.fillStyle = `rgba(8,10,18,${Math.min(0.92, o.shade)})`;
+  if (shade) {
+    ctx.fillStyle = `rgba(8,10,18,${Math.min(0.92,shade)})`;
     ctx.fillRect(-0.4 * s, -0.7 * s, 0.8 * s, 1.1 * s);
   }
   ctx.restore();
@@ -168,14 +179,22 @@ export function drawStarship(ctx: CanvasRenderingContext2D, x: number, y: number
   if (o.shield ?? true) {
     const heat = Math.max(0, Math.min(1, o.heat ?? 0));
     const sg = ctx.createLinearGradient(0, 0.29 * s, 0, 0.4 * s);
-    sg.addColorStop(0, shadeHex(mixHex('#6b4a35', '#ffd9a0', heat), o.shade ?? 0));
-    sg.addColorStop(1, shadeHex(mixHex('#3d2a1f', '#ff7a3a', heat), o.shade ?? 0));
+    sg.addColorStop(0, shadeHex(mixHex('#6b4a35', '#ffd9a0', heat), shade));
+    sg.addColorStop(1, shadeHex(mixHex('#3d2a1f', '#ff7a3a', heat), shade));
     ctx.fillStyle = sg;
     ctx.beginPath();
     ctx.moveTo(-0.36 * s, 0.29 * s);
     ctx.lineTo(0.36 * s, 0.29 * s);
     ctx.quadraticCurveTo(0, 0.46 * s, -0.36 * s, 0.29 * s);
     ctx.fill();
+    ctx.save();ctx.clip();
+    ctx.strokeStyle=`rgba(26,20,17,${.55*(1-heat*.5)})`;ctx.lineWidth=Math.max(.5,s*.005);
+    for(let row=0;row<4;row++)for(let col=-5;col<6;col++){
+      const tx=(col+(row%2)*.5)*s*.075,ty=(.3+row*.04)*s;
+      ctx.strokeRect(tx,ty,s*.075,s*.04);
+    }
+    ctx.restore();
+    ctx.strokeStyle=shadeHex('#8b7762',shade);ctx.lineWidth=Math.max(.7,s*.009);ctx.beginPath();ctx.moveTo(-.35*s,.294*s);ctx.lineTo(.35*s,.294*s);ctx.stroke();
     if (heat > 0.05) {
       const hg2 = ctx.createRadialGradient(0, 0.4 * s, 0, 0, 0.4 * s, 0.6 * s);
       hg2.addColorStop(0, `rgba(255,200,120,${0.55 * heat})`);
@@ -210,7 +229,7 @@ export function drawStarship(ctx: CanvasRenderingContext2D, x: number, y: number
   if (Math.abs(rcs) > 0.1) {
     const side = rcs > 0 ? -1 : 1;
     for (let i = 0; i < 3; i++) {
-      const r = (0.04 + 0.03 * i + 0.02 * Math.random()) * s;
+      const r = (0.04 + 0.03 * i + 0.01 * (1 + Math.sin(t / 71 + i * 2.3))) * s;
       ctx.fillStyle = `rgba(230,240,255,${0.5 - i * 0.14})`;
       ctx.beginPath();
       ctx.arc(side * (0.24 + 0.08 * i) * s, -0.44 * s, r, 0, Math.PI * 2);
@@ -228,8 +247,10 @@ export function drawStarship(ctx: CanvasRenderingContext2D, x: number, y: number
   ctx.restore();
 }
 
-function plume(ctx: CanvasRenderingContext2D, s: number, thr: number, t: number) {
-  const len = s * (0.9 + 0.7 * thr) * (0.92 + 0.08 * Math.sin(t / 23) + 0.06 * Math.random());
+function plume(ctx: CanvasRenderingContext2D, s: number, thr: number, t: number, density: number) {
+  const confined = Math.max(0, Math.min(1, density / .5));
+  const spread = 1 + (1-confined)*2.5;
+  const len = s * (0.9 + 0.7 * thr) * (0.92 + 0.08 * Math.sin(t / 23) + 0.03 * Math.sin(t / 47 + .8));
   const y0 = 0.38 * s;
   const w0 = 0.13 * s;
   // Outer flame.
@@ -240,8 +261,8 @@ function plume(ctx: CanvasRenderingContext2D, s: number, thr: number, t: number)
   ctx.fillStyle = og;
   ctx.beginPath();
   ctx.moveTo(-w0, y0);
-  ctx.quadraticCurveTo(-w0 * 1.6, y0 + len * 0.45, 0, y0 + len);
-  ctx.quadraticCurveTo(w0 * 1.6, y0 + len * 0.45, w0, y0);
+  ctx.quadraticCurveTo(-w0 * 1.6 * spread, y0 + len * 0.45, 0, y0 + len);
+  ctx.quadraticCurveTo(w0 * 1.6 * spread, y0 + len * 0.45, w0, y0);
   ctx.closePath();
   ctx.fill();
   // Hot core.
@@ -256,9 +277,9 @@ function plume(ctx: CanvasRenderingContext2D, s: number, thr: number, t: number)
   ctx.closePath();
   ctx.fill();
   // Shock diamonds.
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; confined > .2 && i <= 3; i++) {
     const yy = y0 + len * 0.13 * i;
-    ctx.fillStyle = `rgba(255,255,255,${(0.5 - i * 0.12) * thr})`;
+    ctx.fillStyle = `rgba(255,255,255,${(0.5 - i * 0.12) * thr * confined})`;
     ctx.beginPath();
     ctx.ellipse(0, yy, w0 * (0.45 - i * 0.08), len * 0.03, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -289,4 +310,13 @@ function mixHex(a: string, b: string, f: number) {
   const A = p(a);
   const B = p(b);
   return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * f)).join(',')})`;
+}
+
+/** Light runs across a structural member rather than painting a flat stick. */
+function metalLink(ctx:CanvasRenderingContext2D,x1:number,y1:number,x2:number,y2:number,width:number,light:number,shade:number){
+  const length=Math.hypot(x2-x1,y2-y1)||1, nx=-(y2-y1)/length,ny=(x2-x1)/length;
+  const g=ctx.createLinearGradient(x1+nx*width*light,y1+ny*width*light,x1-nx*width*light,y1-ny*width*light);
+  g.addColorStop(0,shadeHex('#c2cbd0',shade));g.addColorStop(.38,shadeHex('#89949c',shade));g.addColorStop(.65,shadeHex('#59656e',shade));g.addColorStop(1,'#252e36');
+  ctx.lineCap='round';ctx.strokeStyle='#202a32';ctx.lineWidth=Math.max(1,width+1);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+  ctx.strokeStyle=g;ctx.lineWidth=Math.max(.8,width);ctx.stroke();
 }

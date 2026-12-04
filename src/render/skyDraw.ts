@@ -7,14 +7,16 @@ import type { MeteorTrail } from '../engine/meteors';
 import { drawMeteorTrails } from './meteorTrails';
 import { DEG } from '../engine/constants';
 import type { CatalogStar } from '../engine/sky';
-import { css, limitingMag, mix, skyColors, type RGB } from './color';
+import { css, limitingMag, mix, worldSkyColors, type RGB } from './color';
 import { dirFromAltAz, makeProjector, type Camera, type Projector } from './projection';
 import type { Scene } from './scene';
 import type { Landscape } from './terrain';
-import { surfaceTexture } from './materials';
+import { surfaceRelief, surfaceTexture } from './materials';
+import type { SurfaceLighting } from './lighting';
 
 export interface SkyOptions {
   realTime: number; // ms, drives twinkle (atmospheric, not game time)
+  lighting?: SurfaceLighting;
   starColor: RGB; // colour of the system's star
   starAngularRadius: number;
   showGround?: boolean;
@@ -35,7 +37,7 @@ export function drawSky(ctx: CanvasRenderingContext2D, cam: Camera, scene: Scene
   const P = makeProjector(cam);
   const { w, h } = cam;
   const sunAlt = scene.sunAltDeg;
-  const col = skyColors(sunAlt, o.mars);
+  const col = worldSkyColors(sunAlt, o.mars, o.lighting?.keyColor ?? o.starColor);
 
   // Atmosphere: vertical gradient keyed to projected altitudes.
   const yH = P.project(dirFromAltAz(0, cam.az))?.y ?? h;
@@ -182,11 +184,11 @@ export function drawSky(ctx: CanvasRenderingContext2D, cam: Camera, scene: Scene
   }
 
   if (o.meteors?.length) drawMeteorTrails(ctx, P, o.meteors, o.dpr);
-  if (land && o.showGround !== false) drawLandscape(ctx, P, cam, land, col.ground, col.horizon, sunAlt);
+  if (land && o.showGround !== false) drawLandscape(ctx, P, cam, land, col.ground, col.horizon, sunAlt, o.lighting);
   return P;
 }
 
-function drawLandscape(ctx: CanvasRenderingContext2D, P: Projector, cam: Camera, land: Landscape, ground: RGB, horizon: RGB, sunAlt: number) {
+function drawLandscape(ctx: CanvasRenderingContext2D, P: Projector, cam: Camera, land: Landscape, ground: RGB, horizon: RGB, sunAlt: number, lighting?: SurfaceLighting) {
   const span = cam.fov * 0.85 + 0.3;
   const steps = 160;
   for (const ridge of land.ridges) {
@@ -218,9 +220,24 @@ function drawLandscape(ctx: CanvasRenderingContext2D, P: Projector, cam: Camera,
     ctx.save();ctx.clip();
     // Material and relief stay within the exact astronomical skyline. No new
     // peak or decorative rock can change a horizon/dip measurement.
-    const repeat=P.scale*(.14+.4*(1-ridge.haze));
+    const repeat=P.scale*(.10+.23*(1-ridge.haze));
     surfaceTexture(ctx,ridge.haze>.5?'rock':'regolith',{x:0,y:0,width:cam.w,height:cam.h},repeat,
-      -cam.az*P.scale+(land.seed??0)%17*repeat/17,top,.35+.3*(1-ridge.haze),.65);
+      -cam.az*P.scale+(land.seed??0)%17*repeat/17,top,.23+.21*(1-ridge.haze),.65);
+    // World-anchored material normals add broad, smooth relief without
+    // polygon stamps, invented peaks or a screen-space noise layer.
+    if (ridge.haze > .4) surfaceRelief(ctx, {x:0,y:top,width:cam.w,height:cam.h-top},
+      P.scale * .7, -cam.az * P.scale + ((land.seed ?? 0) % 137) * P.scale * .01, top, lighting, .78 * (1-ridge.haze*.55));
+    // Geological bands thin and fade with distance; no new silhouette pixels.
+    for (const depth of [.022, .055, .115]) {
+      ctx.beginPath(); let pen = false;
+      for (const point of profile) {
+        const p = P.project(dirFromAltAz(ridge.alt(point.az) - depth * (1 - ridge.haze * .65), point.az));
+        if (!p) continue;
+        if (pen) ctx.lineTo(p.x, p.y); else { ctx.moveTo(p.x, p.y); pen = true; }
+      }
+      ctx.strokeStyle = `rgba(9,12,16,${.035 + .045 * (1 - ridge.haze)})`;
+      ctx.lineWidth = Math.max(.6, P.scale * .002 * (1-ridge.haze)); ctx.stroke();
+    }
     ctx.restore();
   }
 }

@@ -8,6 +8,8 @@ import { fmt } from '../../game/format';
 import { bodyName, type OpticalPlate } from '../../game/cruiseNavigation';
 import { wireDiameter } from '../../game/micrometer';
 import { CanvasView } from '../common/CanvasView';
+import { drawOpticalPlanet } from '../../render/telescope';
+import './flightVisual.css';
 
 const km = (m: number) => `${fmt(m / 1000, 0)} km`;
 
@@ -55,15 +57,25 @@ export function CruiseScope({ at, body, plate, saved, radius, onSave, allowDisk 
     });
   }
   return <section className="panel panel-pad stack cruise-scope" aria-label="Optical scope">
-    <div className="row between"><strong>{bodyName(body)}</strong><span className="muted">Star-referenced scope · {arc(plate.field)}″ field</span></div>
+    <div className="row between"><strong>{bodyName(body)}</strong><span className="muted">Recorded optical plate · {arc(plate.field)}″ field</span></div>
     <div className="cruise-plate" onPointerDown={aim} aria-hidden="true">
       <span className="cruise-axis" />
       {[10, 30, 50, 70, 90].map((x) => <i className="cruise-tick" key={x} style={{ left: `${x}%` }} />)}
-      <span className={`cruise-disk ${body}`} style={{ left: `${percent(plate.bodyOffset)}%`, width: plate.resolved ? `${percent(plate.bodyOffset + plate.diameter / 2) - percent(plate.bodyOffset - plate.diameter / 2)}%` : '4px' }} />
+      <CanvasView className="cruise-optical-field" role="img" aria-label="Recorded spacecraft optical field with phase and instrumental blur" maxFps={12}
+        draw={({ctx,w,h,dpr,now})=>{
+          ctx.fillStyle='#050b16';ctx.fillRect(0,0,w,h);
+          const project=(angle:number)=>w*percent(angle)/100;
+          const leftEdge=project(plate.bodyOffset-plate.diameter/2),rightEdge=project(plate.bodyOffset+plate.diameter/2);
+          const pixelScale=w/(2*Math.tan(half));
+          drawOpticalPlanet(ctx,{phase:{...plate.phase,limbX:-plate.phase.limbX},x:(leftEdge+rightEdge)/2,y:h/2,
+            radius:Math.max(.1,(rightEdge-leftEdge)/2),seeingPx:Math.tan(plate.resolutionFwhm)*pixelScale,
+            now,paused:true,style:'blue',dpr,background:'#050b16'});
+        }}/>
       <i className="cruise-wire bearing" style={{ left: `${percent(reticle)}%` }} />
       {disk && <><i className="cruise-wire" style={{ left: `${percent(left)}%` }} /><i className="cruise-wire" style={{ left: `${percent(right)}%` }} /></>}
     </div>
-    <p className="muted">Click the planet’s centre to aim the blue line, or use the Bearing reticle slider. The scope measures the angle in a fixed star frame.</p>
+    <p className="muted">Mark the disk’s geometric centre with the blue line, or use the Bearing reticle slider. This frozen plate measures bearing in a fixed star frame; increasing bearing is to the right, north is up.</p>
+    <p className="faint">Instrument blur {arc(plate.resolutionFwhm)}″ FWHM. Illumination follows the star and observer; the unlit limb may be difficult to judge. Surface texture is illustrative.</p>
     {slider('Bearing reticle', reticle, (angle) => { setReticle(angle); setMarked(true); })}
     {allowDisk && (plate.resolved ? <label className="row"><input type="checkbox" checked={disk} onChange={(e) => { setDisk(e.currentTarget.checked); setTool('bearing'); }} /> Measure the disk too</label>
       : <p className="muted">Disk unresolved at this distance. You can still log its bearing.</p>)}
