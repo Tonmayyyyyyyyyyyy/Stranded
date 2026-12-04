@@ -109,7 +109,7 @@ export function Chart({ series, ariaLabel, markers = [], cursor = null, onCursor
   return (
     <div className="accessible-chart"><div className="science-chart-toolbar"><b>{yLabel}</b><span>{brushMode === 'band' && onBand ? 'Drag to select an interval' : onCursor ? 'Tap to place cursor · drag to zoom' : 'Drag to inspect a closer interval'}</span>{band && <span className="science-chart-selection">Selected {xFmt(band[0])}–{xFmt(band[1])} · {xLabel}</span>}</div><div style={{ position: 'relative', height }}>
 
-      <CanvasView maxFps={15}
+      <CanvasView maxFps={15} cullWhenOffscreen
         role="img" aria-label={ariaLabel ?? `${yLabel} against ${xLabel}. Series legend and data follow.`}
         className="fill-canvas"
         style={{ borderRadius: 10, border: '1px solid var(--panel-border)' }}

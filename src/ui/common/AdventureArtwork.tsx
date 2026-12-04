@@ -7,7 +7,7 @@ import { CanvasView } from './CanvasView';
 /** Decorative covers use the same equipment/materials as the playable scene.
  * They are not observations or a source of campaign measurements. */
 export function AdventureArtwork({id,index}:{id:AdventureId;index:number}) {
- return <CanvasView className="adventure-cover-art" maxFps={1} aria-label={`Field book cover ${index+1}`} draw={({ctx,w,h})=>{
+ return <CanvasView className="adventure-cover-art" maxFps={1} cullWhenOffscreen aria-label={`Field book cover ${index+1}`} draw={({ctx,w,h})=>{
   const s=newAdventure(id);
   if(isCamera(s)) {s.t=id==='dawn-vale'?145:150;s.elevation=id==='dawn-vale'?2.5:22;drawAdventureCamera(ctx,w,h,s,false);return;}
   if(isLander(s)){drawAdventureField(ctx,w,h,s,false);return;}
