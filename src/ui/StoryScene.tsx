@@ -1,9 +1,11 @@
+import './storyVisual.css';
 import { shouldIntroduceCrew } from '../game/crewProfiles';
 import { musicAccent } from '../game/audio';
 import { Modal } from './common/widgets';
 import { SpeechControls } from './common/SpeechControls';
 import { stopSpeech } from '../game/speech';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { dialogOpen, subscribeDialogs } from './common/dialogFocus';
 import { clock } from '../game/clock';
 import { LOGS, SPEAKER, STORY_CHOICES, resolveStory, type StoryLine, type StoryLog } from '../game/story';
 import { chooseStory, finishScene, rememberScene, setSceneCursor, syncNarrative } from '../game/narrative';
@@ -16,19 +18,25 @@ export function StoryHost() {
   const s = useGame();
   const safe = !shouldIntroduceCrew(s) && storySafe(s, clock.realtime);
   const id = s.narrative.active ?? s.storyQueue[0];
+  const hasDialog=useSyncExternalStore(subscribeDialogs,dialogOpen,()=>false);
+  const [presentedId,setPresentedId]=useState<string|null>(null);
+  // Recap/settings dialogs register in sibling effects. Start a new watch only
+  // after that registration; an existing watch keeps its own nested Access UI.
+  useEffect(()=>{let current=true;queueMicrotask(()=>{if(current)setPresentedId(safe&&id&&(!dialogOpen()||presentedId===id)?id:null);});return()=>{current=false;};},[safe,id,hasDialog,presentedId]);
+
   const resolved = id && safe ? resolveStory(id,s) : null;
   const log = resolved && id ? { ...resolved, lines: (s.narrative.snapshots[id] as StoryLine[] | undefined) ?? resolved.lines } : null;
   useEffect(() => { syncNarrative(); }, [s.phase, s.runId, s.readings, s.relayTag, s.surface, s.actsSeen, s.navFix, s.probesLaunched]);
   useEffect(() => {
-    if (!safe || !id || !LOGS[id]) return;
+    if (!safe || !id || presentedId!==id || !LOGS[id]) return;
     const before = clock.paused;
     clock.paused = true;
     clock.emit();
     const scene = resolveStory(id,useGame.getState());
     if(scene) rememberScene(id,scene);
     return () => { clock.paused = before; clock.emit(); };
-  }, [id,safe]);
-  if (!log || !id) return null;
+  }, [id,safe,presentedId]);
+  if (!log || !id || presentedId!==id) return null;
   return <StoryScene key={`${s.runId}-${id}`} id={id} log={log} onClose={() => finishScene(id)} />;
 }
 
@@ -52,7 +60,7 @@ export function StoryScene({ id, log, onClose }: { id: string; log: StoryLog; on
       <div className="row between"><span className="meter-label">{log.kind === 'journal' ? 'Original journal' : log.kind === 'discovery' ? 'Field record' : 'Crew watch'} · {i+1}/{log.lines.length}</span>
         <span className="faint">Saved to Logs</span></div>
       <h2 id="story-title">{log.title}</h2>
-      {log.recordedDay !== undefined && <div className="faint">Mira’s day {log.recordedDay} · recovered in chapter {log.chapter}</div>}
+      {log.recordedDay !== undefined && <div className="faint story-record-source">Mira’s day {log.recordedDay} · recovered in chapter {log.chapter}</div>}
       <div className="story-speaker-row">
         {line.who !== 'note' && line.who !== 'navigator' && <CrewPortrait who={line.who} size={88} />}
         <div>{sp.name && <div className={`story-who ${sp.cls}`}>{line.who === 'navigator' ? s.navigatorName || 'Navigator' : sp.name}</div>}

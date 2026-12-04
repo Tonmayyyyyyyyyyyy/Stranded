@@ -6,6 +6,7 @@ import { createProbeWindow, MANUAL_HOURS_LIMIT, PROBE_INTERVALS, probeWindowKey,
 import type { ProbeState } from '../../game/probeState';
 import { useGame } from '../../game/store';
 import { dayNumber } from '../../game/time';
+import { ViewLabel } from '../common/ViewLabel';
 
 const cadence = (seconds: number) => seconds < HOUR ? `${seconds / 60} min` : `${seconds / HOUR} h`;
 export function probeDate(at: number) {
@@ -28,8 +29,8 @@ function updateWindows(p: ProbeState, change: (live: ProbeState) => ProbeWindow[
   });
 }
 
-export function ProbeListening({ probe, now, count, nextWindow, canWait, onWait }: {
-  probe: ProbeState; now: number; count: number; nextWindow?: ProbeWindow; canWait: boolean; onWait: () => void;
+export function ProbeListening({ probe, now, count, lastReceivedAt, nextWindow, canWait, onWait }: {
+  probe: ProbeState; now: number; count: number; lastReceivedAt?: number; nextWindow?: ProbeWindow; canWait: boolean; onWait: () => void;
 }) {
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
@@ -37,6 +38,8 @@ export function ProbeListening({ probe, now, count, nextWindow, canWait, onWait 
   const [notice, setNotice] = useState('');
   const lost = probe.crashed && now >= probe.arriveAt;
   const windows = probe.windows;
+  const listening = !lost && !!windows?.some(w => w.start <= now && now <= w.end);
+  const receiverState = lost ? 'Signal lost' : listening ? 'Receiver listening' : 'Receiver idle';
   function addWindow() {
     if (!start.trim() || !end.trim()) { setNotice('Enter both hour offsets.'); return; }
     updateWindows(probe, (live) => {
@@ -55,6 +58,10 @@ export function ProbeListening({ probe, now, count, nextWindow, canWait, onWait 
   };
   return <section className="panel panel-pad stack probe-listening" aria-label="Probe listening schedule">
     <div className="row between"><b>Listening schedule</b><span className="mono blue">{count} received</span></div>
+    <div className="science-receiver" role="group" aria-label="Receiver hardware and current state">
+      <svg viewBox="0 0 160 74" aria-hidden="true"><path d="M14 12h132v51H14z" fill="#263844" stroke="#80949d"/><path d="M20 18h82v37H20z" fill="#07121a" stroke="#536c78"/><path d="M28 25h42m-42 8h60m-60 8h35" stroke="#718a94"/><circle cx="124" cy="36" r="12" fill="#4d6069" stroke="#a9b6bb"/><path d="M124 26v10" stroke="#e2d3b3"/><circle cx="93" cy="47" r="3" fill={listening ? '#b6d9c9' : '#4d6069'}/><path d="M27 63v6m106-6v6" stroke="#485a63" strokeWidth="5"/></svg>
+      <div><b role="status">{receiverState}</b><ViewLabel kind="recorded">{count} actual received samples</ViewLabel><span className="faint">{lastReceivedAt === undefined ? 'No samples received yet.' : `Last sample · ${probeDate(lastReceivedAt)}`}</span></div>
+    </div>
     <div className="muted">Planned closest approach · <b>{probeDate(probe.arriveAt)}</b></div>
     {windows ? <>
       {lost ? <div className="amber">Signal lost at the planned encounter. Earlier readings are available.</div> :

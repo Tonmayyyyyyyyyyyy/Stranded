@@ -5,13 +5,34 @@ flights near transitions without pretending to be human piloting playtests.
 """
 from pathlib import Path
 import shutil
+import sys
 from playwright.sync_api import expect, sync_playwright
 
 out = Path('/tmp/stranded-flight')
 out.mkdir(exist_ok=True)
+URL = sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:5173/'
+
+def primary_value(page, label):
+    return page.get_by_role('region', name='Primary flight instruments').get_by_text(label, exact=True).locator('xpath=following-sibling::dd[1]')
+
+def check_hold(page, value):
+    """Compact layouts expose the same selector in the paused full-data view."""
+    hold = page.get_by_role('combobox', name='Attitude hold', exact=True)
+    if hold.count() and hold.is_visible():
+        expect(hold).to_have_value(value)
+        unobstructed(hold)
+        return
+    flying = page.get_by_role('button', name='Pause flight', exact=True).count() > 0
+    page.get_by_role('button', name='Flight data', exact=True).click()
+    hold = page.get_by_role('combobox', name='Paused attitude hold', exact=True)
+    expect(hold).to_have_value(value)
+    unobstructed(hold)
+    page.get_by_role('button', name='Back to paused flight', exact=True).click()
+    if flying: page.get_by_role('button', name='Resume flight', exact=True).click()
 
 def unobstructed(locator):
     assert locator.is_visible()
+    locator.scroll_into_view_if_needed()
     assert locator.evaluate('''el=>{const r=el.getBoundingClientRect();const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return hit===el||el.contains(hit)}''')
 
 fixture = '''async difficulty=>{
@@ -30,13 +51,14 @@ with sync_playwright() as p:
         page = browser.new_page(viewport={'width': width, 'height': height}, has_touch=True)
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
-        page.goto('http://localhost:5173/', wait_until='networkidle')
+        page.goto(URL, wait_until='networkidle')
         page.evaluate('''()=>{__game.getState().newGame(91,{difficulty:'navigator',survival:false,formulas:true,sound:false});__game.getState().setSheet('g',{value:9.81,sigma:.2});__clock.t=123;__clock.paused=true;__game.setState({phase:'title',savedT:123})}''')
         page.get_by_role('button', name='Flight School', exact=False).click()
         page.get_by_role('combobox', name='Practice handling', exact=True).select_option('astronomer')
         page.get_by_role('button', name='Practice ascent', exact=True).click()
         page.wait_for_function("__game.getState().phase==='ascent'", timeout=60000)
-        expect(page.get_by_text('Practice coast estimate', exact=True)).to_be_visible()
+        expect(primary_value(page, 'High / low point')).to_be_visible()
+        assert page.evaluate('__game.getState().settings.flightPractice') == 'ascent'
         # Exercise the controls in flight with room for an extended coast.
         page.evaluate('__ascent.state.current.r = __ascent.params.R + 2e6')
         page.get_by_role('button', name='Ready to fly', exact=True).click()
@@ -96,7 +118,7 @@ with sync_playwright() as p:
         page.keyboard.up('ArrowUp')
         page.get_by_role('button', name='Ready to fly', exact=True).wait_for()
         unobstructed(page.get_by_role('button', name='Exit practice', exact=True))
-        hud = page.locator('.ascent-screen .prologue-hud').bounding_box()
+        hud = page.get_by_role('region', name='Primary flight instruments').bounding_box()
         engine = page.get_by_role('group', name='Engine throttle').bounding_box()
         assert hud['y'] + hud['height'] <= engine['y']
         page.screenshot(path=str(out / f'ascent-{width}.png'))
@@ -108,7 +130,7 @@ with sync_playwright() as p:
         page.get_by_role('combobox', name='Practice handling', exact=True).select_option('astronomer')
         page.get_by_role('button', name='Practice entry and landing', exact=True).click()
         page.wait_for_function("__game.getState().phase==='landing'", timeout=60000)
-        expect(page.get_by_text('Entry corridor aid · Off', exact=True)).to_be_visible()
+        expect(primary_value(page, 'Lift aid')).to_have_text('Off')
         page.screenshot(path=str(out / f'entry-{width}.png'))
         page.get_by_role('button', name='Ready to fly', exact=True).click()
         page.keyboard.down('a'); page.wait_for_timeout(100); page.keyboard.up('a')
@@ -117,11 +139,11 @@ with sync_playwright() as p:
         page.evaluate('''()=>{const x=__prologue;const s=x.sim.current;s.alt=11001;s.d.x=0;s.d.y=x.terrain.height(0)+1000;s.d.vx=0;s.d.vy=-20;s.d.th=0}''')
         page.wait_for_function("__prologue.sim.current.stage==='descent'")
         hold = page.get_by_role('combobox', name='Attitude hold')
-        expect(hold).to_have_value('off')
-        unobstructed(hold)
         expect(throttle).to_have_value('0')
         assert page.evaluate('__prologue.controls.throttle === 0')
         page.keyboard.up('ArrowUp')
+        # Check transition release before a compact full-data dialog could pause/cut thrust.
+        check_hold(page, 'off')
         left = page.get_by_role('button', name='Rotate left', exact=True).bounding_box()
         thrust = throttle.bounding_box()
         cdp = page.context.new_cdp_session(page)
@@ -167,10 +189,11 @@ with sync_playwright() as p:
         page.get_by_role('button', name='Exit practice', exact=True).click()
         assert page.evaluate('__game.getState().sheet.g.value') == 9.81
         assert not errors, errors
+        print(f'{width}×{height}: practice restoration, throttle, pause, touch and hold controls checked', flush=True)
         page.close()
 
     page = browser.new_page(viewport={'width': 390, 'height': 844})
-    page.goto('http://localhost:5173/', wait_until='networkidle')
+    page.goto(URL, wait_until='networkidle')
     page.evaluate('''() => {
         __game.getState().newGame(91, {difficulty:'cadet', survival:false, formulas:true, sound:false}, 2);
     }''')
@@ -185,7 +208,7 @@ with sync_playwright() as p:
     page.keyboard.down('w')
     page.wait_for_function("__prologue.sim.current.stage==='entry'")
     page.keyboard.up('w')
-    expect(page.get_by_text('Entry corridor aid · On', exact=True)).to_be_visible()
+    expect(primary_value(page, 'Lift aid')).to_have_text('On')
     page.evaluate('__prologue.sim.current.alt = 11001')
     expect(hold).to_have_value('level')
 
@@ -204,17 +227,18 @@ with sync_playwright() as p:
     page.get_by_role('button', name='ECHO is flying').click()
     expect(throttle).to_have_value('0')
     page.wait_for_function('__prologue.sim.current.thr === 0')
+    print('Cadet alignment, entry defaults and hop handover checked', flush=True)
     page.close()
 
     page = browser.new_page(viewport={'width': 390, 'height': 844})
-    page.goto('http://localhost:5173/', wait_until='networkidle')
+    page.goto(URL, wait_until='networkidle')
     apply_telemetry = '''() => {
         const { params, state } = __ascent;
         const apo = params.R + params.orbitAlt, peri = params.R + 130e3;
         Object.assign(state.current, { r: apo, vr: 0, vt: Math.sqrt(params.mu * (2 / apo - 2 / (apo + peri))) });
     }'''
-    low_point = page.get_by_text('Low point', exact=True).locator('xpath=following-sibling::dd[1]')
-    altitude = page.get_by_text('Altitude', exact=True).locator('xpath=following-sibling::dd[1]')
+    low_point = primary_value(page, 'High / low point')
+    altitude = primary_value(page, 'Altitude')
     for gravity_scale in [1, .995]:
         page.evaluate(fixture, 'astronomer')
         page.evaluate('''async (factor) => {
@@ -227,17 +251,17 @@ with sync_playwright() as p:
         page.get_by_role('button', name='Now', exact=True).click()
         page.get_by_role('button', name='Launch now', exact=True).click()
         page.get_by_role('button', name='🕹 Begin manual ascent', exact=True).click()
-        expect(page.get_by_text('Worksheet coast estimate', exact=True)).to_be_visible()
+        expect(low_point).to_be_visible()
         page.wait_for_function('__ascent.runId === __game.getState().runId')
         page.evaluate(apply_telemetry)
         expect(altitude).to_have_text('200.0 km')
         if gravity_scale == 1:
-            expect(low_point).to_have_text('130 km')
+            expect(low_point).to_contain_text('/ 130 km')
             physical_params = page.evaluate('__ascent.params')
         else:
             page.wait_for_function('''() => {
-                const value = document.querySelector('.ascent-screen .prologue-hud dl:last-of-type dd:last-child');
-                return parseFloat(value?.textContent) > 140;
+                const label = [...document.querySelectorAll('.flight-primary-readouts dt')].find(el=>el.textContent==='High / low point');
+                return parseFloat(label?.nextElementSibling?.textContent.split('/')[1]) > 140;
             }''')
             assert page.evaluate('__ascent.params') == physical_params
             committed = page.evaluate('__game.getState().pendingLaunch.ascentModel')
@@ -254,12 +278,13 @@ with sync_playwright() as p:
             page.wait_for_function('__ascent.state.current.t > 1')
             expect(page.get_by_role('button', name='Departure burn →')).to_have_count(0)
     page.close()
+    print('Worksheet coast forecast, committed model reload and unchanged physical parameters checked', flush=True)
 
     for difficulty in ['astronomer', 'legend']:
         page = browser.new_page(viewport={'width':390,'height':844})
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
-        page.goto('http://localhost:5173/', wait_until='networkidle')
+        page.goto(URL, wait_until='networkidle')
         page.evaluate(fixture, difficulty)
         page.get_by_role('button', name='Now', exact=True).click()
         page.get_by_role('button', name='Launch now', exact=True).click()
@@ -332,6 +357,7 @@ with sync_playwright() as p:
         page.wait_for_function("__game.getState().phase==='results' && __game.getState().atlas.length===3")
         assert page.evaluate('__game.getState().atlas.at(-1).assisted')
         assert not errors, errors
+        print(f'{difficulty}: explicit ascent/landing assistance, unscored rescue and manual scoring checked', flush=True)
         page.close()
     browser.close()
 print('PASS attitude targets, mode defaults, manual override and Retrograde fallback; variable throttle, worksheet forecast, flight practice and hard-mode rescue; phone, desktop and landscape layouts')

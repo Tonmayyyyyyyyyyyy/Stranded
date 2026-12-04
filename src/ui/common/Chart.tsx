@@ -1,3 +1,4 @@
+import './scienceVisual.css';
 import { CHART_PALETTE, presentation } from '../../game/accessibility';
 import { useRef, useState } from 'react';
 import { CanvasView, canvasPoint } from './CanvasView';
@@ -12,6 +13,7 @@ export interface Series {
   label?: string;
   color: string;
   kind: 'dots' | 'line';
+  meaning?: 'observations' | 'model' | 'forecast' | 'guide';
   faded?: (p: Pt) => boolean;
 }
 
@@ -20,6 +22,18 @@ export interface Marker {
   color: string;
   label?: string;
 }
+
+/** Meaning remains legible without colour. Multiple candidates also differ. */
+function linePattern(line: Series, index: number) {
+  if (line.meaning === 'forecast') return index % 2 ? [2, 3] : [8, 3, 2, 3];
+  if (line.meaning === 'model') return index % 2 ? [7, 4] : [12, 4];
+  if (line.meaning === 'observations') return [];
+  return index % 3 === 0 ? [] : index % 3 === 1 ? [7, 4] : [2, 3];
+}
+const patternName = (line: Series, index: number) => {
+  const pattern = linePattern(line, index);
+  return !pattern.length ? 'solid' : pattern.length > 2 ? 'dash-dot' : pattern[0] === 2 ? 'dotted' : 'dashed';
+};
 
 interface Props {
   series: Series[];
@@ -93,7 +107,7 @@ export function Chart({ series, ariaLabel, markers = [], cursor = null, onCursor
   };
 
   return (
-    <div className="accessible-chart"><div style={{ position: 'relative', height }}>
+    <div className="accessible-chart"><div className="science-chart-toolbar"><b>{yLabel}</b><span>{brushMode === 'band' && onBand ? 'Drag to select an interval' : onCursor ? 'Tap to place cursor · drag to zoom' : 'Drag to inspect a closer interval'}</span>{band && <span className="science-chart-selection">Selected {xFmt(band[0])}–{xFmt(band[1])} · {xLabel}</span>}</div><div style={{ position: 'relative', height }}>
 
       <CanvasView maxFps={15}
         role="img" aria-label={ariaLabel ?? `${yLabel} against ${xLabel}. Series legend and data follow.`}
@@ -129,17 +143,21 @@ export function Chart({ series, ariaLabel, markers = [], cursor = null, onCursor
         }}
         onPointerCancel={() => { drag.current = null; }}
         draw={({ ctx, w, h, dpr }) => {
-          const l = 52 * dpr;
-          const r = w - 10 * dpr;
-          const t = 10 * dpr;
-          const b = h - 28 * dpr;
+          // Measure labels at the player's text size before reserving the plot.
+          const font = 12 * presentation.textSize * dpr;
+          ctx.font = `${font}px JetBrains Mono`;
+          const labelWidth = Math.max(...Array.from({length:5},(_,i)=>ctx.measureText(yFmt(ymin+(ymax-ymin)*i/4)).width));
+          const l = Math.min(w*.43, Math.max(54*dpr,labelWidth+font*2.4));
+          const r = w - 12 * dpr;
+          const t = 12 * dpr;
+          const b = Math.max(t+35*dpr,h-font*4.1);
           geom.current = { l, r, xmin, xmax, w };
           const X = (x: number) => l + ((x - xmin) / (xmax - xmin)) * (r - l);
           const Y = (y: number) => b - ((y - ymin) / (ymax - ymin)) * (b - t);
           ctx.fillStyle = 'rgba(5,8,16,0.9)';
           ctx.fillRect(0, 0, w, h);
-          ctx.font = `${10 * dpr}px JetBrains Mono`;
-          ctx.fillStyle = 'rgba(160,175,205,0.8)';
+          ctx.font = `${font}px JetBrains Mono`;
+          ctx.fillStyle = presentation.highContrast ? '#e4ecf4' : '#b6c4d4';
           ctx.strokeStyle = 'rgba(255,255,255,0.06)';
           ctx.lineWidth = dpr;
           ctx.textAlign = 'right';
@@ -149,20 +167,24 @@ export function Chart({ series, ariaLabel, markers = [], cursor = null, onCursor
             ctx.moveTo(l, Y(y));
             ctx.lineTo(r, Y(y));
             ctx.stroke();
-            ctx.fillText(yFmt(y), l - 4 * dpr, Y(y) + 3 * dpr);
+            ctx.fillText(yFmt(y), l - 6 * dpr, Y(y) + font * .32);
           }
           ctx.textAlign = 'center';
-          for (let i = 0; i <= 5; i++) {
-            const x = xmin + ((xmax - xmin) * i) / 5;
-            ctx.textAlign=i===0?'left':i===5?'right':'center';
-            ctx.fillText(xFmt(x), X(x), h - 12 * dpr);
+          const widestX = Math.max(ctx.measureText(xFmt(xmin)).width,ctx.measureText(xFmt(xmax)).width,font*3);
+          const ticks = Math.max(1,Math.min(5,Math.floor((r-l)/(widestX+14*dpr))));
+          for (let i = 0; i <= ticks; i++) {
+            const x = xmin + ((xmax - xmin) * i) / ticks;
+            ctx.textAlign=i===0?'left':i===ticks?'right':'center';
+            ctx.fillText(xFmt(x), X(x), b + font * 1.4);
           }
           ctx.textAlign = 'center';
-          ctx.fillText(xLabel, (l + r) / 2, h - 1 * dpr);
+          const words=xLabel.split(' '), lines:string[]=[''];
+          for(const word of words){const i=lines.length-1,next=lines[i] ? `${lines[i]} ${word}`:word;if(ctx.measureText(next).width>r-l&&lines[i])lines.push(word);else lines[i]=next;}
+          lines.slice(0,2).forEach((line,i)=>ctx.fillText(line,(l+r)/2,b+font*(2.65+i)));
           ctx.save();
-          ctx.translate(10 * dpr, (t + b) / 2);
+          ctx.translate(font, (t + b) / 2);
           ctx.rotate(-Math.PI / 2);
-          ctx.fillText(yLabel, 0, 0);
+          if(ctx.measureText(yLabel).width<=b-t)ctx.fillText(yLabel,0,0);
           ctx.restore();
 
           if (band) {
@@ -181,17 +203,26 @@ export function Chart({ series, ariaLabel, markers = [], cursor = null, onCursor
             const color = presentation.palette === 'distinct' ? CHART_PALETTE[seriesIndex % CHART_PALETTE.length] : s.color;
             if (s.kind === 'line') {
               ctx.strokeStyle = color;
-              ctx.setLineDash(seriesIndex % 3 === 0 ? [] : seriesIndex % 3 === 1 ? [7 * dpr, 4 * dpr] : [2 * dpr, 3 * dpr]);
+              ctx.setLineDash(linePattern(s, seriesIndex).map(n => n * dpr));
               ctx.lineWidth = 1.5 * dpr;
               ctx.beginPath();
-              s.pts.forEach((p, i) => (i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y))));
+              let connected = false;
+              for (const p of s.pts) {
+                if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) { connected = false; continue; }
+                if (connected) ctx.lineTo(X(p.x), Y(p.y)); else ctx.moveTo(X(p.x), Y(p.y));
+                connected = true;
+              }
               ctx.stroke();
               ctx.setLineDash([]);
             } else {
               for (const p of s.pts) {
-                ctx.fillStyle = s.faded?.(p) ? 'rgba(120,130,150,0.4)' : color;
+                if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+                const excluded = !!s.faded?.(p);
+                ctx.fillStyle = excluded ? '#8e9bad' : color;
+                ctx.strokeStyle = '#8e9bad';
                 ctx.beginPath();
                 const r = 3 * dpr, x = X(p.x), y = Y(p.y);
+                if (excluded) { ctx.moveTo(x-r,y-r);ctx.lineTo(x+r,y+r);ctx.moveTo(x+r,y-r);ctx.lineTo(x-r,y+r);ctx.stroke();continue; }
                 if (seriesIndex % 3 === 0) ctx.arc(x, y, r, 0, Math.PI * 2);
                 else if (seriesIndex % 3 === 1) ctx.rect(x - r, y - r, r * 2, r * 2);
                 else { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y + r); ctx.lineTo(x - r, y + r); ctx.closePath(); }
@@ -230,7 +261,7 @@ export function Chart({ series, ariaLabel, markers = [], cursor = null, onCursor
         </button>
       )}
     </div>
-    <div className="chart-legend">{series.map((line, i) => <span key={i}>{i + 1} · {line.label ?? `Series ${i + 1}`} · {line.kind === 'line' ? ['solid', 'dashed', 'dotted'][i % 3] : ['circle', 'square', 'triangle'][i % 3]}</span>)}</div>
+    <div className="chart-legend">{series.map((line, i) => <span key={i}>{i + 1} · {line.label ?? `${line.meaning ?? (line.kind === 'dots' ? 'Points' : 'Line')} ${i + 1}`} · {line.kind === 'line' ? patternName(line,i) : ['circle', 'square', 'triangle'][i % 3]}{line.faded ? ' · excluded ×' : ''}</span>)}</div>
     <details className="chart-data"><summary>Data & keyboard controls</summary>
       <p className="faint">These are the values plotted above, including any labelled model series. No additional true values are calculated here.</p>
       {onCursor && <label className="field">Cursor · {xLabel}<input type="number" aria-label={`Chart cursor ${xLabel}`} step="any" value={inputValue(cursor ?? xmin)} onChange={e => { const value=dataValue(e.target.valueAsNumber); if (Number.isFinite(value)) onCursor(value); }} /></label>}
@@ -239,7 +270,7 @@ export function Chart({ series, ariaLabel, markers = [], cursor = null, onCursor
       <div className="row cruise-wrap"><button className="btn small" disabled={!validRange} onClick={() => setZoom(selectedRange)}>Zoom to range</button>{onBand && <button className="btn small" disabled={!validRange} onClick={() => onBand(selectedRange)}>Select range</button>}<button className="btn small" onClick={() => { setZoom(null); onBand?.(null); setRangeStart(''); setRangeEnd(''); }}>Reset range</button></div>
       {(rangeStart !== '' || rangeEnd !== '') && <p role="status" className="faint">{!validRange?'Enter a finite range with the end after the start.':selectedPoints===0?'This range contains no plotted points.':`${selectedPoints} plotted points in this range.`}</p>}
       <p className="faint">Full {xLabel} range: {xFmt(fullRange[0])} to {xFmt(fullRange[1])}. {markers.map(m => `${m.label ?? 'Marker'} at ${xFmt(m.x)}`).join(' · ')}</p>
-      <div className="chart-table"><table className="log"><caption>{ariaLabel ?? `${yLabel} against ${xLabel}`} · plotted data</caption><thead><tr><th>Series</th><th>{xLabel}</th><th>{yLabel}</th></tr></thead><tbody>{rows.map(r => <tr key={r.index}><td>{r.series}</td><td>{xFmt(r.point.x)}</td><td>{yFmt(r.point.y)}</td></tr>)}</tbody></table></div>
+      <div className="chart-table"><table className="log"><caption>{ariaLabel ?? `${yLabel} against ${xLabel}`} · plotted values at stored precision</caption><thead><tr><th>Series</th><th>{xLabel}</th><th>{yLabel}</th></tr></thead><tbody>{rows.map(r => <tr key={r.index}><td>{r.series}</td><td>{String(inputValue(r.point.x))}</td><td>{String(r.point.y)}</td></tr>)}</tbody></table></div>
       <div className="row cruise-wrap"><button className="btn small" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous data page</button><span>Page {currentPage + 1} of {Math.max(1, Math.ceil(total / 50))} · {total} points</span><button className="btn small" disabled={(currentPage + 1) * 50 >= total} onClick={() => setPage(currentPage + 1)}>Next data page</button></div>
     </details></div>
   );

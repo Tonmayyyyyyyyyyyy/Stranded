@@ -70,6 +70,17 @@ export function CanvasView({ draw, className = 'fill-canvas', maxFps = 60, while
     let ownedDialog = false;
     let drawn = 0;
     let artDirty = false;
+    let inView = true;
+    // Cards below a scroll viewport need no paint; their simulation is never
+    // changed by visibility. Resize also invalidates a frozen scene so paused
+    // instruments keep the correct field mapping after device rotation.
+    const visibility = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
+      inView = entries.some(entry => entry.isIntersecting);
+      if (inView) artDirty = true;
+    });
+    visibility?.observe(canvas);
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { artDirty = true; });
+    resize?.observe(canvas);
     const refreshArt = () => { artDirty = true; };
     window.addEventListener('stranded-art-ready', refreshArt);
     const loop = (wallNow: number) => {
@@ -85,7 +96,7 @@ export function CanvasView({ draw, className = 'fill-canvas', maxFps = 60, while
       const now = lessonActivity ? lessonTime : presentationNow();
       const frozen = lessonActivity ? !ownsDialog : isPresentationPaused() && !whilePaused;
       // A scene mounted under a reading dialog still needs its first static paint.
-      if (document.hidden || (frozen && lastDraw.current && !artDirty)) { last = now; return; }
+      if (document.hidden || !inView || (frozen && lastDraw.current && !artDirty)) { last = now; return; }
       if (wallNow - drawn < 1000 / maxFps - 1) return;
       drawn = wallNow;
       artDirty = false;
@@ -102,7 +113,7 @@ export function CanvasView({ draw, className = 'fill-canvas', maxFps = 60, while
       drawRef.current(lastDraw.current);
     };
     raf = requestAnimationFrame(loop);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('stranded-art-ready', refreshArt); };
+    return () => { cancelAnimationFrame(raf); visibility?.disconnect(); resize?.disconnect(); window.removeEventListener('stranded-art-ready', refreshArt); };
   }, [maxFps, whilePaused, lessonActivity]);
 
   return <canvas data-photo-source={photoSource} ref={ref} className={className} {...rest} />;

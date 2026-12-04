@@ -16,7 +16,7 @@ import { arrivalPlanet } from '../game/arrivalFlight';
 import { clock } from '../game/clock';
 import { DAY } from '../engine/constants';
 import { descentParameters, destinationTerrain, landingPrecision, touchdownCoordinate } from '../game/arrivalSites';
-import { moveAlongMeridian, siteLocation, skyAtDestination } from '../engine/flightSites';
+import { moveAlongMeridian, siteLocation } from '../engine/flightSites';
 import { flightAtmosphere } from '../engine/atmosphere';
 import { angleDifference, attitudeHoldTurn, DEORBIT_RETROGRADE, descentRetrograde, MIN_RETROGRADE_SPEED, type AttitudeHold, type RetrogradeIssue } from '../engine/attitude';
 import { DEG } from '../engine/constants';
@@ -40,7 +40,11 @@ import { modeOf } from '../game/modes';
 import { currentWorld } from '../game/sim';
 import { useGame, type CampInfo } from '../game/store';
 import { FlightAssistDialog, FlightButton, FlightThrottle, FlightToolbar, useFlightControls } from './common/FlightControls';
-import { useFlightDeckLayout } from './common/useFlightDeckLayout';
+import { readFlightScene, useFlightDeckLayout } from './common/useFlightDeckLayout';
+import { FlightReadings } from './launch/FlightReadings';
+import { surfaceLightingAt } from '../render/lighting';
+import { destinationSystem } from '../engine/flightSites';
+import './launch/flightVisual.css';
 import { AttitudeIndicator } from './common/AttitudeIndicator';
 import { AttitudeGuide, holdExplanation } from './common/AttitudeGuide';
 import { Modal } from './common/widgets';
@@ -268,6 +272,9 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   const [coast,setCoast]=useState(false);
   const setCoastPlayback=(value:boolean)=>{coastRequest.current=value;setCoast(value);};
   const deck = useFlightDeckLayout(stage);
+  const lightView = arrival ? destinationSystem(sys) : sys;
+  const lightSite = arrival ? s.outcome?.approach?.pad?.coordinate ?? lightView.site : sys.site;
+  const sceneLighting = useMemo(() => surfaceLightingAt(lightView,clock.t,lightSite,Math.PI/2,arrival),[sys,arrival,lightSite,clock.t]);
   const [attitude, setAttitude] = useState<{ hold: AttitudeHold; retrogradeDrop: RetrogradeIssue | null }>({ hold: sim.current.hold, retrogradeDrop: null });
   const manualThrottle = stage === 'descent' && !echoFly && !sim.current.rescued;
   const controls = useFlightControls({
@@ -771,7 +778,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     // The fold exit shakes everything.
     if (tumbling && !reducedMotion) {
       const k = (S.stageT < 1.5 ? 10 : 3) * dpr;
-      ctx.translate((Math.random() - 0.5) * k, (Math.random() - 0.5) * k);
+      ctx.translate(Math.sin(now/39)*k*.5,Math.sin(now/57+1.3)*k*.5);
     }
     ctx.fillStyle = '#02030a';
     ctx.fillRect(-20, -20, w + 40, h + 40);
@@ -849,12 +856,13 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     ctx.arc(w * 0.82, h * 0.16, 2.4 * dpr, 0, Math.PI * 2);
     ctx.fill();
 
-    const sx = w / 2;
-    const sy = h * 0.42;
-    const size = Math.min(70 * dpr, Math.min(w, h) * 0.14);
+    const scene = readFlightScene(deck.current,w,h);
+    const sx = scene.x + scene.width/2;
+    const sy = scene.y + scene.height*.48;
+    const size = Math.min(70*dpr,scene.width*.18,scene.height*.25);
     // Markers for the deorbit burn.
     if (S.stage === 'deorbit') {
-      const r = 130 * dpr;
+      const r = Math.min(130*dpr,scene.width*.3,scene.height*.45);
       ctx.lineWidth = 2 * dpr;
       ctx.strokeStyle = '#5be3a4';
       ctx.beginPath();
@@ -885,7 +893,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       thrust: S.stage === 'deorbit' && input.current.thrust ? 1 : 0,
       rcs: S.stage === 'tumble' || controls.paused ? 0 : S.appliedTurn,
       shield: true,
-      light: 1,
+      lighting:sceneLighting, ambientDensity:0,
       lights: !(tumbling && Math.sin(now / 90) > 0.3),
     });
     ctx.restore();
@@ -919,10 +927,12 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     const f = Math.max(0, Math.min(1, (S.alt - ENTRY_BOTTOM) / (ENTRY_TOP - ENTRY_BOTTOM)));
     // How hard the air is pushing back: strongest in the middle of the entry, and when steep.
     const band = Math.pow(Math.sin(Math.PI * (1 - f)), 0.6);
-    const I = Math.min(1, (0.3 + 0.7 * band) * (0.55 + S.heat / 140));
+    // Modeled entry uses its current heating flux, never a time-based minimum glow.
+    // The opening's simplified corridor uses its altitude band as a teaching cue.
+    const I = route && S.entry ? Math.min(1,Math.max(0,S.heat/100)) : Math.min(1,band*(.45+S.heat/140));
     ctx.save();
     const k = reducedMotion ? 0 : I * 5 * dpr;
-    ctx.translate((Math.random() - 0.5) * k, (Math.random() - 0.5) * k);
+    ctx.translate(Math.sin(now/39)*k*.5,Math.sin(now/57+1.3)*k*.5);
     const sky = ctx.createLinearGradient(0, 0, 0, h);
     const top = arrival ? [8, 16, 40] : [6, 9, 22];
     const bot = arrival ? [70, 130, 200] : mars ? [147, 86, 62] : [90, 110, 160];
@@ -958,16 +968,17 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     ctx.arc(pcx, pcy, Rr, 0, Math.PI * 2);
     ctx.fill();
 
-    const sx = w * 0.45;
-    const sy = h * 0.42;
-    const size = Math.min(70 * dpr, Math.min(w, h) * 0.14);
+    const scene = readFlightScene(deck.current,w,h);
+    const sx = scene.x + scene.width*.5;
+    const sy = scene.y + scene.height*.48;
+    const size = Math.min(70*dpr,scene.width*.18,scene.height*.25);
     // Direction of travel on screen, and the ship turned so its shield leads.
     const gr = S.gamma * DEG;
     const vx = Math.cos(gr);
     const vy = -Math.sin(gr);
     const ang = Math.atan2(-vx, vy);
     // Speed streaks flowing past, against the travel direction.
-    ctx.strokeStyle = `rgba(255,210,170,${0.08 + 0.18 * I})`;
+    ctx.strokeStyle = `rgba(255,210,170,${0.2 * I})`;
     ctx.lineWidth = 1.5 * dpr;
     for (let i = 0; i < 34; i++) {
       const L = (60 + 80 * I) * dpr;
@@ -998,7 +1009,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       ctx.fill();
     }
     ctx.restore();
-    drawStarship(ctx, sx, sy, ang, size, { now, shield: true, heat: Math.min(1, 0.35 + S.heat / 110), light: 1 });
+    drawStarship(ctx, sx, sy, ang, size, { now, shield: true, heat: Math.min(1,S.heat/100), lighting:sceneLighting, ambientDensity:params.rho0*Math.exp(-S.alt/params.scaleH) });
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(ang);
@@ -1013,7 +1024,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     ctx.fill();
     ctx.restore();
     // Sparks shed from the shield.
-    for (let i = 0; !reducedMotion && !controls.paused && i < 2 + I * 6; i++)
+    for (let i = 0; I>.15 && !reducedMotion && !controls.paused && i < I * 6; i++)
       S.sparks.push({ x: sx + vx * 0.4 * size + (Math.random() - 0.5) * size * 0.6, y: sy + vy * 0.4 * size, vx: -vx * (300 + 400 * Math.random()) * dpr + (Math.random() - 0.5) * 80 * dpr, vy: -vy * (300 + 400 * Math.random()) * dpr + (Math.random() - 0.5) * 80 * dpr, life: 0.6 });
     ctx.lineWidth = 1.6 * dpr;
     for (const p of S.sparks) {
@@ -1039,33 +1050,34 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     const ground = terrain.height(d.x);
     const hAlt = Math.max(0, d.y - ground);
     // Metres per device pixel: the camera closes right in for the last few dozen metres.
-    const mpp = Math.max(0.085 / dpr, (hAlt + 22) / (0.45 * h)) / zoom;
+    const scene = readFlightScene(deck.current,w,h);
+    const mpp = Math.max(0.085 / dpr,(hAlt+22)/(.48*scene.height))/zoom;
     // Near the ground the camera drops so the landing site fills the view.
-    const shipY = h * (0.38 + 0.2 * (1 - Math.min(1, hAlt / 400)));
-    const X = (wx: number) => w / 2 + (wx - d.x) / mpp;
+    const shipY = scene.y + scene.height * (0.4 + 0.18*(1-Math.min(1,hAlt/400)));
+    const shipX = scene.x + scene.width/2;
+    const X = (wx: number) => shipX + (wx - d.x) / mpp;
     const Y = (wy: number) => shipY - (wy - d.y) / mpp;
     ctx.save();
-    if (S.shake > 0 && !reducedMotion) ctx.translate((Math.random() - 0.5) * S.shake * 14 * dpr, (Math.random() - 0.5) * S.shake * 14 * dpr);
+    if (S.shake > 0 && !reducedMotion) ctx.translate(Math.sin(now/39)*S.shake*7*dpr,Math.sin(now/57+1.3)*S.shake*7*dpr);
     // Sky: deep blue high up, warm haze near the ground, and a low sun.
     const sky = ctx.createLinearGradient(0, 0, 0, h);
-    const position = arrival ? s.outcome?.approach?.pad?.coordinate : undefined;
-    const solar = position && skyAtDestination(sys, clock.t, position).sun.alt;
-    const night = solar !== undefined && solar < -6 * DEG;
+    const solar = sceneLighting.sunAltitude;
+    const night = solar < -6*DEG;
     const hi = Math.min(1, d.y / 10000);
     sky.addColorStop(0, night ? '#080e22' : arrival ? (hi > 0.5 ? '#0f2c5a' : '#2a5ea0') : mars ? (hi > 0.5 ? '#292437' : '#614640') : hi > 0.5 ? '#14224a' : '#29467a');
     sky.addColorStop(0.6, night ? '#1a2745' : arrival ? '#7fb0dc' : mars ? '#a76e55' : '#7b8fb0');
     sky.addColorStop(1, night ? '#283251' : arrival ? '#d7ecf5' : mars ? '#e2ae81' : '#e3b585');
     ctx.fillStyle = sky;
     ctx.fillRect(-20, -20, w + 40, h + 40);
-    const sunX = w * 0.82;
-    const sunY = h * 0.22;
+    const sunX = w*.5+sceneLighting.screenX*w*.48;
+    const sunY = Math.max(-160*dpr,shipY+ hAlt/mpp - Math.sin(solar)*scene.height*1.2);
     const sun = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, 160 * dpr);
     sun.addColorStop(0, 'rgba(255,250,232,1)');
     sun.addColorStop(0.1, 'rgba(255,236,190,0.95)');
     sun.addColorStop(0.3, 'rgba(255,210,150,0.25)');
     sun.addColorStop(1, 'rgba(255,200,140,0)');
     ctx.fillStyle = sun;
-    if (solar === undefined || solar >= 0) ctx.fillRect(sunX - 160 * dpr, sunY - 160 * dpr, 320 * dpr, 320 * dpr);
+    if (solar >= 0) ctx.fillRect(sunX - 160 * dpr, sunY - 160 * dpr, 320 * dpr, 320 * dpr);
     // Distant ridges, hazy, sliding slowly by.
     const horizonY = Y(ground) + 4 * dpr;
     for (const [li, layer] of scenery.ridges.entries()) {
@@ -1104,7 +1116,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     ctx.beginPath();
     ctx.moveTo(0, h);
     for (let px = 0; px <= w + step; px += step) {
-      const wx = d.x + (px - w / 2) * mpp;
+      const wx = d.x + (px - shipX) * mpp;
       ctx.lineTo(px, Y(terrain.height(wx)));
     }
     ctx.lineTo(w, h);
@@ -1121,7 +1133,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     ctx.lineWidth = 1.5 * dpr;
     ctx.beginPath();
     for (let px = 0; px <= w + step; px += step) {
-      const wx = d.x + (px - w / 2) * mpp;
+      const wx = d.x + (px - shipX) * mpp;
       if (px) ctx.lineTo(px, Y(terrain.height(wx)));
       else ctx.moveTo(px, Y(terrain.height(wx)));
     }
@@ -1151,7 +1163,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       if (f.kind === 'ice') {
         ctx.fillStyle = 'rgba(220,240,255,0.7)';
         for (let px = Math.max(0, x0); px < Math.min(w, x1); px += step) {
-          const wx = d.x + (px - w / 2) * mpp;
+          const wx = d.x + (px - shipX) * mpp;
           ctx.fillRect(px, Y(terrain.height(wx)) - 1, step + 1, 4 * dpr);
         }
       }
@@ -1274,7 +1286,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       }
     }
     // Sewn canopy panels retain the live chute state and suspension geometry.
-    const size = Math.max(30 * dpr, 7 / mpp);
+    const size = Math.min(scene.height*.3,Math.max(36*dpr,7/mpp));
     const sx = X(d.x);
     const sy = Y(d.y) - size * 0.55;
     if ((d.chute === 'open' || d.chute === 'torn') && S.stage !== 'landed') {
@@ -1341,7 +1353,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       ctx.fillStyle = lg;
       ctx.fillRect(gx - 90 * dpr, gy - 90 * dpr, 180 * dpr, 180 * dpr);
     }
-    drawStarship(ctx, sx, sy, d.th, size, { now, thrust: thr, rcs: S.stage === 'descent' && !controls.paused ? S.appliedTurn : 0, shield: false, legs, light: -1 });
+    drawStarship(ctx, sx, sy, d.th, size, { now, thrust: thr, rcs: S.stage === 'descent' && !controls.paused ? S.appliedTurn : 0, shield: false, legs, lighting:sceneLighting, ambientDensity:params.rho0*Math.exp(-Math.max(0,d.y)/params.scaleH) });
     ctx.restore();
   }
 
@@ -1362,20 +1374,20 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     const target = stage === 'deorbit' ? DEORBIT_RETROGRADE : retrogradeTarget?.angle;
     if (target != null) holdStatus = `Target ${Math.round(target / DEG)}°`;
   } else if (attitudePolicy.available && retrogradeTarget?.issue) holdStatus = `Retrograde · ${RETROGRADE_ISSUE[retrogradeTarget.issue]}`;
+  const selectHold = (hold: AttitudeHold) => {
+    if (hold === 'retrograde' && stage === 'descent') {
+      const { vx, vy } = sim.current.d;
+      const { issue } = descentRetrograde(vx, vy);
+      if (issue) { applyAttitudeHold('kill-rotation', issue); return; }
+    }
+    applyAttitudeHold(hold);
+  };
   const attitudeControls = (
     <div className="flight-hold">
       {attitudePolicy.available && !assistedSteering ? (
         <label>
           <span className="meter-label">Nose direction</span>
-          <select aria-label="Attitude hold" aria-describedby="selected-hold-explanation" value={attitude.hold} onChange={(e) => {
-            const hold = e.currentTarget.value as AttitudeHold;
-            if (hold === 'retrograde' && stage === 'descent') {
-              const { vx, vy } = sim.current.d;
-              const { issue } = descentRetrograde(vx, vy);
-              if (issue) { applyAttitudeHold('kill-rotation', issue); return; }
-            }
-            applyAttitudeHold(hold);
-          }}>
+          <select aria-label="Attitude hold" aria-describedby="selected-hold-explanation" value={attitude.hold} onChange={e=>selectHold(e.currentTarget.value as AttitudeHold)}>
             <option value="off">Off</option>
             <option value="kill-rotation">Kill Rotation</option>
             {stage === 'descent' && <option value="level">Level</option>}
@@ -1392,6 +1404,40 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   return (
     <div ref={deck} className="screen prologue flight-screen" role="region" aria-label="Landing flight" tabIndex={-1}>
       <CanvasView draw={draw} />
+      <div className="flight-caption-slot" data-feedback-slot role="region" aria-label="Flight feedback" tabIndex={0} />
+      <div className="flight-view-label">{stage==='landed'?'Touchdown · local terrain':'Live flight · external guidance view · craft enlarged'}</div>
+      {(stage==='entry'||stage==='descent'||stage==='deorbit')&&<FlightReadings pause={()=>controls.pause(true)} values={stage==='entry'?[
+        {label:'Altitude',value:`${(sim.current.alt/1000).toFixed(1)} km`},
+        {label:'Flight path',value:`${hud.gamma.toFixed(1)}°`},
+        {label:'Speed',value:route?`${(Math.hypot(hud.vs,hud.hs)/1000).toFixed(2)} km/s`:'Not modeled'},
+        {label:'Shield load',value:`${hud.heat.toFixed(0)}%`,tone:hud.heat>70?'red':''},
+        {label:'Air load',value:route?`${(hud.q/1000).toFixed(1)} kPa`:'Not modeled'},
+        {label:'Lift aid',value:assist?'On':'Off'},
+      ]:stage==='deorbit'?[
+        {label:'Heading',value:`${Math.round(angleDifference(sim.current.ang,0)/DEG)}°`},
+        {label:'Burn progress',value:`${Math.round(hud.x*100)}%`},
+        {label:'Nose hold',value:attitude.hold},
+      ]:[
+        {label:'Altitude AGL',value:fmtKm(hud.alt)},
+        {label:hud.vs>.05?'Climbing':'Falling',value:`${Math.abs(hud.vs).toFixed(1)} m/s`,tone:-hud.vs>(assist?5:4)&&hud.alt<200?'red':''},
+        {label:'Drift',value:`${hud.hs.toFixed(1)} m/s`},
+        {label:'Tilt / hold',value:<>{hud.tilt.toFixed(0)}°<small className="flight-primary-hold">{assistedSteering?'ECHO':steeringHeld?'Manual':{'off':'Off','kill-rotation':'Kill spin','level':'Level','retrograde':'Retrograde'}[attitude.hold]}</small></>},
+        {label:hop?'Pad distance':'Chute',value:hop?fmtKm(Math.abs(hopTo-sim.current.d.x)):hud.chute!=='stowed'?hud.chute:chuteAvailable(params,sim.current.d)?'In range':'Wait to slow'},
+        {label:'Descent fuel',value:`${(hud.fuel*100).toFixed(0)}%`},
+      ]}>{close=><>
+        <dl className="kv"><dt>Dynamic pressure</dt><dd>{hud.q.toFixed(0)} Pa</dd><dt>Chute maximum</dt><dd>{params.chuteMaxQ.toFixed(0)} Pa</dd><dt>Ground</dt><dd>{hud.site}</dd>{assist&&stage==='descent'&&!hop&&<><dt>Full upright braking height estimate</dt><dd>{fmtKm(brakingHeight(hud.vs))}</dd></>}</dl>
+        <p>Altitude is above local ground. Nose direction changes steering, not throttle. The descent tank is separate from launch fuel.</p>
+        {(stage==='descent'||stage==='deorbit')&&attitudePolicy.available&&!assistedSteering&&<label className="field">Nose direction
+          <select aria-label="Paused attitude hold" value={attitude.hold} onChange={e=>selectHold(e.currentTarget.value as AttitudeHold)}>
+            <option value="off">Off</option><option value="kill-rotation">Kill Rotation</option>{stage==='descent'&&<option value="level">Level</option>}<option value="retrograde" disabled={!!retrogradeTarget?.issue&&attitude.hold!=='retrograde'}>Retrograde</option>
+          </select><span>{holdExplanation(attitude.hold,stage==='descent')}</span>
+        </label>}
+        {stage==='descent'&&<div className="row cruise-wrap"><button className="btn" onClick={()=>{close();setViewOptions(true);}}>Landing view</button>
+          {!hop&&<button className="btn" aria-pressed={coast} disabled={!mayCoast&&!coast} onClick={()=>{close();setCoastPlayback(!coast);}}>{coast?'Coast playback · 4×':'Quiet descent · 4×'}</button>}
+        </div>}
+        {opening&&<button className="btn" onClick={()=>{close();openScan();}}>Scan landing terrain</button>}
+      </>}
+      </FlightReadings>}
       {stage !== 'landed' && <FlightToolbar title={hop ? 'Surface hop' : arrival ? (sys.features.real ? 'Earth landing' : 'Destination landing') : mars ? 'Mars arrival' : 'Arrival · opening sequence'}
         status={flightStatus} controls={controls} phase={stage}
         tools={<>
@@ -1407,10 +1453,10 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           if (hopStartedAt.current !== null) return;
           stopRumble();
           useGame.setState({ ...current.hop?.trackers, phase:'play', screen:'map', hop:null });
-        }}>Return to map</button>}{opening && <button className="btn small" aria-label="Scan landing terrain" aria-expanded={!!scan} ref={scanToggle}
+        }}>Return to map</button>}{opening && <button className="btn small flight-secondary-tool" aria-label="Scan landing terrain" aria-expanded={!!scan} ref={scanToggle}
           onClick={scan ? closeScan : openScan}>Scan terrain</button>}
-          {stage==='descent'&&!hop&&<button className="btn small" aria-pressed={coast} disabled={!mayCoast&&!coast} title="Same flight physics at 4× playback. Normal time resumes before the approach, or when you steer or use thrust." onClick={()=>setCoastPlayback(!coast)}>{coast?'Coast playback · 4×':'Quiet descent · 4×'}</button>}
-          {stage === 'descent' && <button className="btn small" aria-expanded={viewOptions} onClick={() => {controls.pause(true);setViewOptions(true);}}>Landing view</button>}</>}>
+          {stage==='descent'&&!hop&&<button className="btn small flight-secondary-tool" aria-pressed={coast} disabled={!mayCoast&&!coast} title="Same flight physics at 4× playback. Normal time resumes before the approach, or when you steer or use thrust." onClick={()=>setCoastPlayback(!coast)}>{coast?'Coast playback · 4×':'Quiet descent · 4×'}</button>}
+          {stage === 'descent' && <button className="btn small flight-secondary-tool" aria-expanded={viewOptions} onClick={() => {controls.pause(true);setViewOptions(true);}}>Landing view</button>}</>}>
         {stage==='tumble'||stage==='stabilize'?<p>Watch the spin readout. Tap the direction shown to oppose rotation, then release the controls and let the ship settle. Throttle and landing controls come later.</p>:stage==='deorbit'?<p>Align the nose with the green burn marker, then hold the burn. An attitude hold can help keep the heading; you still decide when to fire.</p>:stage==='entry'?<p>Keep the flight-path angle inside the corridor. Left makes the path shallower; right makes it steeper. Watch the heat and pressure.</p>:<>
           {hop?<p>Build upward speed before tilting toward your pad. Near the pad, cancel sideways motion and use thrust to settle.</p>:<p>Tilt to control drift and use the throttle to slow the fall. Deploy the parachute within its pressure envelope. The braking-height estimate assumes immediate full upright thrust; allow extra height for your reaction and lower throttle.</p>}
           <p>Land nearly upright, with little sideways drift and vertical speed below {assist?5:4} m/s.</p>
@@ -1527,8 +1573,8 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       {(stage === 'stabilize' || stage === 'deorbit' || stage === 'entry' || stage === 'descent') && (
         <div className="prologue-controls">
           <div className="row" style={{ gap: 10 }}>
-            <FlightButton label="Rotate left" action="left" icon="↶" shortcut="← A" controls={controls} />
-            <FlightButton label="Rotate right" action="right" icon="↷" shortcut="→ D" controls={controls} />
+            <FlightButton label={stage==='entry'?'Shallower path':'Rotate left'} action="left" icon="↶" shortcut="← A" controls={controls} />
+            <FlightButton label={stage==='entry'?'Steeper path':'Rotate right'} action="right" icon="↷" shortcut="→ D" controls={controls} />
           </div>
           <div className="row flight-engine-controls">
             {stage === 'descent' && !hop && (
@@ -1567,11 +1613,12 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
 
       {landedCamp && sim.current.result && (
         <div className="title-wrap">
-          <div className="intro-card panel">
+          <div className="intro-card panel touchdown-summary">
             <div className="meter-label">Touchdown</div>
             <h2>
               {sim.current.result.touch === 'clean' ? 'A clean landing' : sim.current.result.touch === 'rough' ? 'A hard landing' : 'ECHO landed us'}
             </h2>
+            <details className="touchdown-report"><summary>Landing report and camp details</summary>
             <div style={{ margin: '6px 0' }}>{arrival ? (sim.current.result.site === 'flat' ? 'Right beside the beacon.' : 'A walk from the beacon, but down safely.') : SITE_TEXT[opening ? landedCamp.site : sim.current.result.site]}</div>
             {hop && !gaveControl.current && sim.current.result.touch === 'clean' && Math.abs(landedCamp.x-hopTo) <= 125 &&
               <p className="green">Precision hop medal · {fmtKm(Math.abs(landedCamp.x-hopTo))} from the pad.</p>}
@@ -1589,6 +1636,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
                   : 'The landing legs are bent — nothing that stops us measuring. The ship is now your camp.'}
               {sim.current.shieldHurt ? ' The heat shield is scorched, too.' : ''}
             </div>
+            </details>
             <div className="row" style={{ justifyContent: 'flex-end' }}>
               <button
                 className="btn primary"

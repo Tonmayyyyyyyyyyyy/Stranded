@@ -724,6 +724,8 @@ Photographs stay in this browser's IndexedDB; JSON contains their references rat
 
 ## 12. Presentation, audio and accessibility
 
+**Graphics/UI follow-up — 4 December 2026:** All 30 GFX recommendations were agreed for implementation using the four-stage sequence: confirmed fixes, a coordinated working sample, game-wide application and validation. The [GFX decision/implementation register](GRAPHICS-UI-IMPLEMENTATION.md) records each point and its evidence; agreement alone is not an implemented status. The original UX decisions below remain in force.
+
 **Decision: all five groups agreed. Implemented 2026-11-30**, with wall-clock notifications deferred because simulation time can pause or warp. Player preferences are separate from scientific difficulty, carry through new expeditions/practice/checkpoints, and are available from **Access / F2**. Flight School explains how to try the input alternatives in real exercises. Native-device comfort and universal performance remain validation targets, rather than guarantees.
 
 | ID | Agreement / implementation status | What is implemented and its boundary |

@@ -46,6 +46,9 @@ import { assessableModel, summarizeForecast, type ForecastSummary } from '../../
 import { navigationForecast } from '../../game/navigationForecast';
 
 import { navigationModel, navigationProgress } from '../../game/readiness';
+import { ViewLabel } from '../common/ViewLabel';
+import { Icon } from '../common/Icon';
+import '../sheet/navigationVisual.css';
 
 interface McResult extends ForecastSummary {
   paths: Vec3[][];
@@ -214,7 +217,7 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
     const entriesToReview = [...progress.missing, ...progress.invalid];
     return (
       <div className="tool">
-        <div className="tool-stage" />
+        <div className="tool-stage"><div className="planner-empty-state"><Icon name="compass" size={42}/><h2>Build your route home</h2><p>Your observations become a navigation model, then a transfer plan.</p><p className="muted">{progress.logged} of {progress.total} navigation values entered</p><button className="btn" onClick={() => s.go('sheet')}>Inspect navigation quantities</button></div></div>
         <div className="tool-side">
           <ToolHeader title="Launch planner" sub="Plot a course to the blue planet using your own measurements." />
           <div className="panel panel-pad stack">
@@ -302,6 +305,7 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
     <div className="tool launch-tool">
       <div className="tool-stage" data-tut="launch-stage">
         <Orrery model={model} plan={plan} paths={paths} t={t} depDay={depDay} />
+        <div className="planner-view-caption"><ViewLabel kind="model" /><span>Star-centred orbital plane · distances share one scale · body icons enlarged</span><span>Moving marker previews the route; it is not the live ship.</span></div>
         {plan && <div className="panel stage-bottom orrery-overlay-controls" role="group" aria-label="Trajectory display">
           <span className={`orrery-route-key${plan.plan.flyby ? ' flyby-route-key' : ''}`}><i aria-hidden="true" />{model.giant ? (giantRoute === 'flyby' ? 'Giant flyby' : 'Direct') : 'Planned route'}</span>
           <button type="button" className="btn small" aria-pressed={showPaths} onClick={() => setShowPaths(!showPaths)}>
@@ -314,6 +318,12 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
       </div>
       <div className="tool-side">
         <ToolHeader title="Launch planner" sub="The route uses your measurements. Review the reserves with the crew, then choose how to fly it." />
+        {plan && <section className="panel panel-pad stack" aria-label="Selected transfer summary">
+          <div className="row between"><strong><Icon name="launch" size={17}/> {plan.plan.flyby ? 'Giant-assisted transfer' : routeMode === 'fast' ? 'Faster transfer' : routeMode === 'custom' ? 'Custom transfer' : 'Fuel-saving transfer'}</strong><ViewLabel kind="model"/></div>
+          <dl className="planner-summary"><div><dt>Depart</dt><dd>Day {departureDate}</dd></div><div><dt>Flight time</dt><dd>{fmt(plan.plan.tof / DAY, 1)} days</dd></div><div><dt>Correction reserve</dt><dd>{fmt(margin / 1000, 2)} km/s</dd></div></dl>
+          <p className="planner-explainer">{margin < 0 ? 'The planned burns exceed your reserve. Compare another route or improve the model.' : selectedSupplies && !selectedSupplies.canDepart ? 'Restore camp supplies before takeoff.' : 'Compare the route below, then review flight controls and commit when ready.'}</p>
+          <button className="btn small" onClick={() => { const target = document.querySelector<HTMLElement>('[data-tut="launch-go"]'); target?.scrollIntoView({ block:'start', behavior:'instant' }); target?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({preventScroll:true}); }}>Review departure controls</button>
+        </section>}
         <CrewLaunchWatch plan={plan} budget={budget} supplies={selectedSupplies} />
         {!model.giant && <><PlanningModelNotes model={model} /><DistanceContext sheet={s.sheet} variant={variant} /></>}
         <div className="panel panel-pad stack" data-tut="launch-departure">
@@ -771,7 +781,7 @@ function Orrery({ model, plan, paths, t, depDay }: { model: NonNullable<ReturnTy
             ctx.arc(x, y, 9 * dpr, 0, Math.PI * 2);
             ctx.stroke();
             ctx.fillStyle = '#ffe6b8';
-            ctx.font = `600 ${11 * dpr}px Inter, sans-serif`;
+            ctx.font = `600 ${13 * dpr}px Inter, sans-serif`;
             labelAt('Giant encounter', x, y - 9 * dpr, 12 * dpr);
           }
           // Planet 2 at arrival (ghost).
@@ -781,7 +791,7 @@ function Orrery({ model, plan, paths, t, depDay }: { model: NonNullable<ReturnTy
           ctx.arc(X(r2a), Y(r2a), 8 * dpr, 0, Math.PI * 2);
           ctx.stroke();
           ctx.fillStyle = 'rgba(108,196,255,0.8)';
-          ctx.font = `${11 * dpr}px Inter, sans-serif`;
+          ctx.font = `${13 * dpr}px Inter, sans-serif`;
           labelAt('Arrival', X(r2a), Y(r2a), 10 * dpr);
         }
         // Planets at departure and now.
@@ -791,7 +801,7 @@ function Orrery({ model, plan, paths, t, depDay }: { model: NonNullable<ReturnTy
           ctx.arc(X(v), Y(v), r * dpr, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillStyle = 'rgba(230,238,252,0.85)';
-          ctx.font = `600 ${11 * dpr}px Inter, sans-serif`;
+          ctx.font = `600 ${13 * dpr}px Inter, sans-serif`;
           if (label) labelAt(label, X(v), Y(v) + labelY * dpr, 9 * dpr);
         };
         planet(posAt(model.a1, model.P1, model, td), '#ffb26b', 6, model.giant ? 'Home' : 'home @ departure');

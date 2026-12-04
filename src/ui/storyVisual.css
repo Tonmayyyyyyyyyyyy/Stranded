@@ -1,0 +1,88 @@
+/* Expedition people and records: factual status over decoration. */
+.crew-content .cabin-goal {margin:0;padding:8px 12px;font-size:14px;line-height:1.5;max-width:none;}
+.crew-content:has(.watch-roster) {gap:14px;}
+.watch-roster {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;}
+.watch-person {display:flex;align-items:center;gap:10px;min-width:0;text-align:left;padding:10px;background:#13212b;color:#e4ecee;border:1px solid #506270;border-radius:10px;font:inherit;cursor:pointer;}
+.watch-person.selected {border-color:#b7cfd9;background:#243947;box-shadow:inset 0 -3px #a4c7cf;}
+.watch-person:focus-visible {outline:3px solid #eac296;outline-offset:3px;}
+.watch-person b {display:block;font-size:14px;line-height:1.4;}
+.watch-person small {display:block;margin-top:4px;font-size:12px;color:#c1ced4;}
+.selected-crew-work {grid-template-columns:1fr;}
+.selected-crew-work .crew-card {padding:18px;gap:8px;}
+.selected-crew-work .crew-card>p {font-size:14px;}
+.cabin-utilities {display:flex;flex-wrap:wrap;gap:10px;}
+.cabin-utilities>.btn {flex:1;white-space:normal;min-width:180px;}
+.cabin-keepsakes {overflow:hidden;}
+.cabin-interior {position:relative;min-height:210px;background:linear-gradient(0deg,#080d13a8,transparent 55%),linear-gradient(125deg,#182b35,#394549 49%,#0c1922);border-bottom:1px solid #52636b;isolation:isolate;}
+.cabin-interior::before {content:'';position:absolute;inset:12% 7% 15%;border:1px solid #73828650;background:repeating-linear-gradient(90deg,transparent 0,transparent 24.7%,#a8bdc21b 25%,transparent 25.3%),linear-gradient(#75878718,#0b111960);box-shadow:inset 0 8px 25px #0006,0 20px 18px #0005;transform:perspective(600px) rotateX(5deg);}
+.cabin-pod-lamps {position:absolute;display:flex;gap:14px;left:10%;bottom:24%;}
+.cabin-pod-lamps i {width:6px;height:6px;border-radius:50%;background:#bdd8cc;box-shadow:0 0 6px #adc9b9;}
+.cabin-pod-lamps .monitoring {background:#e5c49d;box-shadow:0 0 6px #ddaf79;}
+.cabin-art-label {position:absolute;left:12px;bottom:10px;color:#e3e9e9;font-size:11px;background:#071019c9;padding:5px 8px;border-radius:4px;}
+.cabin-keepsake-records {padding:16px;}
+.cabin-keepsake-records p {font-size:13px;line-height:1.6;}
+.evidence-triad {display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:18px 0;}
+.evidence-triad>div {padding-left:12px;border-left:2px solid #829ca7;}
+.evidence-triad dt {font-size:12px;color:#c9dbe0;line-height:1.5;margin-bottom:8px;}
+.evidence-triad dd {font-size:14px;line-height:1.65;margin:0;}
+.archive-screen {background:radial-gradient(ellipse at 20% 0%,#1d303c,#080d16 65%);z-index:5;}
+.archive-content {max-width:1050px;margin:auto;padding:calc(var(--hud-h) + 20px + var(--safe-top)) 16px calc(115px + var(--safe-bottom));gap:18px;}
+.archive-content h1 {font-size:32px;margin:0;}
+.archive-content h2 {font-size:22px;margin:10px 0 2px;}
+.archive-content h3 {font-size:17px;margin:0;}
+.archive-workspaces {display:flex;flex-wrap:wrap;gap:8px;}
+.archive-workspaces .btn {flex:1;min-width:130px;}
+.archive-search {max-width:600px;}
+.archive-record-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px;}
+.archive-record {justify-content:flex-start;text-align:left;white-space:normal;height:auto;min-height:78px;gap:14px;}
+.archive-record small {display:block;color:#b8cbd5;font-size:12px;line-height:1.5;margin-top:6px;}
+.archive-record-grid article p {font-size:14px;line-height:1.65;}
+.journal-workspaces {display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;}
+.journal-workspaces .btn {white-space:normal;}
+.journal-read-note {padding:18px 0;border-bottom:1px solid #48606c;}
+.journal-read-note h3 {font-size:20px;margin:8px 0;}
+.journal-read-note p {white-space:pre-wrap;line-height:1.75;}
+.journal-read-note blockquote {border-left:2px solid var(--memory-accent);padding-left:14px;margin-left:0;color:#c9d8d8;}
+.journal-route {border-left:2px solid var(--memory-accent,#a3c8cb);padding:12px 16px;background:#20333c;margin:16px 0;line-height:1.6;}
+.memory-card .memory-photo {width:100%;height:150px;object-fit:cover;border-radius:8px;margin-bottom:12px;}
+.memory-card .memory-missing {min-height:125px;padding:16px;font-size:13px;line-height:1.6;background:#162630;}
+.memory-photo.featured {display:block;width:100%;max-height:400px;object-fit:contain;background:#09131a;}
+.homecoming-keepsakes {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;}
+.homecoming-keepsakes article {border:1px solid #4a626c;background:#172a34;padding:16px;border-radius:10px;}
+.homecoming-keepsakes article p {font-size:14px;line-height:1.65;margin:8px 0 0;}
+.homecoming .home-crew {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;}
+.home-crew>div {display:flex;align-items:center;gap:10px;}
+.home-crew span {font-size:14px;line-height:1.5;}
+.artifact-view.direct-artifact {touch-action:none;cursor:grab;outline-offset:4px;}
+.artifact-view.direct-artifact:active {cursor:grabbing;}
+.artifact-view.direct-artifact:focus-visible {outline:3px solid #e7c196;}
+.artifact-instruction {font-size:13px;line-height:1.6;padding:10px 12px;background:#1b303b;border-left:2px solid #9cb9c4;}
+.story-card .story-record-source {border-left:2px solid #a89576;padding-left:12px;}
+@media(max-width:700px) {
+ .watch-roster {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+ .watch-person {padding:8px;gap:8px;min-height:74px;}
+ .watch-person .crew-portrait {width:40px;height:40px;}
+ .watch-person b {font-size:13px;}
+ .watch-person small {font-size:11px;}
+ .crew-content .cabin-goal {font-size:13px;}
+ .crew-content:has(.watch-roster) {gap:12px;}
+ .selected-crew-work .crew-card {padding:14px;}
+ .cabin-interior {min-height:155px;}
+ .evidence-triad {grid-template-columns:1fr;}
+ .archive-workspaces {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
+ .archive-workspaces .btn {min-width:0;}
+ .archive-content {padding-left:12px;padding-right:12px;}
+ .homecoming .home-crew {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+.cabin-interior-art {background-size:cover;background-position:50% 45%;min-height:280px;}
+.cabin-interior-art::before {display:none;}
+.cabin-interior-art .cabin-pod-lamps {display:none;}
+@media(max-width:700px){.cabin-interior-art{min-height:190px;}}
+.cabin-interior-art {background-position:center;}
+.cabin-object-layer {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
+.crew-content .crew-grid.selected-crew-work {grid-template-columns:minmax(0,1fr);}
+.mars-memorial {touch-action:none;cursor:grab;}
+.mars-memorial:focus-visible {outline:3px solid #e7c196;outline-offset:4px;}
+.cabin-workspace-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start;}
+.cabin-workspace-layout .cabin-interior-art {min-height:280px;}
+@media(max-width:800px){.cabin-workspace-layout{grid-template-columns:minmax(0,1fr);}.cabin-workspace-layout .cabin-interior-art{min-height:190px;}}

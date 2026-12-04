@@ -7,6 +7,7 @@ import { launchCoastStart, simulateLaunch } from '../src/engine/launch';
 import { bestDirectTransfer, modelFromPrimaries } from '../src/engine/planner';
 import { generateSystem } from '../src/engine/system';
 import { cruiseModel, cruiseSource, opticalPlate, watchTimes } from '../src/game/cruiseNavigation';
+import type { Vec3 } from '../src/engine/vec';
 
 const exposed = trainingWatches.map(({ at, body }) => {
   const plate = opticalPlate(trainingOpticalSource, at, body, 195);
@@ -19,6 +20,20 @@ const bearings = exposed.map(({ disk, ...bearing }) => bearing);
 const at = trainingWatches[2].at;
 
 describe('cruise optical navigation', () => {
+  it('illuminates a frozen plate from its actual observer and star without replacing measurement uncertainty by optical blur',()=>{
+    // Star at the origin, camera at (2,0): these independent triangles give
+    // full, quarter and new phase without calling the renderer's phase helper.
+    const plateAt = (position: Vec3) => opticalPlate({
+      coast:{at:0,position:[2,0,0],velocity:[0,1,0]},mu:1,
+      positionAt:()=>position,radii:{home:.0001,target:.0001},
+    },0,'target',195);
+    expect(plateAt([-1,0,0]).phase.cosine).toBeCloseTo(1);
+    expect(plateAt([1,1,0]).phase.cosine).toBeCloseTo(0);
+    expect(plateAt([1,0,0]).phase.cosine).toBeCloseTo(-1);
+    const plate=plateAt([1,1,0]);
+    expect(plate.resolutionFwhm).not.toBe(plate.bearingSigma);expect(plate.resolutionFwhm).not.toBe(plate.diskSigma);
+    expect(plateAt([1,1,0])).toEqual(plate);
+  });
   it('preserves line-of-sight uncertainty and gains more from a later, crossed bearing', () => {
     const before = fitNavigation(model, [], at);
     const weak = fitNavigation(model, bearings.slice(0, 2), at);

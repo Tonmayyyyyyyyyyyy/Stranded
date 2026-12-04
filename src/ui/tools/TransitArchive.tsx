@@ -1,3 +1,4 @@
+import { ViewLabel } from '../common/ViewLabel';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { sfx } from '../../game/audio';
@@ -21,7 +22,7 @@ function ArchiveChart({ points, markers, cursor, onCursor, label }: {
   points: ArchivePoint[]; markers: Marker[]; cursor?: number; onCursor?: (day: number) => void; label: string;
 }) {
   return <Chart ariaLabel={label} height="clamp(160px, 30vh, 265px)" brushMode="band" doubleTapReset={false}
-    series={[{ pts: points.map(p => ({ x: p.day, y: 100 + p.ppm / 10000 })), color: '#76dccc', kind: 'dots' }]}
+    series={[{ label:'Archived light measurements',meaning:'observations', pts: points.map(p => ({ x: p.day, y: 100 + p.ppm / 10000 })), color: '#76dccc', kind: 'dots' }]}
     cursor={cursor} onCursor={onCursor} markers={markers}
     xLabel="elapsed days" yLabel="brightness (%)" xFmt={x => x.toFixed(2)} yFmt={y => y.toFixed(2)} />;
 }
@@ -109,7 +110,7 @@ export default function TransitArchive({ close }: { close: () => void }) {
       <header className="archive-header">
         <div>
           <p className="meter-label">KEPLER OBSERVATION ARCHIVE</p>
-          <h2 id="archive-heading" ref={title} tabIndex={-1}>Follow the shadow</h2>
+          <ViewLabel kind="recorded">Archived external measurements</ViewLabel><h2 id="archive-heading" ref={title} tabIndex={-1}>Follow the shadow</h2>
         </div>
         <button className="btn small" onClick={close}>Close archive</button>
       </header>

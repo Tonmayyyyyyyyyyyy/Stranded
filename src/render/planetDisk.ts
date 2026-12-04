@@ -18,9 +18,25 @@ function surface(size:number,style:Surface){
  for(let row=0;row<size;row++)for(let col=0;col<size;col++){
   const u=(col+.5)*2/size-1,v=(row+.5)*2/size-1,r=u*u+v*v;if(r>=1)continue;const z=Math.sqrt(1-r),i=(row*size+col)*3;
   const n=noise(u*3+12,v*3+7,z*3+19),fine=noise(u*19+23,v*19+5,z*19+11);
-  if(style==='giant'){const band=.5+.24*Math.sin(v*40+1.6*(n-.5))+.12*(fine-.5);data[i]=125+95*band;data[i+1]=101+83*band;data[i+2]=77+68*band;}
-  else {const land=Math.max(0,Math.min(1,(n-.54)*18)),cloud=Math.max(0,Math.min(.9,(noise(u*9+21,v*9+6,z*9+15)*.72+fine*.28-.52)*5));
-   data[i]=(24+land*55)*(1-cloud)+217*cloud;data[i+1]=(65+land*37)*(1-cloud)+225*cloud;data[i+2]=(105-land*42)*(1-cloud)+227*cloud;}
+  if(style==='giant'){
+   // Broad aerosol belts with smaller sheared eddies, rather than regular paint stripes.
+   const latitude=v*31+2.4*(n-.5),eddy=noise(u*11+42,v*23+3,z*11+8);
+   const band=.5+.19*Math.sin(latitude)+.1*Math.sin(latitude*2.4+eddy*3)+.09*(fine-.5);
+   data[i]=129+66*band;data[i+1]=114+59*band;data[i+2]=96+53*band;
+  } else {
+   // A static spherical illustrative albedo field: broad coast-like regions,
+   // subdued ocean and layered cloud systems. None of it is a recovered map.
+   const continental=n*.72+noise(u*7+12,v*7+7,z*7+19)*.2+fine*.08;
+   const coast=Math.max(0,Math.min(1,(continental-.535)*27));
+   const highland=noise(u*12+31,v*12+6,z*12+8);
+   const wind=u+Math.sin(v*6)*.1+(n-.5)*.18;
+   const weather=noise(wind*8+25,v*12+16,z*8+19)*.57+noise(wind*19+25,v*26+16,z*19+19)*.28+fine*.15;
+   const cloud=Math.max(0,Math.min(.96,(weather-.5)*6.4));
+   const haze=.035+.045*(1-z);
+   const ocean=[23+fine*8,46+fine*10,65+fine*13];
+   const ground=[72+highland*39,80+highland*24,68+highland*22];
+   for(let c=0;c<3;c++){const base=ocean[c]*(1-coast)+ground[c]*coast;data[i+c]=(base*(1-cloud)+[211,220,222][c]*cloud)*(1-haze)+[100,123,138][c]*haze;}
+  }
  }
  surfaces.set(key,data);return data;
 }
@@ -51,11 +67,13 @@ export function drawPlanetPhase(ctx: CanvasRenderingContext2D, phase: PlanetPhas
       const r = Math.hypot(u, v);
       if (r >= 1) continue;
       const light = phaseIncidence(phase, u, v);
-      const gain = light ** 0.55;
+      const gain = light ** 0.67;
       const i = (row * size + col) * 4, base=(row*size+col)*3;
-      frame.data[i] = albedo[base]*gain;
-      frame.data[i + 1] = albedo[base+1]*gain;
-      frame.data[i + 2] = albedo[base+2]*gain;
+      // Restrained limb scattering is contained inside the physical silhouette.
+      const limb = style === 'blue' ? Math.pow(1-Math.sqrt(Math.max(0,1-r*r)),3)*.2*Math.sqrt(light) : 0;
+      frame.data[i] = albedo[base]*gain*(1-limb)+91*limb;
+      frame.data[i + 1] = albedo[base+1]*gain*(1-limb)+120*limb;
+      frame.data[i + 2] = albedo[base+2]*gain*(1-limb)+142*limb;
       frame.data[i + 3] = 255 * Math.min(1, (1 - r) * size) * Math.min(1, gain * 5);
     }
     target.putImageData(frame, 0, 0);

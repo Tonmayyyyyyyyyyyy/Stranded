@@ -1,3 +1,4 @@
+import { Icon, type IconName } from './common/Icon';
 import { ExperienceNotes } from './common/ExperienceNotes';
 import { SaveButton } from './common/SaveSettings';
 import { okToReplace } from './common/replaceExpedition';
@@ -29,6 +30,8 @@ import { LessonModal } from './tutorial/Tutorial';
 import { AudioSettings } from './common/AudioSettings';
 
 import { ArchiveButton } from './tools/ArchiveButton';
+
+const challengeIcon: Record<ChallengeId, IconName> = { stopwatch:'clock', seeing:'telescope', rover:'rover', noFormula:'book', survival:'warning', handFit:'sheet', noSanity:'warning', shortAir:'clock' };
 
 export function Title() {
   const s = useGame();
@@ -70,6 +73,7 @@ export function Title() {
         }}
       />
       <div className="title-wrap">
+        <div className="title-eyebrow">An expedition in observation & discovery</div>
         <div className="logo">STRANDED</div>
         <p className="tagline">
           Your ship fell into an unknown star system. No catalogue. No radio. Fixed fuel. Measure the system with your own hands — then plot
@@ -82,7 +86,7 @@ export function Title() {
           )}
           <button className={`btn big menu-primary-route ${canContinue ? '' : 'primary'}`} onClick={() => { setStartingJourney(true); setCampaign(true); }}>Start journey</button>
           <p className="muted" style={{fontSize:12,margin:0}}>Landing → camp → your first discovery. Meet the crew and begin the journey home.</p>
-          <button className={`btn big school-primary-route ${canContinue ? '' : 'amber'}`} onClick={() => s.set({ schoolOpen: {} })}>
+          <button className="btn big school-primary-route" onClick={() => s.set({ schoolOpen: {} })}>
             Flight School <span style={{ fontWeight: 500, fontSize: 13, opacity: 0.8 }}>· guided practice</span>
           </button>
           <button className="btn big" onClick={() => { setStartingJourney(false); setCampaign(true); }}>
@@ -103,7 +107,7 @@ export function Title() {
             <PacingReportButton top /><ExperienceNotes />
             {s.atlas.length > 0 && (
               <button className="btn" onClick={() => setAtlas(true)}>
-                🗺 Atlas
+                <Icon name="map"/>Atlas
               </button>
             )}
           </div>
@@ -288,7 +292,7 @@ function ModeSettings({ settings, setSettings, chapter }: { settings: Settings; 
                 }
                 onClick={() => toggleChallenge(id)}
               >
-                {CHALLENGES[id].icon} {CHALLENGES[id].name}
+                <Icon name={challengeIcon[id]} size={17}/>{CHALLENGES[id].name}{challengeRedundant(settings.difficulty,id) && <span className="muted"> · included</span>}
               </button>
             ))}
           </div>
@@ -304,11 +308,12 @@ function ModeSettings({ settings, setSettings, chapter }: { settings: Settings; 
         onChange={(v) =>
           !MODES[settings.difficulty].survivalForced && !chosen.includes('survival') && setSettings({ ...settings, survival: v })
         }
+        disabled={!!MODES[settings.difficulty].survivalForced || chosen.includes('survival')}
         label="Survival mode"
         sub={
           MODES[settings.difficulty].survivalForced
             ? 'Always on in Legend.'
-            : 'Manage oxygen, food and power. Weather can cloud the sky. Salvage the wreck to upgrade your tools.'
+            : chosen.includes('survival') ? 'Enabled by the Survival challenge.' : 'Manage oxygen, food and power. Weather can cloud the sky. Salvage the wreck to upgrade your tools.'
         }
       />
       <Toggle
@@ -316,11 +321,12 @@ function ModeSettings({ settings, setSettings, chapter }: { settings: Settings; 
         onChange={(v) =>
           !MODES[settings.difficulty].formulasLocked && !chosen.includes('noFormula') && setSettings({ ...settings, formulas: v })
         }
+        disabled={!!MODES[settings.difficulty].formulasLocked || chosen.includes('noFormula')}
         label="Formula sheet"
         sub={
           MODES[settings.difficulty].formulasLocked
             ? 'Not available in Legend.'
-            : 'Show the formula behind every step. Each mode picks a default; you can change it here or during play.'
+            : chosen.includes('noFormula') ? 'Disabled by the No formula sheet challenge.' : 'Show the formula behind every step. Each mode picks a default; you can change it here or during play.'
         }
       />
       {canRecordPacing({ ...settings, freeRoam: false }, chapter) && <details className="measurement-help">
@@ -391,6 +397,7 @@ function CampaignModal({
                     <b>{c.title}</b>
                     <span className="muted" style={{ display: 'block', fontSize: 12 }}>
                       {c.ready ? c.idea : 'In development'}
+                      {!open && c.ready && c.n > 1 && <span style={{display:'block',marginTop:4}}>Complete chapter {c.n - 1} to continue.</span>}
                     </span>
                     {best && (
                       <span className="faint" style={{ display: 'block', fontSize: 11 }}>
@@ -398,7 +405,7 @@ function CampaignModal({
                       </span>
                     )}
                   </span>
-                  <span style={{ fontSize: 18 }}>{prog?.done ? '✓' : open ? '▶' : '🔒'}</span>
+                  <Icon name={prog?.done ? 'check' : open ? 'play' : 'lock'} size={19}/>
                 </button>
               );
             })}

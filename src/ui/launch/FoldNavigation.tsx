@@ -7,6 +7,10 @@ import { useGame } from '../../game/store';
 import { CanvasView } from '../common/CanvasView';
 import { ToolHeader } from '../common/sheetBits';
 import { toast } from '../common/widgets';
+import { ViewLabel } from '../common/ViewLabel';
+import { Icon } from '../common/Icon';
+import { fmt } from '../../game/format';
+import '../sheet/navigationVisual.css';
 
 export function FoldNavigation({ openStars }: { openStars: () => void }) {
   const s = useGame();
@@ -17,6 +21,13 @@ export function FoldNavigation({ openStars }: { openStars: () => void }) {
   return <div className="screen scroll fold-navigation">
     <section className="panel panel-pad stack fold-console" aria-label="Fold navigation">
       <ToolHeader title="Fold navigation" sub="Send the fold drive a position from Mira’s catalogue." />
+      <div className="row"><ViewLabel kind="model"/><span className="muted">Measured stellar angles → distance ranges → catalogue comparison</span></div>
+      <div className="fold-evidence-grid" aria-label="Stellar navigation evidence">{evidence.stars.map((star,i) => <section className="fold-evidence-card" key={i}>
+        <h3><Icon name="target" size={16}/> Star {String.fromCharCode(65+i)}</h3>
+        <p>{star.epochs.length} retained epoch{star.epochs.length === 1 ? '' : 's'} · {star.fit ? 'fit available' : 'fit not established'}</p>
+        <p className="mono">{star.distance ? `${fmt(star.distance.value,2)} ly` : 'Distance not established'}</p>
+        {star.distance && <p className="muted">Range {fmt(star.distance.low,2)}–{Number.isFinite(star.distance.high) ? fmt(star.distance.high,2) : 'unbounded'} ly</p>}
+      </section>)}</div>
       {location ? <>
         <div className="fold-location"><span className="meter-label">ORIGIN FIX LOCKED</span><strong>{location}</strong></div>
         <p className="muted">The drive has your origin. The Kestrel is ready to jump.</p>
@@ -24,11 +35,13 @@ export function FoldNavigation({ openStars }: { openStars: () => void }) {
           const error = jumpFromStellarFix();
           if (error) toast(error);
         }}>Engage fold drive</button>
+        {!!s.storyQueue.length && <p role="status">Finish or save the pending crew scene before departure.</p>}
       </> : <>
         <div className="fold-location"><span className="meter-label">AWAITING ORIGIN FIX</span><strong>{evidence.stars.filter(star => star.fit).length} of 3 stellar fits</strong></div>
         <p>Compare the three measured distances with Mira’s catalogue and confirm a location using the current survey.</p>
         <button className="btn primary" onClick={openStars}>Open stellar survey</button>
       </>}
+      <details className="fold-checks"><summary>How this fix is supported</summary><p>All three parallax ranges use the same estimated home-orbit baseline. The catalogue comparison tests whether one location can explain all three ranges together.</p><p>There are {evidence.matches.length} currently supported catalogue locations{!briefed ? '; recover Mira’s catalogue briefing before confirming an origin' : ''}. A fit, a narrow range or a successful fold does not independently certify every measurement.</p><button className="btn small" onClick={() => s.go('sheet')}>Inspect the navigation worksheet</button></details>
     </section>
   </div>;
 }

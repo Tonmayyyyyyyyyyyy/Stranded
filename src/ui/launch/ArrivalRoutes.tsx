@@ -60,17 +60,21 @@ export function ArrivalRoutes({ outcome, options, sys, onChoose, onClose }: {
             ctx.beginPath();
             samples.forEach((m,i) => i ? ctx.lineTo(x(from+(to-from)*i/121),y(m)) : ctx.moveTo(x(from),y(m)));
             ctx.stroke();ctx.lineTo(x(to),h);ctx.lineTo(x(from),h);ctx.closePath();ctx.fill();
-            ctx.font=`${10*dpr}px Inter, sans-serif`;ctx.textAlign='center';
-            pads.forEach(pad => {
+            ctx.font=`${11*dpr}px Inter, sans-serif`;ctx.textAlign='left';ctx.fillStyle='#bdd0df';
+            const exaggeration=(h*.34/Math.max(1,max-min))/(w*.91/(to-from));
+            ctx.fillText(`Survey profile · vertical scale ×${fmt(exaggeration,1)}`,9*dpr,16*dpr);
+            ctx.fillText(`${fmt(from/1000,1)} km`,w*.05,h-8*dpr);ctx.textAlign='right';ctx.fillText(`${fmt(to/1000,1)} km`,w*.96,h-8*dpr);
+            ctx.textAlign='center';
+            pads.forEach((pad,index) => {
               const px=x(pad.x), py=y(terrain.height(pad.x));
               ctx.fillStyle=pad.id===padId?'#ffd68d':'#a5ddff';ctx.strokeStyle=ctx.fillStyle;
               ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px,py-16*dpr);ctx.stroke();
-              ctx.fillText(pad.label,Math.max(46*dpr,Math.min(w-46*dpr,px)),py-20*dpr);
+              ctx.fillText(String(index+1),Math.max(18*dpr,Math.min(w-18*dpr,px)),py-20*dpr);
             });
           }} />}
         <div className="arrival-options">
-          {pads.map(pad => <button className={`btn pad-choice ${padId === pad.id ? 'primary' : ''}`} key={pad.id} aria-pressed={padId === pad.id} onClick={() => setPadId(pad.id)}>
-            <strong>{pad.label}</strong>
+          {pads.map((pad,index) => <button className={`btn pad-choice ${padId === pad.id ? 'primary' : ''}`} key={pad.id} aria-pressed={padId === pad.id} onClick={() => setPadId(pad.id)}>
+            <strong>{index+1} · {pad.label}</strong>
             <span>{pad.kind === 'flat' ? 'Broad, flat approach' : pad.kind === 'ice' ? 'Open horizon over ice' : 'Elevated site above the basin'}</span>
             <span>{fmt(Math.abs(pad.coordinate.lat / DEG), 2)}° {pad.coordinate.lat < 0 ? 'S' : 'N'} · {pad.daylight ? 'Daylight' : 'Night'} at forecast arrival</span>
           </button>)}

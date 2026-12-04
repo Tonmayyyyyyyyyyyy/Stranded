@@ -1,3 +1,4 @@
+import { surfaceLighting } from './lighting';
 import { presentation } from '../game/accessibility';
 // Convenience wrapper: build the scene for time t and draw the wide sky.
 
@@ -5,7 +6,7 @@ import { flareAt } from '../engine/flares';
 import { blackbodyRGB } from '../engine/sky';
 import type { CatalogStar } from '../engine/sky';
 import type { StarSystem } from '../engine/types';
-import type { RGB } from './color';
+import { worldSkyColors, type RGB } from './color';
 import type { Camera } from './projection';
 import { buildScene } from './scene';
 import { drawSky, eclipticCircle, type SkyOptions } from './skyDraw';
@@ -25,8 +26,10 @@ export function paintSky(
   extra: Partial<SkyOptions> = {},
 ) {
   const scene = buildScene(sys, catalog, t);
+  const lighting = surfaceLighting(sys, scene, cam.az);
   const P = drawSky(ctx, cam, scene, catalog, land, {
     realTime: now,
+    lighting,
     starColor: starRGB(sys),
     starAngularRadius: Math.asin(sys.star.radius / scene.sunDist),
     mars: !!sys.features.real,
@@ -41,5 +44,5 @@ export function paintSky(
     ctx.fillStyle = `rgba(255,96,64,${0.18 * flare.peak})`;
     ctx.fillRect(0, 0, cam.w, cam.h);
   }
-  return { scene, P };
+  return { scene, P, lighting, colors: worldSkyColors(scene.sunAltDeg, !!sys.features.real, lighting.keyColor) };
 }

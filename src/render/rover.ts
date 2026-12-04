@@ -1,3 +1,5 @@
+import { presentation } from '../game/accessibility';
+import { contactShadow, type SurfaceLighting } from './lighting';
 import { drawEquipment } from './materials';
 // The rover: a six-wheeled rocker-bogie explorer with a solar deck, a camera
 // mast with two "eyes", a dish antenna and headlights. Drawn side-on, facing
@@ -14,11 +16,15 @@ export interface RoverLook {
   /** Darkening in dim light, 0..1. */
   shade?: number;
   now: number;
+  lighting?: SurfaceLighting;
+  /** Wheel ground contacts in body coordinates; decorative articulation only. */
+  groundOffsets?: readonly number[];
 }
 
 export function drawRover(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, o: RoverLook) {
   const s = size;
-  const sh = o.shade ?? 0;
+  const sh = o.shade ?? o.lighting?.shade ?? 0;
+  contactShadow(ctx, x, y + 1, size * .56, o.lighting);
   const dim = (c: [number, number, number]) => `rgb(${c.map((v) => Math.round(v * (1 - 0.88 * sh))).join(',')})`;
   ctx.save();
   ctx.translate(x, y);
@@ -26,6 +32,7 @@ export function drawRover(ctx: CanvasRenderingContext2D, x: number, y: number, s
   ctx.rotate(-(o.pitch ?? 0));
   const R = 0.11 * s;
   const wheels = [-0.4, 0, 0.4];
+  const groundY = (index: number) => Math.max(-s * .065, Math.min(s * .065, o.groundOffsets?.[index] ?? 0));
 
   // Headlight beams (under everything else).
   if (o.lights) {
@@ -41,13 +48,13 @@ export function drawRover(ctx: CanvasRenderingContext2D, x: number, y: number, s
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(-0.08 * s, -0.36 * s); // rocker pivot
-  ctx.lineTo(-0.4 * s, -R);
+  ctx.lineTo(-0.4 * s, -R + groundY(0));
   ctx.moveTo(-0.08 * s, -0.36 * s);
   ctx.lineTo(0.2 * s, -0.24 * s); // to the bogie pivot
   ctx.moveTo(0.2 * s, -0.24 * s);
-  ctx.lineTo(0, -R);
+  ctx.lineTo(0, -R + groundY(1));
   ctx.moveTo(0.2 * s, -0.24 * s);
-  ctx.lineTo(0.4 * s, -R);
+  ctx.lineTo(0.4 * s, -R + groundY(2));
   ctx.stroke();
   for (const [px, py] of [[-0.08, -0.36], [0.2, -0.24]]) {
     ctx.fillStyle = dim([90, 96, 108]);
@@ -57,9 +64,9 @@ export function drawRover(ctx: CanvasRenderingContext2D, x: number, y: number, s
   }
 
   // Wheels with grousers and spokes.
-  for (const wx of wheels) {
+  for (const [index, wx] of wheels.entries()) {
     const cx = wx * s;
-    const cy = -R;
+    const cy = -R + groundY(index);
     ctx.fillStyle = dim([34, 36, 42]);
     ctx.beginPath();
     ctx.arc(cx, cy, R, 0, Math.PI * 2);
@@ -88,7 +95,7 @@ export function drawRover(ctx: CanvasRenderingContext2D, x: number, y: number, s
     }
   }
 
-  const detailed = drawEquipment(ctx, 'rover', -.53*s, -1.1*s, 1.1*s, s, sh);
+  const detailed = drawEquipment(ctx, 'rover', -.53*s, -1.1*s, 1.1*s, s, sh, -Math.sign(o.lighting?.screenX || -1), o.lighting);
   if (!detailed) {
   // Body: a warm, foil-wrapped box with dark trim.
   const body = ctx.createLinearGradient(0, -0.58 * s, 0, -0.34 * s);
@@ -155,7 +162,7 @@ export function drawRover(ctx: CanvasRenderingContext2D, x: number, y: number, s
   }
 
   // Beacon on the mast and headlights.
-  const blink = Math.sin(o.now / 350) > 0.3 ? 1 : 0.2;
+  const blink = presentation.reducedMotion || presentation.reducedFlicker ? .65 : Math.sin(o.now / 350) > 0.3 ? 1 : 0.2;
   if (!detailed) dot(ctx, 0.22 * s, -1.1 * s, Math.max(1, 0.012 * s), [255, 190, 70], blink);
   if (o.lights) dot(ctx, 0.43 * s, -0.46 * s, Math.max(1, 0.022 * s), [255, 245, 215], 1);
   ctx.restore();

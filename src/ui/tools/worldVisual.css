@@ -1,0 +1,47 @@
+/* Expedition surface apparatus: readable technical views beside grounded scenes. */
+.solar-apparatus { margin:0; overflow:hidden; border:1px solid var(--line,#33465a); border-radius:12px; background:#101a24; }
+.solar-apparatus canvas { display:block; width:100%; height:clamp(235px,27vw,310px); touch-action:none; }
+.solar-apparatus figcaption { padding:10px 14px; border-top:1px solid #33465a; color:var(--muted,#b6c5d7); font-size:13px; line-height:1.5; }
+.solar-apparatus canvas:focus-visible { outline:3px solid var(--amber,#ffd28a); outline-offset:-4px; }
+.surface-profile-key { display:flex; flex-wrap:wrap; gap:7px 16px; font-size:12px; color:var(--muted,#b6c5d7); }
+.surface-profile-key span { display:inline-flex; align-items:center; gap:6px; }
+.surface-profile-key i { width:15px; height:5px; background:var(--material); border:1px solid #ffffff60; display:inline-block; }
+.resource-process-view { display:grid; grid-template-columns:1fr auto 1fr; gap:12px; align-items:center; padding:16px; border:1px solid #435564; border-radius:10px; background:#101d27; }
+.resource-process-vessel { padding:12px; border:1px solid #627582; background:linear-gradient(110deg,#253643,#15212b); border-radius:8px; min-width:0; }
+.resource-process-vessel strong,.resource-process-vessel span { display:block; }
+.resource-process-vessel span { font:12px/1.7 var(--mono,monospace); color:var(--muted,#b6c5d7); }
+.resource-process-flow { color:#b8cecc; font-size:24px; }
+.resource-process-note { grid-column:1/-1; font-size:13px; line-height:1.5; color:var(--muted,#b6c5d7); margin:0; }
+.resource-core-scale { display:flex; justify-content:space-between; color:var(--muted,#b6c5d7); font-size:12px; }
+.resource-core-status { font-size:13px; line-height:1.5; color:var(--muted,#b6c5d7); margin:0; }
+.resource-core-estimate { position:absolute; left:0; right:0; border-block:1px dashed #b7dce9; background:#a4d3e32a; }
+.resource-drill-head { position:absolute; bottom:-5px; left:-3px; right:-3px; height:9px; background:linear-gradient(90deg,#748590,#d8e0e2,#687a85); border-bottom:2px solid #26343e; }
+.surface-boundary-cue { padding:10px 12px; border-left:3px solid #d6b589; background:#30291f; font-size:13px; line-height:1.5; }
+@media(max-width:480px){.resource-process-view{gap:8px;padding:12px;}.resource-process-vessel{padding:9px;}.solar-apparatus canvas{height:245px;}}
+.resource-cutaway[role=slider] { touch-action:none; cursor:ns-resize; }
+.resource-cutaway[role=slider]:focus-visible { outline:3px solid var(--amber,#ffd28a); outline-offset:2px; }
+.resource-process-vessel span { overflow-wrap:anywhere; }
+@media(max-width:600px){
+  .game-workspace .drive .drive-top { max-width:calc(44% - 12px); }
+  .game-workspace .drive .drive-warp { display:grid; grid-template-columns:repeat(2,minmax(44px,1fr)); gap:3px; padding:5px; }
+  .game-workspace .drive .drive-warp .faint { display:none; }
+  .game-workspace .drive .drive-hud { width:calc(53% - 12px); max-width:calc(53% - 12px); min-width:0; font-size:11px; }
+  .game-workspace .drive .drive-hud .kv { grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr); gap:4px 8px; }
+  .game-workspace .drive .drive-hud .kv dd { overflow-wrap:anywhere; }
+}
+@media(max-height:500px) and (orientation:landscape){
+  .game-workspace .drive .drive-hud { font-size:11px; max-height:calc(100% - var(--hud-h) - 75px); padding:8px 10px; }
+  .game-workspace .drive .drive-top { max-width:240px; }
+  .game-workspace .drive .drive-top .btn { min-height:30px; padding-block:5px; }
+  .game-workspace .drive .drive-warp { padding:4px; }
+}
+.surface-return-plan { padding:12px; border:1px solid #526969; border-radius:8px; background:#11252a; font-size:13px; }
+.surface-return-plan p { margin:8px 0 0; line-height:1.5; }
+.resource-valve-control { padding:12px; border:1px solid #435564; border-radius:8px; background:#101d27; }
+.resource-valve-control svg { display:block; width:100%; height:140px; touch-action:none; cursor:ew-resize; }
+.resource-valve-control svg[aria-disabled=true] { opacity:.55; cursor:default; }
+.resource-valve-control svg:focus-visible { outline:3px solid var(--amber,#ffd28a); outline-offset:-3px; }
+.resource-cutaway { height:170px; background:linear-gradient(#182a41 0 17%,#88745a 17%,#66543f 56%,#433c35); }
+.resource-cutaway::after { content:""; position:absolute; inset:18% 0 0; pointer-events:none; background-image:radial-gradient(#e0cba32a .7px,transparent 1px),radial-gradient(#1d262a55 1px,transparent 1.4px); background-size:11px 13px,19px 17px; }
+.resource-depth-ruler { position:absolute; inset:0 0 0 auto; width:58px; border-left:1px solid #c8d0c077; background:#17272e66; color:#d3dfda; z-index:2; pointer-events:none; font:11px var(--mono,monospace); }
+.resource-depth-ruler span { position:absolute; left:5px; transform:translateY(-50%); }

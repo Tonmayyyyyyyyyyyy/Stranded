@@ -1,3 +1,6 @@
+import { ObservationStrip } from '../common/ObservationStrip';
+import { ViewLabel } from '../common/ViewLabel';
+import '../common/scienceVisual.css';
 import { currentObservationSite } from '../../game/sim';
 import { useEffect, useRef, useState } from 'react';
 import { DAY, HOUR } from '../../engine/constants';
@@ -58,7 +61,7 @@ export function EclipseWatch({ read, centre, widen, close }:
   }
 
   return <section ref={panel} tabIndex={-1} className="panel panel-pad stack moon-watch" aria-label="Lunar eclipse watch">
-    <div className="row between"><b>Lunar eclipse watch</b><button className="btn small" onClick={close}>Back to moon chart</button></div>
+    <div className="row between"><b>Lunar eclipse watch</b><ViewLabel kind="live">{clock.paused ? 'Held sky' : 'Live sky'}</ViewLabel><button className="btn small" onClick={close}>Back to moon chart</button></div>
     <div className="panel-inset eclipse-image-status" data-image={view.image ?? 'blocked'}>
       <b role="status">{view.image ? CAPTION[view.image] : view.reason}</b>
       <div className="mono muted">{stamp(t)}</div>
@@ -83,7 +86,8 @@ export function EclipseWatch({ read, centre, widen, close }:
       <p>Watch for gradual dimming or a dark edge moving across the disk. Step slowly near a change and keep the frames you see. Steps use expedition time and supplies.</p>
       <p>The simulated moon follows a coplanar orbit, so eclipses recur more often than on Earth. The image shows direct starlight. A copper-red eclipse on Earth can come from light bent through Earth’s atmosphere, which this instrument model does not simulate.</p>
     </details>
-    {!!records?.length && <details className="measurement-help"><summary>Eclipse log ({records.length})</summary>
+    <ObservationStrip label="Classified eclipse sightings" entries={(records??[]).map(r=>({at:r.at,label:CAPTION[r.image]}))} />
+    {!!records?.length && <details className="measurement-help"><summary>Eclipse log ({records.length})</summary><ViewLabel kind="recorded">Recorded classifications · not pixel exposures</ViewLabel>
       <div className="stack">{records.slice().reverse().map((r) => <div key={r.at} className="panel-inset">
         <b>{stamp(r.at)}</b><div>{CAPTION[r.image]}</div>{r.note && <div className="muted">{r.note}</div>}
       </div>)}</div>

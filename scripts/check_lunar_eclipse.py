@@ -100,6 +100,7 @@ with sync_playwright() as p:
         assert page.evaluate('__game.getState().sheet.Pm === undefined')
         page.reload(wait_until='domcontentloaded')
         page.wait_for_function('window.__game && window.__clock')
+        page.get_by_role('button', name='Resume expedition', exact=True).click()
         watch=open_watch(page)
         watch.get_by_text('Eclipse log (4)',exact=True).click()
         expect(watch.get_by_text('Watched the limb',exact=True)).to_be_visible()

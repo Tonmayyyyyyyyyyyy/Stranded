@@ -54,3 +54,13 @@ export function limitingMag(sunAltDeg: number) {
   if (sunAltDeg > -18) return 4 + ((-sunAltDeg - 12) / 6) * 2.4;
   return 6.4;
 }
+
+/** Scenic white-balance mapping under the current stellar spectrum. This does
+ * not change optical availability, angular geometry or recorded measurements. */
+export function worldSkyColors(sunAltDeg: number, mars = false, stellarColor?: RGB) {
+  const base = skyColors(sunAltDeg, mars);
+  if (!stellarColor) return base;
+  const daylight = Math.max(0, Math.min(1, (sunAltDeg + 12) / 20));
+  const tint = (c: RGB, strength: number): RGB => c.map((v, i) => v * (1 - strength * daylight * (1 - stellarColor[i] / 255))) as RGB;
+  return { zenith: tint(base.zenith, .22), horizon: tint(base.horizon, .28), ground: tint(base.ground, .42) };
+}

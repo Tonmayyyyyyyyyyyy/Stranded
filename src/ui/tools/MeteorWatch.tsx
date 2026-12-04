@@ -1,3 +1,6 @@
+import { ViewLabel } from '../common/ViewLabel';
+import { ObservationStrip } from '../common/ObservationStrip';
+import '../common/scienceVisual.css';
 import { currentObservationSite } from '../../game/sim';
 import { useEffect, useRef, useState } from 'react';
 import { HOUR } from '../../engine/constants';
@@ -66,7 +69,7 @@ export function MeteorWatch({ camera, land, pan, zoom, close }: {
   }
 
   return <section className="panel panel-pad stack moon-watch" ref={panel} tabIndex={-1} aria-label="Meteor watch">
-    <div className="row between"><b>Meteor watch</b><button className="btn small" onClick={close}>Back to sky tools</button></div>
+    <div className="row between"><b>Meteor watch</b><ViewLabel kind="live">{clock.paused ? 'Held sky' : 'Live sky'}</ViewLabel><button className="btn small" onClick={close}>Back to sky tools</button></div>
     <div role="status" className={`panel-inset meteor-conditions${status.active ? ' meteor-active' : ''}`}>{status.text}</div>
     <div className="row moon-watch-controls">
       <button className="btn primary" disabled={!canAdvance || !status.available} onClick={expose}>Expose photo · 90 s</button>
@@ -82,7 +85,8 @@ export function MeteorWatch({ camera, land, pan, zoom, close }: {
     </details>
     {!canAdvance && <div className="faint">Finish or cancel the current clock stop before exposing or waiting.</div>}
     {!!message && <div className="muted" aria-live="polite">{message}</div>}
-    {!!photos.length && <details className="measurement-help"><summary>Meteor photos ({photos.length})</summary>
+    <ObservationStrip label="Kept meteor exposures" entries={photos.map(p=>({at:p.at,label:`${p.trails.length} recorded streaks`}))} />
+    {!!photos.length && <details className="measurement-help"><summary>Meteor photos ({photos.length})</summary><ViewLabel kind="reconstructed">Views reconstructed from saved trails and camera</ViewLabel>
       <div className="stack">{photos.map((photo) => <button className="btn small" key={photo.at}
         onClick={() => showPhoto(photo)}>Day {dayNumber(photo.at)} · {photo.trails.length} {photo.trails.length === 1 ? 'streak' : 'streaks'}</button>)}</div>
     </details>}
@@ -92,6 +96,7 @@ export function MeteorWatch({ camera, land, pan, zoom, close }: {
     {preview && <Modal onClose={closePhoto}>
       <section className="stack sky-photograph" aria-label="Meteor photograph">
         <h2 tabIndex={-1} ref={photoHeading}>Meteor photograph</h2>
+        <ViewLabel kind="reconstructed">Reconstructed saved exposure · not original pixels</ViewLabel>
         <SkyPhotograph at={preview.at} camera={preview.camera} land={land} system={system} catalog={catalog} meteors={preview.trails}
           label={`Night sky photograph with ${preview.trails.length} meteor ${preview.trails.length === 1 ? 'streak' : 'streaks'}`} />
         <div className="muted">Day {dayNumber(preview.at)} · 90 s exposure · {preview.trails.length} {preview.trails.length === 1 ? 'streak' : 'streaks'}</div>

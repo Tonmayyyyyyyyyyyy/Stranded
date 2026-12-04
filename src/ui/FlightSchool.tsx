@@ -1,3 +1,5 @@
+import { Icon } from './common/Icon';
+import { ViewLabel } from './common/ViewLabel';
 import { Adventures } from './Adventures';
 import { AttitudeGuide } from './common/AttitudeGuide';
 import { RadiusFieldNotes } from './common/RadiusCrossCheck';
@@ -31,6 +33,11 @@ export function FlightSchool({ onClose, recommendedChapter }: { onClose: () => v
   const [lesson, setLesson] = useState<LessonId | null>(null);
   const [estimation, setEstimation] = useState<EstimationId | null>(null);
   const recommended = recommendedChapter ? recommendedTraining(recommendedChapter) : [];
+  const recommendedActivity = recommended.find(id => s.training?.[id]?.status !== 'completed') ?? recommended[0];
+  const featuredLesson = recommendedActivity?.startsWith('lesson:') ? recommendedActivity.slice(7) as LessonId : null;
+  const featured = EXERCISES.find(exercise => `exercise:${exercise.id}` === recommendedActivity) ?? EXERCISES.find(exercise => exercise.id === 'gravity')!;
+  const featuredTitle = featuredLesson ? LESSONS[featuredLesson].title : featured.title;
+  const startFeatured = () => featuredLesson ? setLesson(featuredLesson) : startSchoolExercise(featured.id, Math.floor(Math.random() * 2147483647));
   const query = search.trim().toLocaleLowerCase();
   const matches = (title: string) => !query || title.toLocaleLowerCase().includes(query);
   const groups = TRAINING_GROUPS.filter((g) => (group === 'all' || group === g.id) && (
@@ -60,14 +67,13 @@ export function FlightSchool({ onClose, recommendedChapter }: { onClose: () => v
     <Modal onClose={onClose}>
       <div className="school-library" role="region" aria-label="Flight School library">
         <h2>Flight School</h2>
-        <p className="muted">Optional, unscored practice. Every module is available now. Lessons and exercises preserve your expedition; completed and skipped modules are remembered.</p>
-        <p className="faint" style={{ fontSize: 12 }}>“Completed” records finishing a lesson or guided exercise, with help labeled. It is not an exam or a requirement to play.</p>
+        <p className="school-intro muted">Hands-on, unscored practice. Your expedition is preserved. Every skill is available now.</p>
+        <section className="school-start" aria-label="Start a hands-on activity">
+          <div className="school-start-heading"><Icon name={featuredLesson || featured.group !== 'instruments' ? 'compass' : 'pendulum'} size={26}/><div><span className="eyebrow">Try it yourself</span><h3>{featuredTitle}</h3></div><ViewLabel kind="teaching"/></div>
+          <p>{featuredLesson ? lessonNeedsPractice(featuredLesson) ? 'Operate the controls and make the requested observation. Your expedition is preserved.' : 'Explore an interactive explanation. Your expedition is preserved.' : featured.description}</p>
+          <div className="row school-start-actions"><button className="btn primary" onClick={startFeatured}>Try this activity <Icon name="right" size={16}/></button><button className="btn" onClick={() => startFlightPractice('landing', difficulty)}>Try a landing</button></div>
+        </section>
         {recommendedChapter && <div className="callout tip">Recommended for chapter {recommendedChapter}. You can jump into the campaign at any time.</div>}
-        <details className="panel panel-pad"><summary>Put the skills together · nine crew adventures</summary><p>Drive a rescue route, stabilize a solar supply, make a photographic observation, land or rendezvous. You use the controls yourself; pause and slower practice are always available.</p><p>Handling records measure touchdown speed and pad error, ascent Δv and peak pressure, burn-vector error, tow alignment and rover impacts. Gold is a local handling target, not proof that the scientific model is correct. Assistance is recorded separately; repeats add no campaign points.</p><p>Your Atlas keeps field work and calibration separately. A one-sigma interval has about 68% coverage under a suitable normal model, not in every small sample. Related measurements share errors, so the profile weights distinct systems equally and shows a conservative uncertainty band.</p><button className="btn" onClick={()=>setAdventures(true)}>Open the crew’s field book</button></details>
-        <details className="panel panel-pad"><summary>Find controls that feel comfortable</summary><p>Open Access (or press F2) before a drill. Try larger targets, fine telescope pointing, tap-to-hold steering and optional swing counting. These change how you operate the tools, not the difficulty’s scientific rules.</p><p>In the pendulum exercise, place the ruler hairline with its number field, release the bob, and start the watch at an endpoint. Watch the automatic counter complete a full there-and-back cycle. Stop at the same endpoint; partial cycles are excluded. You still need a measured length, careful endpoints and an honest uncertainty.</p><p>For slow practice, choose ½× pace. The bob, watch and expedition clock slow together; the seconds displayed are experiment seconds. Normal scored expeditions keep 1× timing. Counting automation and slow trials appear in the Journal, while equivalent keyboard and touch controls carry no flight-score penalty.</p><p>Try a short rover drive using tap-to-hold: tap a direction, then tap it again to stop applying power. Opposite directions release each other. Pausing or leaving the window releases held inputs. During flight, Cut stops thrust immediately.</p><button className="btn" onClick={() => window.dispatchEvent(new Event('stranded-access'))}>Set up my controls</button></details>
-        <details className="panel panel-pad"><summary>Understand landing: nose direction, speed and view controls</summary><AttitudeGuide descent/><p>Altitude is height above the ground beneath you. Falling/climbing is vertical speed; drifting is signed sideways speed. Tilt is the nose angle from upright. Use all four together: low falling speed alone does not make a sideways landing safe.</p><p>Dynamic pressure measures atmospheric loading. “Chute envelope” tells you whether deploying the parachute is allowed at the current pressure. The descent tank is separate from your later launch fuel.</p><p>Landing view changes the camera zoom, flag and lights. Scan terrain compares possible sites. Neither tool flies the ship.</p><button className="btn" onClick={()=>startFlightPractice('landing',difficulty)}>Try the landing controls</button></details>
-      <SchoolLogbook />
-        <RadiusFieldNotes />
         <div className="school-filters">
           <label className="field">Skill group<select className="input" value={group} onChange={(e) => setGroup(e.target.value as typeof group)}>
             <option value="all">All skills</option>{TRAINING_GROUPS.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
@@ -80,6 +86,7 @@ export function FlightSchool({ onClose, recommendedChapter }: { onClose: () => v
           </select>
         </label>}
         {groups.length === 0 && <p className="muted" role="status">No modules match. Try another search or skill group.</p>}
+        <div className="school-module-heading"><h3>Choose a skill</h3><span className="muted">Explore in any order</span></div>
         {groups.map((g) => <section key={g.id} className="school-group" aria-label={g.title}>
           <h3>{g.title}</h3>
           <div className="school-grid">
@@ -90,6 +97,13 @@ export function FlightSchool({ onClose, recommendedChapter }: { onClose: () => v
             {g.id === 'landing' && card('flight:landing', 'Practice entry and landing', 'Fly the entry corridor, deploy a parachute and control the touchdown.', () => startFlightPractice('landing', difficulty), 'Flight drill')}
           </div>
         </section>)}
+        <section className="school-reference" aria-label="Practice reference and records"><h3>Reference & records</h3><p className="muted">Optional explanations, control preferences and the work you have kept.</p>
+        <details className="panel panel-pad"><summary>Put the skills together · nine crew adventures</summary><p>Drive a rescue route, stabilize a solar supply, make a photographic observation, land or rendezvous. You use the controls yourself; pause and slower practice are always available.</p><p>Handling records measure touchdown speed and pad error, ascent Δv and peak pressure, burn-vector error, tow alignment and rover impacts. Gold is a local handling target, not proof that the scientific model is correct. Assistance is recorded separately; repeats add no campaign points.</p><p>Your Atlas keeps field work and calibration separately. A one-sigma interval has about 68% coverage under a suitable normal model, not in every small sample. Related measurements share errors, so the profile weights distinct systems equally and shows a conservative uncertainty band.</p><button className="btn" onClick={()=>setAdventures(true)}>Open the crew’s field book</button></details>
+        <details className="panel panel-pad"><summary>Find controls that feel comfortable</summary><p>Open Access (or press F2) before a drill. Try larger targets, fine telescope pointing, tap-to-hold steering and optional swing counting. These change how you operate the tools, not the difficulty’s scientific rules.</p><p>In the pendulum exercise, place the ruler hairline with its number field, release the bob, and start the watch at an endpoint. Watch the automatic counter complete a full there-and-back cycle. Stop at the same endpoint; partial cycles are excluded. You still need a measured length, careful endpoints and an honest uncertainty.</p><p>For slow practice, choose ½× pace. The bob, watch and expedition clock slow together; the seconds displayed are experiment seconds. Normal scored expeditions keep 1× timing. Counting automation and slow trials appear in the Journal, while equivalent keyboard and touch controls carry no flight-score penalty.</p><p>Try a short rover drive using tap-to-hold: tap a direction, then tap it again to stop applying power. Opposite directions release each other. Pausing or leaving the window releases held inputs. During flight, Cut stops thrust immediately.</p><button className="btn" onClick={() => window.dispatchEvent(new Event('stranded-access'))}>Set up my controls</button></details>
+        <details className="panel panel-pad"><summary>Understand landing: nose direction, speed and view controls</summary><AttitudeGuide descent/><p>Altitude is height above the ground beneath you. Falling/climbing is vertical speed; drifting is signed sideways speed. Tilt is the nose angle from upright. Use all four together: low falling speed alone does not make a sideways landing safe.</p><p>Dynamic pressure measures atmospheric loading. “Chute envelope” tells you whether deploying the parachute is allowed at the current pressure. The descent tank is separate from your later launch fuel.</p><p>Landing view changes the camera zoom, flag and lights. Scan terrain compares possible sites. Neither tool flies the ship.</p><button className="btn" onClick={()=>startFlightPractice('landing',difficulty)}>Try the landing controls</button></details>
+      <SchoolLogbook />
+        <RadiusFieldNotes />
+<p className="muted">“Completed” records finishing an activity, with help labeled. It is not an exam or a requirement to play.</p></section>
       </div>
     </Modal>
     {lesson && <LessonModal key={lesson} id={lesson} onClose={() => setLesson(null)} />}

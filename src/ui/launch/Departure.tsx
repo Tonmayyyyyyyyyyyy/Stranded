@@ -15,6 +15,9 @@ import { lifeSupportEnd } from '../../game/survival';
 import { drawStarship } from '../../render/ship';
 import { CanvasView } from '../common/CanvasView';
 import { FlightButton, FlightThrottle, FlightToolbar, useFlightControls } from '../common/FlightControls';
+import { readFlightScene, useFlightDeckLayout } from '../common/useFlightDeckLayout';
+import { FlightReadings } from './FlightReadings';
+import './flightVisual.css';
 
 const TIME_RATE = 30;
 const TURN_RATE = 24 * DEG / TIME_RATE;
@@ -173,15 +176,17 @@ function DepartureFlight({ plan, model, initial }: { plan: LaunchPlan; model: As
   const canCoast = safe && !!cue && timeToCue > 1 && !echoFlying;
   const canReplan = safe && !echoFlying && remaining > 0 && (controls.paused || controls.throttle === 0);
   const phase = escaped ? 'Escape confirmed' : safe ? 'Parking orbit' : 'Departure in progress';
-  return <div className="screen flight-screen departure-screen" role="region" aria-label="Departure flight" tabIndex={-1}>
+  const deck=useFlightDeckLayout(echoFlying);
+  return <div ref={deck} className="screen flight-screen departure-screen" role="region" aria-label="Departure flight" tabIndex={-1}>
     <CanvasView draw={({ ctx, w, h, dpr, dt, now }) => {
       step(dt);
       const session = live.current;
       const { position, heading } = session.craft;
       const orbit = session.cue?.orbit ?? [];
       const span = Math.max(norm(position), actual.R * 1.1, ...orbit.map(norm));
-      const scale = Math.min(w, h) * .28 / span;
-      const cx = w / 2, cy = h * .53;
+      const scene=readFlightScene(deck.current,w,h);
+      const scale = Math.min(scene.width,scene.height)*.32/span;
+      const cx = scene.x+scene.width/2, cy = scene.y+scene.height*.52;
       ctx.fillStyle = '#040a17';
       ctx.fillRect(0, 0, w, h);
       ctx.fillStyle = '#182e48';
@@ -217,45 +222,31 @@ function DepartureFlight({ plan, model, initial }: { plan: LaunchPlan; model: As
         ctx.stroke();
       }
       drawStarship(ctx, sx, sy, Math.PI / 2 - heading, 27 * dpr, {
-        now, thrust: controls.paused ? 0 : appliedThrust.current, shield: false, light: 1,
+        now, thrust: controls.paused ? 0 : appliedThrust.current, shield: false, light: 1,ambientDensity:0,
       });
     }} />
+    <div className="flight-caption-slot" data-feedback-slot role="region" aria-label="Flight feedback" tabIndex={0} />
+    <div className="flight-view-label">Live departure · planet-relative orbit diagram · craft enlarged</div>
+    <FlightReadings title="Burn & flight data" pause={()=>controls.pause(true)} values={[
+      {label:'Altitude',value:`${fmt((norm(craft.position)-actual.R)/1000,1)} km`},
+      {label:'Burn point',value:cue?`${fmt(timeToCue,0)} s`:'No cue'},
+      {label:'Aim error',value:cue?`${fmt(aimError,1)}°`:'No cue'},
+      {label:'Burn / plan',value:cue?`${fmt(burnDv,0)} / ${fmt(cue.dv,0)}`:'No cue'},
+      {label:'Fuel left',value:`${fmt(remaining,0)} m/s`},
+      {label:'Flight time',value:`${fmt(craft.elapsed,0)} s`},
+    ]}>{close=><>
+      <p>The burn clock uses simulated seconds. Delivered and planned burn values are in m/s; the worksheet orbit is a prediction.</p>
+      <div className="row cruise-wrap"><button className="btn" disabled={!canCoast} onClick={()=>{if(cue&&coastTo(cue.at)){close();controls.pause(true);}}}>Coast to burn point</button><button className="btn" disabled={!canReplan} onClick={replan}>Recalculate burn cue</button>
+      {echoFlying?<button className="btn" onClick={()=>{stopEcho();close();}}>Take over</button>:escaped?<button className="btn primary" disabled={controls.throttle>0} onClick={()=>{close();settle('cruise');}}>Begin cruise</button>:<button className="btn" disabled={!canReplan||!cue} onClick={()=>{close();letEchoFly();}}>Let ECHO fly</button>}</div>
+      {cue&&<progress aria-label="Departure burn progress" value={Math.min(burnDv,cue.dv)} max={cue.dv}/>}
+      {notice&&<p role="status">{notice}</p>}
+      <button className="btn" disabled={echoFlying} onClick={()=>{if(window.confirm('End this departure attempt and open the debrief?')){close();settle('abort');}}}>End attempt</button>
+    </>}</FlightReadings>
     <FlightToolbar title="Departure · parking orbit" status={echoFlying ? 'ECHO flying the burn' : phase} controls={controls}>
       <p>The dashed line shows the worksheet’s parking orbit. The blue dot marks the burn point. Aim along the blue heading line before coasting to the burn point. Resume, then use the throttle to deliver the planned Δv.</p>
       <p>After the burn, the transfer model uses the outgoing escape velocity from your flown orbit. The burn clock runs in simulated seconds.</p>
       <p>The flight budget includes {fmt(initial.climbAllowance, 0)} m/s for the reference climb beyond the standard surface-escape estimate. The ascent and all orbital burns are charged at their flown Δv.</p>
     </FlightToolbar>
-    <div className="departure-readouts">
-      <section className="panel departure-deck" aria-label="Worksheet burn cue">
-        <div className="meter-label">Worksheet burn cue</div>
-        {cue ? <>
-          <dl className="kv">
-            <dt>Burn point</dt><dd>{timeToCue >= 0 ? `in ${fmt(timeToCue, 0)} s` : `${fmt(-timeToCue, 0)} s ago`}</dd>
-            <dt>Aim</dt><dd>{Math.abs(aimError) < .5 ? 'Aligned' : `${fmt(Math.abs(aimError), 1)}° ${aimError > 0 ? 'left' : 'right'}`}</dd>
-            <dt>Delivered / plan</dt><dd>{fmt(burnDv, 0)} / {fmt(cue.dv, 0)} m/s</dd>
-          </dl>
-          <progress aria-label="Departure burn progress" value={Math.min(burnDv, cue.dv)} max={cue.dv} />
-          <button className="btn small" disabled={!canCoast} onClick={() => { if (coastTo(cue.at)) controls.pause(true); }}>Coast to burn point</button>
-        </> : <p className="muted">Burn cue unavailable for this worksheet and orbit.</p>}
-        <button className="btn small" disabled={!canReplan} onClick={replan}>Recalculate burn cue</button>
-      </section>
-      <section className="panel departure-deck" aria-label="Departure flight telemetry">
-        <div className="meter-label">Flight telemetry</div>
-        <dl className="kv">
-          <dt>Altitude</dt><dd>{fmt((norm(craft.position) - actual.R) / 1000, 1)} km</dd>
-          <dt>Elapsed flight</dt><dd>{fmt(craft.elapsed, 0)} s</dd>
-          <dt>Burned</dt><dd>{fmt(craft.spent, 0)} m/s</dd>
-          <dt>Fuel left</dt><dd>{fmt(remaining, 0)} m/s</dd>
-        </dl>
-        {echoFlying ? <button className="btn" onClick={stopEcho}>Take over</button>
-          : escaped ? <button className="btn primary" disabled={controls.throttle > 0} onClick={() => settle('cruise')}>Begin cruise</button>
-          : <button className="btn small" disabled={!canReplan || !cue} onClick={letEchoFly}>Let ECHO fly</button>}
-        {notice && <p role="status" className="amber">{notice}</p>}
-        <button className="btn small ghost" disabled={echoFlying} onClick={() => {
-          if (window.confirm('End this departure attempt and open the debrief?')) settle('abort');
-        }}>End attempt</button>
-      </section>
-    </div>
     {!echoFlying && <div className="prologue-controls">
       <div className="row">
         <FlightButton label="Rotate left" action="left" icon="↶" shortcut="← A" controls={controls} />

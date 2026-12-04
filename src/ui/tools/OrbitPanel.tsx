@@ -1,3 +1,5 @@
+import { ScienceTask } from '../common/ScienceTask';
+import { ViewLabel } from '../common/ViewLabel';
 import { fitOrbitInWorker } from '../../game/orbitFitWorker';
 import { automaticFitsAllowed } from '../../game/challenges';
 import { Chart } from '../common/Chart';
@@ -66,7 +68,7 @@ export function OrbitPanel() {
   const comparison = fit?.circle && comparing && !circleOnly ? fit.circle : undefined;
 
   return <section className="panel panel-pad stack" aria-label="Orbit fit">
-    <b>Orbit fit</b>
+    <b>Orbit fit</b><ScienceTask step="Recorded sights → candidate orbit" action={manual ? 'Fit the dated sightings by hand' : fit ? 'Inspect how this model accounts for your sightings' : 'Build a time baseline before fitting'} state={fit ? 'model' : 'recorded'} detail="The plotted path is an inference from your observations; it does not reveal the system’s true orbit." />
     {manual && <><p>Fit by hand · use the dated sighting chart and enter your orbit parameters on the sheet. Automatic models and residuals are disabled.</p><Chart series={[{pts:obs.map(o=>({x:o.t/DAY,y:o.lon/DEG})),color:'#8fc8ec',kind:'dots'}]} xLabel="day" yLabel="longitude (°)" /></>}
     <div className="muted">Use your tracker sightings to map the planet’s path around the star.</div>
     {!haveInputs && <div className="amber">Add your year P₁ and an opposition date t₀ to the sheet first.</div>}
@@ -81,7 +83,7 @@ export function OrbitPanel() {
     {busy && <button className="btn small" onClick={cancel}>Cancel fitting</button>}
     {!manual && fit && ellipse && <>
       {!latest && <p className="faint">This fit uses an earlier snapshot. Refit to include your latest sightings or sheet values.</p>}
-      <div className={`orbit-workspace${comparison ? ' comparing' : ''}`}>
+      <ViewLabel kind="model">Orbit model · fitted snapshot</ViewLabel><div className={`orbit-workspace${comparison ? ' comparing' : ''}`}>
         <div className="stack orbit-model">
           <OrbitPlot fit={ellipse} start={fit.obs[0].t} circle={comparison} night={comparison ? fit.obs[night].t : undefined} circleOnly={circleOnly} />
           {!circleOnly && fit.circle && <button className="btn small" type="button" aria-expanded={comparing}
