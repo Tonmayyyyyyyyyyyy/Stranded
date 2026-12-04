@@ -44,7 +44,7 @@ The design is a naturalistic scientific expedition: believable places and hardwa
 | GFX-27 | Purpose-based archive workspaces and Journal read/edit/export | Implemented — Five intent-based archive workspaces, search/return context and Journal Memories/Edit/Data/Export views; real photograph covers. |
 | GFX-28 | Actual journey/crew memories at recognition and homecoming | Implemented — Actual arrival photograph, committed route and conditional repair/sample/crew memories precede optional debrief; original/explanatory art separated. |
 | GFX-29 | Default contrast, touch comfort, keyboard, scaling, caption/motion access | Implemented — Default contrast/touch comfort, native keyboard mission controls, scaled charts, safe captions, reduced motion/flicker and preserved pause/save safeguards. |
-| GFX-30 | Bounded memory/caches, stable captures, render cost and offline safety | Implemented — True bounded LRU/relief caches, offscreen paint culling, paused-resize invalidation, deterministic effects and scoped offline-safe art; measured lifecycle checks. |
+| GFX-30 | Bounded memory/caches, stable captures, render cost and offline safety | Implemented — True bounded LRU/relief caches, explicit pure-view offscreen culling (never experiment or lesson callbacks), paused-resize invalidation, deterministic effects and scoped offline-safe art; measured lifecycle checks. |
 
 ## Scientific safeguards
 

@@ -33,6 +33,8 @@ interface Props {
   'aria-label'?: string;
   'aria-disabled'?: boolean;
   maxFps?: number;
+  /** Only for pure views: a draw callback may otherwise advance an experiment. */
+  cullWhenOffscreen?: boolean;
   whilePaused?: boolean;
   photoSource?: string;
   photoLocation?: string;
@@ -41,7 +43,7 @@ interface Props {
 }
 
 /** Device-pixel-ratio aware canvas that redraws every animation frame. */
-export function CanvasView({ draw, className = 'fill-canvas', maxFps = 60, whilePaused = false, photoSource, photoLocation = 'Current observing site', photoConditions = 'Visible conditions at exposure', ...rest }: Props) {
+export function CanvasView({ draw, className = 'fill-canvas', maxFps = 60, cullWhenOffscreen = false, whilePaused = false, photoSource, photoLocation = 'Current observing site', photoConditions = 'Visible conditions at exposure', ...rest }: Props) {
   const lessonActivity = useContext(LessonCanvasContext);
   const ref = useRef<HTMLCanvasElement>(null);
   const drawRef = useRef(draw);
@@ -71,10 +73,10 @@ export function CanvasView({ draw, className = 'fill-canvas', maxFps = 60, while
     let drawn = 0;
     let artDirty = false;
     let inView = true;
-    // Cards below a scroll viewport need no paint; their simulation is never
-    // changed by visibility. Resize also invalidates a frozen scene so paused
-    // instruments keep the correct field mapping after device rotation.
-    const visibility = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
+    // Visibility is not a pause. Some draw callbacks integrate experiments or
+    // flight, so only explicitly pure views may skip offscreen work. A private
+    // lesson clock must keep advancing while its controls scroll the field away.
+    const visibility = !cullWhenOffscreen || lessonActivity || typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
       inView = entries.some(entry => entry.isIntersecting);
       if (inView) artDirty = true;
     });
@@ -114,7 +116,7 @@ export function CanvasView({ draw, className = 'fill-canvas', maxFps = 60, while
     };
     raf = requestAnimationFrame(loop);
     return () => { cancelAnimationFrame(raf); visibility?.disconnect(); resize?.disconnect(); window.removeEventListener('stranded-art-ready', refreshArt); };
-  }, [maxFps, whilePaused, lessonActivity]);
+  }, [maxFps, cullWhenOffscreen, whilePaused, lessonActivity]);
 
   return <canvas data-photo-source={photoSource} ref={ref} className={className} {...rest} />;
 }
