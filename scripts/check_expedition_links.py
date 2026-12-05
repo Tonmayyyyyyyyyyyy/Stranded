@@ -18,24 +18,25 @@ snapshot='JSON.stringify([__game.getState().seed,__game.getState().runId,__game.
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
  for w,h in [(1440,900),(390,844)]:
-  for kind,query in [('short',short),('legacy',legacy)]:
+  for kind,query,phase in [(k,q,ph) for k,q in [('short',short),('legacy',legacy)] for ph in ['title','play','prologue']]:
    c=b.new_context(viewport={'width':w,'height':h});page=c.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
    page.goto(base,wait_until='networkidle')
-   page.evaluate('''()=>{__game.getState().newGame(123,{difficulty:'cadet',sound:false,survival:false,formulas:true},1);__clock.t=4567;__clock.paused=true;__game.setState({phase:'title',resumePhase:'play',savedT:4567,sheet:{g:{value:9.8765,sigma:.2}},readings:[{id:'private-record',key:'g',at:123,value:9.8765,kept:true}],storyQueue:[],echo:[]})}''')
+   page.evaluate('''async phase=>{const {ECHO}=await import('/src/game/echo.ts');__game.getState().newGame(123,{difficulty:'cadet',sound:false,survival:false,formulas:true},1);__clock.t=4567;__clock.paused=true;__game.setState({phase,resumePhase:'play',savedT:4567,sheet:{g:{value:9.8765,sigma:.2}},readings:[{id:'private-record',key:'g',at:123,value:9.8765,kept:true}],storyQueue:[],echo:[],seenEcho:Object.values(ECHO).map(e=>e.id),crewWelcome:{offered:true,completed:true,cursor:4}})}''',phase)
    before=page.evaluate(snapshot)
    page.goto(base+query,wait_until='networkidle');dialog=page.get_by_role('dialog',name='A shared expedition',exact=True);expect(dialog).to_be_visible()
    assert page.evaluate(snapshot)==before
    assert not page.evaluate('__game.getState().accessUsed.includes("pendulum-auto-count")')
-   page.screenshot(path=str(out/f'{kind}-preview-{w}.png'))
+   page.screenshot(path=str(out/f'{kind}-{phase}-preview-{w}.png'))
    dialog.get_by_role('button',name='Launch this setup',exact=True).click()
    confirm=page.get_by_role('dialog',name='Start a new expedition?',exact=True);expect(confirm).to_be_visible()
    confirm.get_by_role('button',name='Keep current expedition',exact=True).click();expect(confirm).not_to_be_visible()
    assert page.evaluate(snapshot)==before
    dialog.get_by_role('button',name='Launch this setup',exact=True).click();confirm.get_by_role('button',name='Keep a recovery copy & start',exact=True).click()
    page.wait_for_function('__game.getState().seed===777')
+   expect(page.get_by_role('button',name='Resume expedition',exact=True)).to_have_count(0)
    assert page.evaluate('__game.getState().settings.difficulty')=='cadet'
    assert not page.evaluate('__game.getState().accessUsed.includes("pendulum-auto-count")')
-   rows.append({'format':kind,'viewport':[w,h],'open_and_cancel_preserve_run':True,'explicit_launch':True,'sender_method_not_applied':True});c.close()
+   rows.append({'format':kind,'restored_phase':phase,'viewport':[w,h],'open_and_cancel_preserve_run':True,'explicit_launch':True,'sender_method_not_applied':True,'no_stale_recap':True});c.close()
   # Export through the real Journal rather than only calling the URL helper.
   c=b.new_context(viewport={'width':w,'height':h});page=c.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
   page.add_init_script("Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.__journalLink=text}}})")

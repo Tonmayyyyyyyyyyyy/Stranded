@@ -94,9 +94,19 @@ incompatibility message and cannot launch; they are never silently upgraded.
 The setup preview, chapter/modifier gates and explicit replacement confirmation
 remain in place. Sender method/assistance metadata does not turn on assistance
 or measurement aids for the recipient. Browser checks cover both formats with
-an existing saved expedition on the title screen: opening and cancelling keep
+an existing saved expedition on the title screen, at camp and during landing: opening and cancelling keep
 its seed, run ID, readings, worksheet and clock intact; starting requires the
 normal recovery-copy confirmation.
+
+The visible-browser follow-up exposed a restored-run edge case: the preview
+previously belonged only to the title screen, so a link could restore a saved
+flight without displaying its setup. The preview now has an application-wide
+host that pauses the underlying activity. Closing it keeps the existing phase;
+launching still requires recovery-copy confirmation. Resume recaps follow the
+run identity, so an old run's recap cannot cover a newly launched setup.
+The corrected production build was exercised through the visible Cloud browser
+on localhost. Direct public-domain navigation was blocked by the workspace's
+network proxy (`ERR_TUNNEL_CONNECTION_FAILED`), not verified as a live-site check.
 
 Verification: `tests/shareExpedition.test.ts`, reward/presentation suites,
 `scripts/check_result_sharing.py`, and `scripts/check_expedition_links.py` cover

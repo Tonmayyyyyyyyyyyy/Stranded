@@ -2,6 +2,7 @@ import { CrewWelcomeHost } from './common/CrewWelcome';
 import { guardSaveTabs } from '../game/saveStorage';
 import { dialogOpen } from './common/dialogFocus';
 import { ResumeRecapHost } from './common/ResumeRecap';
+import { SharedExpeditionHost } from './common/SharedExpedition';
 import { startOffline } from '../game/offline';
 import { PresentationHost } from './common/PresentationHost';
 import { AccessLauncher } from './common/AccessibilitySettings';
@@ -133,12 +134,13 @@ export default function App() {
       {school && <FlightSchool recommendedChapter={school.chapter} onClose={() => useGame.setState({ schoolOpen: null })} />}
       {phase !== 'title' && phase !== 'prologue' && <StoryHost />}
       <CrewWelcomeHost />
-      <ResumeRecapHost />
+      <ResumeRecapHost key={runId} />
       <PresentationHost />
       <AccessLauncher />
       <ToastHost />
       <SharpEyeFeedback />
       <SchoolRewardFeedback />
+      <SharedExpeditionHost />
     </>
   );
 }
