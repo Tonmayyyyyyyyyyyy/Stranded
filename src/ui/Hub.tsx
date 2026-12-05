@@ -91,10 +91,10 @@ export function Hub() {
           const visible = anchors.map((anchor, i) => labelMode === 'all' || labelMode === 'contextual' && !!anchor && (stations[i].screen === next?.screen || stations[i].screen === 'sheet' || Math.abs(anchor.x - w / 2) < w * .17));
           const labeledAnchors = anchors.map((anchor, i) => visible[i] ? anchor : null);
           const root=sceneRef.current, origin=root?.getBoundingClientRect();
-          const obstacles=origin?Array.from(root?.parentElement?.querySelectorAll<HTMLElement>('.missions,.crew-presence,.camp-toolbar')??[]).map(el=>{const r=el.getBoundingClientRect();return {x:r.x-origin.x,y:r.y-origin.y,width:r.width,height:r.height};}):[];
+          const obstacles=origin?Array.from(root?.parentElement?.querySelectorAll<HTMLElement>('.missions,.camp-controls')??[]).map(el=>{const r=el.getBoundingClientRect();return {x:r.x-origin.x,y:r.y-origin.y,width:r.width,height:r.height};}):[];
           const sizes=tagRefs.current.map(el=>({width:el?.offsetWidth??150,height:el?.offsetHeight??40}));
           const hud=root?.parentElement?.querySelector('.hud')?.getBoundingClientRect();
-          const topEdge=Math.max(76,(hud?.bottom??0)-(origin?.top??0)+8);
+          const topEdge=hud?Math.max(12,hud.bottom-(origin?.top??0)+8):12;
           const placements=placeStationLabels(labeledAnchors.map((p,i)=>({x:p?p.x/dpr:-9999,y:p?p.y/dpr:-9999,...(p?sizes[i]:{width:0,height:0})})),{x:12,y:topEdge,width:Math.max(0,Math.min(w/dpr,origin?.width??w/dpr)-24),height:Math.max(0,Math.min(h/dpr,origin?.height??h/dpr)-topEdge-12)},obstacles);
           placements.forEach((box,i)=>{
             const el=tagRefs.current[i],anchor=labeledAnchors[i];if(!el)return;
@@ -109,8 +109,10 @@ export function Hub() {
           ctx.fillRect(0, h * 0.75, w, h * 0.25);
         }}
       />
-      <CrewPresence />
+      <div className="camp-controls" role="group" aria-label="Camp controls" tabIndex={0}>
       <div className="camp-toolbar panel"><label className="camp-label-choice"><Icon name="layers" size={16}/><span>Labels</span><select aria-label="Camp labels" value={labelMode} onChange={e=>setLabelMode(e.target.value as typeof labelMode)}><option value="all">All</option><option value="contextual">Nearby & next</option><option value="off">Off</option></select></label><button className="btn ghost camp-stations-open" onClick={()=>setStationList(true)}><Icon name="map" size={16}/>Camp stations · {stations.length}</button></div>
+      <CrewPresence />
+      </div>
       {stationList&&<Modal onClose={()=>setStationList(false)}><h2>Camp stations</h2><p>Choose a station, or pan the camp view to find it in the landscape.</p><div className="station-list">{stations.map(st=><button key={st.screen} className="btn" onClick={()=>{setStationList(false);go(st.screen);}}><Icon name={st.icon} size={18}/>{st.label}</button>)}</div></Modal>}
       {stations.map((st, i) => (
         <button

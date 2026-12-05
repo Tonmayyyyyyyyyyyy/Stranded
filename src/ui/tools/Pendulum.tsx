@@ -1,11 +1,12 @@
 import { drawFieldBeam } from '../../render/instrumentMaterials';
+import { AccessButton } from '../common/AccessButton';
 import { surfaceTexture } from '../../render/materials';
 import { ScienceTask } from '../common/ScienceTask';
 import { FirstDiscovery } from '../common/FirstDiscovery';
 import { experimentSpeed, canvasDpr, presentation } from '../../game/accessibility';
 import { presentationNow, isPresentationPaused } from '../../game/presentationPause';
 import { cycleCounter, observeCycle } from '../../game/swingCounter';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DEG } from '../../engine/constants';
 import { surfaceGravity } from '../../engine/measure';
 import { hash32 } from '../../engine/rng';
@@ -59,6 +60,16 @@ function WindGauge() {
 }
 
 export function Pendulum() {
+  const [focused,setFocused]=useState(false);
+  const toolRef=useRef<HTMLDivElement>(null),scrollBeforeFocus=useRef(0);
+  const previousFocus=useRef(false);
+  useLayoutEffect(()=>{
+    if(!focused&&!previousFocus.current)return;
+    toolRef.current?.scrollTo({top:focused?0:scrollBeforeFocus.current});
+    toolRef.current?.querySelector<HTMLButtonElement>('.pendulum-focus-toggle')?.focus({preventScroll:true});
+    previousFocus.current=focused;
+  },[focused]);
+  const toggleFocus=()=>{if(!focused)scrollBeforeFocus.current=toolRef.current?.scrollTop??0;setFocused(!focused);};
   const firstDiscovery = useGame(s => s.firstDiscovery);
   const preferences = useGame(s => s.accessibility);
   const { system: sys, catalog } = currentWorld();
@@ -222,7 +233,7 @@ export function Pendulum() {
   };
 
   return (
-    <div className="tool pendulum-tool science-tool">
+    <div ref={toolRef} className={`tool pendulum-tool science-tool${focused?' instrument-focus':''}`}>
       <div className="tool-stage">
         <CanvasView
           onPointerDown={(e) => {
@@ -395,7 +406,7 @@ export function Pendulum() {
         />
         {celebrate && <div className="panel panel-pad pendulum-milestone" role="status" aria-label="Twenty-swing celebration"><b>✦ Twenty-swing observation kept</b><div>Technique milestone · cosmetic · 0 score points</div></div>}
         <div ref={timerFocus} tabIndex={0} role="group" aria-label="Pendulum stopwatch" aria-describedby="pendulum-shortcuts" className="panel panel-pad stage-bottom pendulum-watch" style={{ padding: '8px 12px' }} data-tut="pend-watch">
-          <div className="science-release-row"><button className="btn small" onClick={release} disabled={running || !!ask}>Release bob</button><span>{lRead === null ? 'Measure pivot to bob centre on the scale first.' : 'Time a full return to the same endpoint.'}</span></div>
+          <div className="science-release-row"><button className="btn small" onClick={release} disabled={running || !!ask}>Release bob</button>{focused&&<><button className="btn small pendulum-focus-toggle" aria-pressed="true" onClick={toggleFocus} disabled={running || !!ask}>Exit focus</button><AccessButton/></>}<span>{lRead === null ? 'Measure pivot to bob centre on the scale first.' : 'Time a full return to the same endpoint.'}</span></div>
           <div className="pendulum-clock" aria-label="Pendulum clock status">
             <b>Stopwatch: experiment seconds{speed === .5 ? " · ½× pace" : " · real time"}</b>
             <span>{clock.paused ? 'Expedition paused' : `Expedition: ${speed}×`} · saved warp: {WARPS[clock.warpIndex].label}</span>
@@ -421,6 +432,7 @@ export function Pendulum() {
 
       <div className="tool-side"><FirstDiscovery />
         <ToolHeader title="Pendulum rig" sub={`Surface gravity from timing a pendulum · ${speed === .5 ? "½× practice pace" : "real time"}.`} />
+        {!focused&&<button className="btn small pendulum-focus-toggle" aria-pressed="false" onClick={toggleFocus} disabled={running || !!ask}>Focus rig</button>}
         <ScienceTask step={lRead === null ? '1 · Measure' : running ? '3 · Time' : '2 · Release'} action={lRead === null ? 'Place the hairline on the bob centre' : running ? 'Count complete returns to the same endpoint' : 'Release the bob, then start your watch'} detail={lRead === null ? 'The setting is approximate. Read your length from the physical scale below.' : 'Your timing and your counted cycles determine the period; no edge or endpoint is selected for you.'} state="live" />
         <p className="panel panel-pad">{preferences.autoCount ? "Automatic full-cycle counter: choose the start and stop at the same swing endpoint. Partial cycles are not counted; a poorly aligned stop still biases the timing." : "Manual counting. You can enable a full-cycle counter in Access."} {speed === .5 && "Slow practice: bob, watch and expedition clock all advance at half pace; results are unscored practice."}</p>
         <details className="panel panel-pad measurement-help"><summary>Time while measuring</summary><p>The bob and stopwatch use the same elapsed experiment time, even when the expedition clock is paused. Access and photography pause all three. Slow practice scales all three by ½. An unpaused expedition advances one game second per real second here, consuming its usual air/time. Warp controls are disabled while using the rig.</p><p>Leaving the rig restores the saved warp setting; the expedition keeps its current pause/resume state. Leaving during timing abandons that unfinished timing.</p></details>
@@ -564,6 +576,8 @@ export function Pendulum() {
 
 let hudPx = 0;
 export function hudHeight() {
+  // The game HUD now has its own row outside the instrument viewport.
+  if(document.querySelector('.game-hud-slot'))return 0;
   if (!hudPx) hudPx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hud-h')) || 70;
   return hudPx;
 }

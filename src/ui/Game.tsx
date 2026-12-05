@@ -42,6 +42,7 @@ const NAV: { screen: Screen; label: string; ico: IconName }[] = [
 
 export function Game() {
   const firstDiscovery = useGame(s => s.firstDiscovery);
+  const journeyDiscovery = useGame(s => s.journeyDiscovery);
   const screen = useGame((s) => s.screen);
   const go = useGame((s) => s.go);
   const tutorial = useGame((s) => s.tutorial.active);
@@ -57,7 +58,13 @@ export function Game() {
   useEffect(()=>{
     const root=workspace.current!;
     let focused=false;
-    const focus=()=>{if(focused||dialogOpen()||document.activeElement?.closest('.tut-card'))return;const target=root.querySelector('h1,h2,canvas[tabindex]');if(target){focused=true;focusAndReveal(target);}};
+    const focus=()=>{
+      if(focused||dialogOpen()||document.activeElement?.closest('.tut-card'))return;
+      // Once a player is interacting with an instrument, later DOM updates
+      // must not refocus its heading and scroll the active controls away.
+      if(document.activeElement!==root&&root.contains(document.activeElement)){focused=true;return;}
+      const target=root.querySelector('h1,h2,canvas[tabindex]');if(target){focused=true;focusAndReveal(target);}
+    };
     const observer=new MutationObserver(focus);observer.observe(root,{childList:true,subtree:true});focus();
     const timer=setTimeout(()=>observer.disconnect(),2000);
     return()=>{clearTimeout(timer);observer.disconnect();};
@@ -83,7 +90,8 @@ export function Game() {
   }, []);
 
   return (
-    <div className={`screen game-screen${firstDiscovery ? " first-discovery-screen" : ""}${tutorial?' has-school-guide':''}`}>
+    <div className={`screen game-screen${firstDiscovery ? " first-discovery-screen" : ""}${journeyDiscovery?' first-journey-screen':''}${tutorial?' has-school-guide':''}`}>
+      <div className="game-hud-slot"><Hud onLaunchWindow={(at) => { setLaunchWindow(at); go('launch'); }} /></div>
       <div className="game-workspace" ref={workspace}>
       <Suspense fallback={<div className="panel panel-pad" role="status">Opening instrument…</div>}>
       {screen === 'hub' && <Hub />}
@@ -103,10 +111,10 @@ export function Game() {
       {screen === 'drive' && <RoverDrive />}
       {screen === 'gnomon' && <Gnomon />}
       </Suspense>
-      <Hud onLaunchWindow={(at) => { setLaunchWindow(at); go('launch'); }} />
-      {screen === 'hub' && !tutorial && <MissionPanel />}
       </div>
-      <div className="game-guide-slot" data-school-guide-slot />
+      <div className={`game-guide-slot${screen==='hub'&&!tutorial?' camp-guide-slot':''}`} data-school-guide-slot role={screen==='hub'&&!tutorial?'region':undefined} aria-label={screen==='hub'&&!tutorial?'Camp guidance':undefined} tabIndex={screen==='hub'&&!tutorial?0:undefined}>
+        {screen==='hub'&&!tutorial&&<MissionPanel/>}
+      </div>
       {!tutorial && screen !== 'crew' && screen !== 'codex' && <Echo />}
       <div className="game-feedback-slot" data-feedback-slot />
       {(!firstDiscovery || screen !== 'pendulum') && <nav className="nav panel" data-tut="nav" aria-label="Expedition stations">

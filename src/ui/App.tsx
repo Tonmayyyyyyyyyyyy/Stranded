@@ -123,7 +123,7 @@ export default function App() {
       {phase === 'title' && <Title />}
       {phase === 'prologue' && <Prologue key={`${runId}-opening`} />}
       {phase === 'intro' && <Intro />}
-      {phase === 'play' && <Game key={runId} />}
+      {phase === 'play' && <Game key={`${runId}-game`} />}
       {phase === 'ascent' && <Ascent key={`${runId}-ascent`} />}
       {phase === 'departure' && <Departure key={`${runId}-departure`} />}
       {phase === 'flight' && <Flight />}
@@ -135,7 +135,7 @@ export default function App() {
       {school && <FlightSchool recommendedChapter={school.chapter} onClose={() => useGame.setState({ schoolOpen: null })} />}
       {phase !== 'title' && phase !== 'prologue' && <StoryHost />}
       <CrewWelcomeHost />
-      <ResumeRecapHost key={runId} />
+      <ResumeRecapHost key={`${runId}-recap`} />
       <PresentationHost />
       <AccessLauncher />
       <ToastHost />

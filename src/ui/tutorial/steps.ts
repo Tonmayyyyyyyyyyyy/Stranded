@@ -218,6 +218,7 @@ export const STEPS: TutStep[] = [
     target: 'pend-watch',
     screen: 'pendulum',
     body: [
+      'On a small screen, choose **Focus rig** to see the bob and stopwatch together. Exit focus after stopping to return to this guide.',
       'Watch the bob. When it reaches one end, press **Start**. Each time it comes back to that **same end**, tap **+1**. After about **10 swings**, press **Stop** as it reaches that end.',
       'One full swing = there **and back**.',
     ],
