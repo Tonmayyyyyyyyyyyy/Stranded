@@ -275,4 +275,61 @@ These fixtures do not claim a manual ascent or campaign completion. Departure
 physics/presentation tests and legacy/short-link replacement browser regressions
 also pass; captures use isolated Chromium profiles.
 
+## Point 9 — mobile camp and Flight School overlap audit
+
+Agreed and implemented on 5 December 2026. The audit reproduced a 320 px camp
+toolbar covering the first-discovery instructions, instrument controls slipping
+under the HUD, and cramped guide content/actions in short landscape views.
+It also found a React key collision introduced by the earlier recap change:
+the camp screen and recap used the same sibling key, allowing old camp screens
+to remain after starting another run. Both keys now include their component role.
+
+The HUD owns a measured grid row. The instrument workspace begins below it,
+with guidance, captions and navigation in separate rows or a landscape sidebar.
+Camp objectives no longer float over the stations. Station controls and crew
+access share a bounded, scrollable dock; scene labels avoid that dock and retain
+their real station anchors. The station list remains usable with labels off.
+The first-discovery action comes before the longer camp explanation. Initial
+journey guidance introduces flight-readiness information after the first field
+discovery; finite life support and the expedition clock remain available.
+
+Guide titles and long instructions scroll together, leaving Back/Next/Skip and
+exit controls accessible. Short landscape views use compact guide chrome while
+retaining readable text and touch targets. Instruction and camp-guide regions
+can receive keyboard focus for scrolling. Long captions have a bounded scroll
+area. A step reveals its target once; ongoing updates do not repeatedly pull
+the player's scroll position back or refocus an instrument heading after the
+player starts using its controls.
+
+Small-screen pendulum controls offer **Focus rig**. This explicitly makes room
+for the actual bob and stopwatch together, with **Exit focus** and **Access**
+available in the watch. Changing focus is disabled during timing or swing-count
+entry. The guide teaches this option. It changes presentation, with the same
+physical length scale, pendulum motion, experiment clock, counting technique and
+reading calculation. Exiting returns to the preserved guide/tool state.
+Conflicting phone grid rules and a stale stopwatch bottom offset were corrected.
+
+Evidence and repeatable checks:
+
+- `scripts/check_mobile_camp_school.py`: twelve responsive configurations from
+  320 to 1440 px, including 568×320 and 844×390 landscape, tablets, and 130% text.
+  Two camp modes, expanded goals, panning, labels off, real station/crew access,
+  long captions, three gravity-guide steps, warnings, keyboard scrolling,
+  focus stability, exercise return and saved-run reload are checked. Multiple
+  run replacements must leave one live game screen and no duplicate-key warnings.
+- `scripts/check_school_hands_on.py`: eleven other guided exercise entry points
+  in four layouts (44 views), plus actual ruler/release/stopwatch/count/calculate/
+  keep-reading flows in enlarged-text portrait and short landscape. These use
+  the optional automatic swing counter and remain unscored practice. The actual
+  opening is checked through the existing assisted landing skip, camp/crew and
+  first discovery; this does not claim a manual landing or campaign completion.
+
+Captures and measurements are from isolated Chromium profiles. They provide
+automated responsive/UI evidence, not human enjoyment findings or native Apple
+device verification. The existing expedition replacement and confirmation
+regressions also pass after these layout changes. All 518 unit tests pass and the
+production build succeeds. Isolated production-build profiles restore a saved
+camp and enter/exit the first-discovery rig at 320×568 and 568×320 without relying
+on development-only game hooks.
+
 The remaining recommendations in the Facebook plan are separate decisions.

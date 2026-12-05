@@ -662,7 +662,7 @@ hr.sep { border: 0; border-top: 1px solid rgba(255, 255, 255, 0.07); margin: 10p
 @media (min-width: 700px) and (max-width: 860px) and (max-height: 500px) {
   .tool.pendulum-tool { grid-template-columns: minmax(0, 1fr) minmax(290px, 360px); grid-template-rows: minmax(0, 1fr); }
   .pendulum-tool .tool-side { margin-top: calc(var(--hud-h) + var(--safe-top)); max-height: none; }
-  .pendulum-tool .stage-bottom { bottom: calc(84px + var(--safe-bottom)) !important; }
+  .pendulum-tool .stage-bottom { bottom:12px!important; }
 }
 .pendulum-clock { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 10px; margin-bottom: 5px; font-size: 11px; }
 .pendulum-clock span { color: var(--muted); }
@@ -1535,6 +1535,7 @@ button:disabled { cursor: not-allowed; }
 .first-discovery-screen .hud-navigation,
 .first-discovery-screen [data-tut="hud-fuel"],
 .first-discovery-screen .hud-life { display: none; }
+.first-journey-screen .hud-navigation,.first-journey-screen [data-tut="hud-fuel"] { display:none; }
 .first-discovery h2 { scroll-margin-top: 80px; }
 
 .crew-welcome { width:min(580px,100%); background:linear-gradient(145deg,#172c3b,#0c1726); }
@@ -1611,6 +1612,7 @@ button:disabled { cursor: not-allowed; }
 }
 .pendulum-timer-actions { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:8px; }
 .pendulum-watch:focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
+.pendulum-watch { width:min(520px,calc(100% - 16px)); }
 @media(max-width:440px) {
  .pendulum-timer-actions { grid-template-columns:1fr 1fr; }
  .pendulum-timer-actions>div { grid-column:1/-1; }
@@ -1648,17 +1650,13 @@ button:disabled { cursor: not-allowed; }
 .game-workspace .drive .drive-rig { max-height:calc(100% - var(--hud-h) - 128px); overflow:auto; touch-action:pan-y; }
 .modal-actions .btn { flex-shrink:0; }
 @media(max-width:400px) { .modal-actions { flex-wrap:wrap; } .hud .warp { gap:0; }.hud .warp .rate { min-width:36px; } }
-@media(max-width:600px) and (min-height:521px) {
+@media(max-width:600px) {
  .game-workspace .pendulum-tool { grid-template-rows:minmax(360px,55vh) auto; overflow:auto; }
  .game-workspace .pendulum-tool .tool-side { overflow:visible; }
 }
 @media(max-height:520px) and (min-width:600px) {
  .game-workspace .tool { grid-template-columns:minmax(0,1fr) minmax(280px,42%); grid-template-rows:minmax(0,1fr); }
  .game-workspace .tool-side { margin-top:calc(var(--hud-h) + var(--safe-top)); }
-}
-@media(max-width:600px) and (min-height:521px) {
- .game-workspace .pendulum-tool { grid-template-rows:minmax(0,1.6fr) minmax(0,1fr); overflow:hidden; }
- .game-workspace .pendulum-tool .tool-side { overflow:auto; }
 }
 @media(max-width:440px) {
  .pendulum-timer-actions { grid-template-columns:minmax(72px,1fr) minmax(76px,1fr) 44px; }
@@ -1674,8 +1672,6 @@ button:disabled { cursor: not-allowed; }
 
 .presentation-feedback.feedback-inline:not(:has(.feedback-card,.speech-player)) { margin:0; }
 
-.game-workspace:has(.missions) .camp-stations-open { top:auto; bottom:12px; }
-
 .compact-life { display:none!important; }
 @media(pointer:coarse) {
  .btn.small,.hud .btn.icon,.hud .warp .rate,.hud .hud-ready,.hud>button { min-width:44px; }
@@ -1687,8 +1683,28 @@ button:disabled { cursor: not-allowed; }
  .hud { gap:4px; }
 }
 /* The guide owns layout space; hands-on instruments never sit underneath it. */
-.game-screen { grid-template-rows:minmax(0,1fr) auto auto auto auto; }
+.game-screen { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto auto auto auto; }
+.game-hud-slot { position:relative; min-width:0; height:calc(var(--hud-h) + var(--safe-top)); }
+.game-screen,.game-workspace,.pendulum-tool>.tool-stage { overflow:clip; }
+.game-workspace { --hud-h:0px; --safe-top:0px; }
 .game-guide-slot { min-width:0; min-height:0; }
+.camp-guide-slot { max-height:min(38dvh,280px); overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+.camp-guide-slot>.missions { position:relative; inset:auto; width:auto; margin:4px 6px; max-height:none; overflow:visible; }
+.camp-guide-slot:focus-visible,.tut-scroll-content:focus-visible { outline:2px solid var(--amber); outline-offset:-2px; }
+.game-feedback-slot { max-height:min(18dvh,120px); overflow:auto; overscroll-behavior:contain; }
+.game-guide-slot:empty { display:none; }
+.game-workspace .crew-presence { bottom:12px; right:8px; max-width:calc(100% - 16px); }
+.crew-presence>span:last-child { min-width:0; overflow-wrap:anywhere; }
+.camp-controls { position:absolute; right:8px; top:8px; z-index:18; width:max-content; max-width:calc(100% - 16px); max-height:calc(100% - 16px); display:flex; flex-direction:column; gap:8px; overflow:auto; overscroll-behavior:contain; }
+.camp-controls>.camp-toolbar { position:relative; inset:auto; max-width:none; flex-shrink:0; }
+.camp-controls>.crew-presence { position:static; max-width:none; flex-shrink:0; }
+.camp-controls:focus-visible { outline:2px solid var(--amber); outline-offset:-2px; }
+@media(max-height:600px) {
+ .game-workspace .crew-presence { min-height:44px; padding:6px 8px; }
+ .game-workspace .crew-presence small { display:none; }
+ .game-workspace .crew-miniatures .crew-portrait { width:24px; height:24px; }
+}
+@media(pointer:coarse) { .camp-label-choice select { min-height:44px; } }
 .game-guide-slot>.tut-card { position:relative!important; inset:auto!important; transform:none!important; width:calc(100% - 12px)!important; max-height:min(38dvh,340px)!important; margin:4px 6px; box-shadow:none; display:flex; flex-direction:column; overflow:hidden; }
 .game-guide-slot .tut-scroll-content { min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
 .game-guide-slot :is(.tut-card-header,.tut-progress,h3,.tut-actions) { flex-shrink:0; }
@@ -1698,24 +1714,53 @@ button:disabled { cursor: not-allowed; }
 .game-guide-slot .tut-actions { position:static; }
 .tut-optional-actions:empty,.tut-card.mini .tut-optional-actions { display:none; }
 .game-guide-slot .tut-ring,.game-guide-slot .tut-arrow { display:none; }
-.game-guide-slot .tut-card.mini .body { display:block; }
-.game-guide-slot .tut-card.mini .body>:not(.tut-instruction),.game-guide-slot .tut-card.mini .tut-instruction~.tut-instruction { display:none; }
-.game-guide-slot .tut-card.mini .tut-scroll-content { max-height:3.2em; }
+.game-guide-slot .tut-card.mini .body { display:none; }
+.game-guide-slot>.tut-card.mini { padding:6px 10px; }
+.game-guide-slot .tut-card.mini :is(.tut-scroll-content,.tut-progress,.tut-actions) { display:none; }
 @media(max-width:860px) and (min-height:521px) {
  .game-workspace .tool:has(.micrometer-stage) { grid-template-rows:minmax(0,1fr) minmax(0,42%); }
  .game-workspace .tool:has(.micrometer-stage)>.tool-side { min-height:0; max-height:none; padding-bottom:8px; }
 }
-@media(max-height:600px) and (min-width:600px) {
- .game-screen.has-school-guide { grid-template-columns:minmax(0,1fr) minmax(250px,34%); grid-template-rows:minmax(0,1fr) auto auto; }
- .has-school-guide>.game-workspace { grid-column:1; grid-row:1; }
- .has-school-guide>.game-guide-slot { grid-column:2; grid-row:1; overflow:auto; }
- .has-school-guide>.game-guide-slot>.tut-card { max-height:100%!important; }
- .has-school-guide>.game-feedback-slot { grid-column:1/-1; grid-row:2; }
- .has-school-guide>.nav { grid-column:1/-1; grid-row:3; }
+@media(max-height:600px) and (min-width:520px) {
+ .camp-discovery>.meter-label,.tut-brand { display:none; }
+ .game-guide-slot>.tut-card { padding:4px 10px; }
+ .game-guide-slot .tut-card-header { padding:2px 0; }
+ .game-guide-slot .tut-progress { margin:4px 0; }
+ .game-guide-slot .tut-actions { margin-top:4px!important; padding:4px 0 0; }
+ .game-screen.has-school-guide,.game-screen:has(.camp-guide-slot>.missions) { grid-template-columns:minmax(0,1fr) minmax(230px,34%); grid-template-rows:auto minmax(0,1fr) auto auto auto; }
+ .has-school-guide>.game-hud-slot,.game-screen:has(.camp-guide-slot>.missions)>.game-hud-slot { grid-column:1/-1; grid-row:1; }
+ .has-school-guide>.game-workspace,.game-screen:has(.camp-guide-slot>.missions)>.game-workspace { grid-column:1; grid-row:2; }
+ .has-school-guide>.game-guide-slot,.game-screen:has(.camp-guide-slot>.missions)>.game-guide-slot { grid-column:2; grid-row:2; overflow:auto; max-height:none; }
+ .has-school-guide>.game-guide-slot>.tut-card { max-height:calc(100% - 8px)!important; }
+ .game-screen:has(.camp-guide-slot>.missions)>.game-guide-slot>.missions { max-height:none; }
+ .game-screen:has(.camp-guide-slot>.missions)>.echo { grid-column:1/-1; grid-row:3; }
+ .has-school-guide>.game-feedback-slot,.game-screen:has(.camp-guide-slot>.missions)>.game-feedback-slot { grid-column:1/-1; grid-row:4; }
+ .has-school-guide>.nav,.game-screen:has(.camp-guide-slot>.missions)>.nav { grid-column:1/-1; grid-row:5; }
+}
+@media(min-width:1100px) and (min-height:601px) {
+ .game-screen:has(.camp-guide-slot>.missions) { grid-template-columns:minmax(0,1fr) 310px; grid-template-rows:auto minmax(0,1fr) auto auto auto; }
+ .game-screen:has(.camp-guide-slot>.missions)>.game-hud-slot { grid-column:1/-1; grid-row:1; }
+ .game-screen:has(.camp-guide-slot>.missions)>.game-workspace { grid-column:1; grid-row:2; }
+ .game-screen:has(.camp-guide-slot>.missions)>.game-guide-slot { grid-column:2; grid-row:2; overflow:auto; max-height:none; }
+ .game-screen:has(.camp-guide-slot>.missions)>.game-guide-slot>.missions { max-height:none; }
+ .game-screen:has(.camp-guide-slot>.missions)>.echo { grid-column:1/-1; grid-row:3; }
+ .game-screen:has(.camp-guide-slot>.missions)>.game-feedback-slot { grid-column:1/-1; grid-row:4; }
+ .game-screen:has(.camp-guide-slot>.missions)>.nav { grid-column:1/-1; grid-row:5; }
 }
 @media(pointer:coarse) {
  .tut-card .chip,.tut-card .btn,.log button,.mode-chip { min-width:44px; min-height:44px; }
  .log td:has(button) { white-space:normal!important; }
+}
+/* Focus is chosen before timing, so its layout never jumps during a measurement. */
+.pendulum-focus-toggle { display:none; }
+@media(max-width:860px),(max-height:600px) { .pendulum-focus-toggle { display:inline-flex; } }
+.instrument-focus .pendulum-focus-toggle { display:inline-flex; }
+.instrument-focus .science-release-row>span { display:none; }
+.game-screen:has(.instrument-focus) { grid-template-columns:minmax(0,1fr)!important; grid-template-rows:minmax(0,1fr)!important; }
+.game-screen:has(.instrument-focus)>.game-workspace { grid-column:1!important; grid-row:1!important; }
+.game-screen:has(.instrument-focus)>:is(.game-hud-slot,.game-guide-slot,.echo,.game-feedback-slot,.nav) { display:none!important; }
+@media(max-width:600px) {
+ .game-workspace .pendulum-tool.instrument-focus { grid-template-rows:100dvh auto; }
 }
 /* Naturalistic scene materials share the same geometry as their controls. */
 canvas.adventure-field { height:auto; aspect-ratio:3/2; }

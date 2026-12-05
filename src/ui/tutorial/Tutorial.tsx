@@ -31,10 +31,8 @@ interface Box {
   h: number;
 }
 
-let lastScroll = 0;
-
-/** Find the on-screen box of a step's target (first visible match), scrolling it into view if needed. */
-function targetBox(target: string | undefined, follow = true): Box | null {
+/** Track the target without taking scrolling control away from the player. */
+function targetBox(target: string | undefined): Box | null {
   if (!target) return null;
   for (const id of target.split(' ')) {
     if (id.startsWith('anchor:')) {
@@ -47,14 +45,10 @@ function targetBox(target: string | undefined, follow = true): Box | null {
       const r = el.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) continue;
       if (el.classList.contains('hotspot')) el.setAttribute('data-training-focus', 'true');
-      // Keep the target clear of the HUD (top) and the nav bar (bottom).
-      const navTop = document.querySelector('nav.nav')?.getBoundingClientRect().top ?? window.innerHeight;
-      const hidden = r.top > navTop - 12 || r.bottom < 70 || (r.bottom > navTop && r.height < navTop * 0.5);
-      if (follow && hidden && performance.now() - lastScroll > 800) {
-        lastScroll = performance.now();
-        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      }
-      if (r.bottom > 0 && r.top < window.innerHeight) return { x: r.left, y: r.top, w: r.width, h: r.height };
+      // The workspace excludes HUD, guidance, captions and navigation.
+      const workspace=el.closest('.game-workspace')?.getBoundingClientRect();
+      const top=workspace?.top??0,bottom=workspace?.bottom??window.innerHeight;
+      if (r.bottom > top && r.top < bottom) return { x: r.left, y: r.top, w: r.width, h: r.height };
     }
   }
   return null;
@@ -139,7 +133,7 @@ export function Tutorial() {
   useEffect(() => {
     let raf = 0;
     const loop = () => {
-      const b = targetBox(step.target, step.followTarget !== false);
+      const b = targetBox(step.target);
       setBox((prev) => (prev && b && Math.abs(prev.x - b.x) < 0.5 && Math.abs(prev.y - b.y) < 0.5 && prev.w === b.w && prev.h === b.h ? prev : b));
       raf = requestAnimationFrame(loop);
     };
@@ -161,7 +155,8 @@ export function Tutorial() {
     // Scroll the target into view if it lives in a scrolling side panel.
     setTimeout(() => {
       const id = step.target?.split(' ')[0];
-      if (step.followTarget !== false && id && !id.startsWith('anchor:')) document.querySelector(`[data-tut~="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const target=id&&!id.startsWith('anchor:')?document.querySelector(`[data-tut~="${id}"]`):null;
+      if (step.followTarget !== false && target && !target.closest('.instrument-focus')) target.scrollIntoView({ block: 'center', behavior: 'smooth' });
     }, 250);
   }, [idx]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -251,7 +246,7 @@ export function Tutorial() {
       <div ref={card} className={`tut-card panel ${mini ? 'mini' : ''} ${box ? '' : 'free'} ${observationGuide ? 'observation-guide' : ''}`} style={cardStyle} role="region" aria-label="Flight School guide">
         <div className="row between tut-card-header">
           <span className="meter-label" style={{ color: 'var(--amber)' }}>
-            🎓 Flight School · {session ? `${idx - first + 1}/${last - first + 1}` : `${chapterNo}/${chapters.length}`} {step.chapter}
+            {mini?step.title:<><span className="tut-brand">🎓 Flight School · </span>{session ? `${idx - first + 1}/${last - first + 1}` : `${chapterNo}/${chapters.length}`} {step.chapter}</>}
           </span>
           <span className="row" style={{ gap: 2 }}>
             <button className="btn small ghost" onClick={() => setMini(!mini)} aria-label={mini ? 'Expand' : 'Minimise'} title={mini ? 'Expand' : 'Minimise'}>
@@ -265,10 +260,10 @@ export function Tutorial() {
         <div className="tut-progress">
           <i style={{ width: `${progress * 100}%` }} />
         </div>
+        <div className="tut-scroll-content" role="region" aria-label="Flight School instructions" tabIndex={0}>
         <h3>
           {step.title} {done && step.done && <span className="tut-done">✓</span>}
         </h3>
-        <div className="tut-scroll-content">
         <div className="body">
           {originalStep.chapter==='Radius'&&(localSolarHours(currentWorld().system,clock.t)<6||localSolarHours(currentWorld().system,clock.t)>18)&&<p className="callout tip">The hill is currently dark. Use the local solar clock to choose daylight before aiming at the horizon. Changing warp speed keeps time paused until you resume it.</p>}
           {['Opposition','Synodic period'].includes(originalStep.chapter)&&!hasRecordedRetrogradeLoop(s.track)&&<p className="callout tip">Your saved tracker sightings do not yet show forward → backward → forward motion. Leave the tracker on and collect a complete loop. If you passed one before starting the tracker, record a later loop; the observations cannot be recovered retroactively.</p>}
