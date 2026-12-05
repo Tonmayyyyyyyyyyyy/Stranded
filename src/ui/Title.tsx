@@ -17,7 +17,8 @@ import { MODES, MODE_ORDER } from '../game/modes';
 import { paintSky } from '../render/paint';
 import { makeLandscape } from '../render/terrain';
 import { useGame, type Settings } from '../game/store';
-import { dailySeed, randomSeed } from '../game/world';
+import { randomSeed } from '../game/world';
+import { dailyIdentity, expeditionLink } from '../game/shareExpedition';
 import { CanvasView } from './common/CanvasView';
 import { Modal, Toggle, startRun } from './common/widgets';
 import { AtlasGrid, CalibrationPanel } from './Atlas';
@@ -150,7 +151,10 @@ export function Title() {
             />
           </div>
           <div className="row" style={{ marginTop: 16, justifyContent: 'flex-end' }}>
-            <button className="btn" onClick={() => start(dailySeed())}>
+            <button className="btn" onClick={() => {
+              const identity=dailyIdentity(new Date(),{chapter:expeditionChapter,mode:settings.difficulty,survival:settings.survival,challenges:settings.challenges});
+              window.dispatchEvent(new CustomEvent('stranded-expedition-link',{detail:expeditionLink(identity,location.href)}));
+            }}>
               Daily system
             </button>
             <button className="btn primary" onClick={() => start(seedText ? Number(seedText) : randomSeed())}>

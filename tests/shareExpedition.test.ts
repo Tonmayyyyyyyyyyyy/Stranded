@@ -53,7 +53,7 @@ describe('readable, versioned expedition links',()=>{
     for(const suffix of ['&challenges=','&challenges=seeing,seeing','&challenges=unknown','&methods=','&methods=unknown','&methods=pendulum-auto-count,pendulum-auto-count'])expect(readExpeditionLink(query+suffix)).toBeNull();
     for(const payload of ['null','[]','{}','not-json',JSON.stringify({...JSON.parse(decodeURIComponent(legacy().split('=')[1])),v:2})])expect(readExpeditionLink('?expedition='+encodeURIComponent(payload))).toBeNull();
     expect(readExpeditionLink(legacy()+legacy().replace('?','&'))).toBeNull();
-    expect(readExpeditionLink('?daily=1')).toBeNull();
+    expect(readExpeditionLink('?daily=invalid')).toBeNull();
     expect(readExpeditionLink(query+'&utm_source=facebook&fbclid=tracking')).toEqual({identity,compatible:true});
   });
   it('extracts setup only from old links and never turns them into saved progress',()=>{

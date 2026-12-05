@@ -111,6 +111,48 @@ network proxy (`ERR_TUNNEL_CONNECTION_FAILED`), not verified as a live-site chec
 Verification: `tests/shareExpedition.test.ts`, reward/presentation suites,
 `scripts/check_result_sharing.py`, and `scripts/check_expedition_links.py` cover
 the shared schema, old links, real result/Journal copy actions, version/unlock
-guards, and save protection. Daily links remain the separate point 5 decision.
+guards, and save protection. Daily links are covered by point 5 below.
+
+## Point 5 — Daily system links
+
+Agreed and implemented on 5 December 2026. The evergreen address
+`https://stranded-astro.games/?daily=1` previews the current UTC day's system,
+using chapter 1, Cadet mode, simplified supplies and no challenge modifiers by
+default. The starting page's **Single expedition → Daily system** action uses
+the player's selected chapter, mode, supplies and modifiers with the same
+calendar seed. Both paths show the shared-setup preview before launching.
+
+The preview names its UTC date and explains the **00:00 UTC / 6:00 AM Bangladesh**
+changeover. Its date and setup are captured once; leaving it open through
+midnight cannot switch the challenge underneath the player. **Copy dated
+challenge link** produces a fully specified setup URL with `daily=YYYY-MM-DD`,
+explicit seed, chapter, mode and rule/scoring versions, plus relevant optional
+context. It reopens that setup on a later day. Use this dated link for a post
+about a specific challenge; the evergreen link always selects the current day.
+These are reproducible setups, not an online leaderboard or timed competition.
+
+Clipboard rejection or absence reveals a labelled, read-only link and a
+**Select link** action. Starting still obeys compatibility/chapter/modifier gates
+and the existing explicit recovery-copy confirmation for an active expedition.
+The Daily date is saved with the run and its field records, so Journal and
+result sharing also retain the dated setup. Links contain no numerical answers,
+story discoveries or saved progress. Ordinary runs clear the Daily label.
+
+The calendar seed now uses padded `YYYYMMDD` and exact 32-bit multiplication.
+This removes the old January 11 / November 1 ambiguity and floating-point
+rounding. Existing saves and links with explicit seeds keep their original
+systems; older runs are not retrospectively assigned a Daily date. Dated links
+require an actual calendar date and matching seed; ambiguous/malformed fields
+are rejected and unsupported rule/scoring versions remain blocked.
+
+Verification: all 518 unit tests pass, including an independent integer oracle,
+all 365 dates in 2026, UTC/Bangladesh midnight boundaries, leap dates, historical
+versions, old links and state reset. `scripts/check_daily_links.py` exercises
+the preview across midnight, dated copying, clipboard fallbacks, 1440/390/320 px
+layouts, saved provenance, cancellation/replacement protection, selected title
+settings and real Journal/result sharing in isolated Chromium profiles.
+The existing expedition/result-sharing browser regressions also pass. These
+checks use local builds; direct public-domain browser access remains blocked
+by the workspace proxy, and native Apple devices were not tested.
 
 The remaining recommendations in the Facebook plan are separate decisions.

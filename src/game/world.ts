@@ -43,8 +43,20 @@ export function world(seed: number, difficulty: Difficulty, chapter = 1) {
 
 export const randomSeed = () => Math.floor(Math.random() * 1e9);
 
-/** Same system for everyone on a given UTC date. */
+/** Calendar labels and Daily turnover always use UTC, independent of locale. */
+export function dailyDateKey(date = new Date()) {
+  const key=date.toISOString().slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(key)||key.startsWith('0000'))throw new RangeError('Daily date is outside the supported calendar');
+  return key;
+}
+export function parseDailyDate(key: string): Date | null {
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(key)||key.startsWith('0000'))return null;
+  const date=new Date(`${key}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime())&&dailyDateKey(date)===key?date:null;
+}
+
+/** Same seed for everyone on a UTC date. Padded keys avoid Jan 11 / Nov 1
+ * ambiguity; imul computes exact low 32 bits without floating-point rounding. */
 export function dailySeed(date = new Date()) {
-  const s = `${date.getUTCFullYear()}${date.getUTCMonth() + 1}${date.getUTCDate()}`;
-  return (Number(s) * 2654435761) >>> 0;
+  return Math.imul(Number(dailyDateKey(date).replaceAll('-','')),2654435761) >>> 0;
 }
