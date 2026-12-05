@@ -32,8 +32,9 @@ export function pickWire(px: number, a: number, b: number, dpr: number, active: 
 }
 export function radiusFromAngle(distance: number, sigmaDistance: number, alpha: number, sigmaAlpha: number) {
   if (![distance, sigmaDistance, alpha, sigmaAlpha].every(Number.isFinite) || distance <= 0 || sigmaDistance < 0 || alpha <= 0 || alpha >= Math.PI || sigmaAlpha < 0 || sigmaAlpha >= alpha || alpha + sigmaAlpha >= Math.PI) return null;
-  const radius = distance * Math.tan(alpha / 2), sigmaModel = Math.tan(alpha / 2) * sigmaDistance;
-  const sigmaAngle = distance / (2 * Math.cos(alpha / 2) ** 2) * sigmaAlpha;
+  // The silhouette's edge is a tangent to a sphere, not its equatorial plane.
+  const radius = distance * Math.sin(alpha / 2), sigmaModel = Math.sin(alpha / 2) * sigmaDistance;
+  const sigmaAngle = distance / 2 * Math.cos(alpha / 2) * sigmaAlpha;
   const sigma = Math.hypot(sigmaModel, sigmaAngle);
   return [radius, sigma].every(Number.isFinite) ? { radius, sigma, sigmaModel, sigmaAngle } : null;
 }
@@ -46,7 +47,7 @@ export function interpretAngularSize(p: Primaries, variant: ChainVariant, observ
   if (!result || ![result.value, result.sigma].every(Number.isFinite) || result.value <= 0) return null;
   const modelOnly = deriveAll({ ...inputs, alpha2: { ...observation, sigma: 0 } }, variant).R2;
   if (!modelOnly || !Number.isFinite(modelOnly.sigma)) return null;
-  const distance = result.value / Math.tan(observation.value / 2);
+  const distance = result.value / Math.sin(observation.value / 2);
   const angleOnly = radiusFromAngle(distance, 0, observation.value, observation.sigma);
   if (!angleOnly) return null;
   const ref = distanceReference(p, variant);

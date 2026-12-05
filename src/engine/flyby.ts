@@ -64,10 +64,13 @@ export function planFlyby(vInfIn: Vec3, vInfOut: Vec3, mu: number, rpMin: number
  * Fly a planned flyby past the REAL giant: same aim point and burn, but the
  * true mass decides the turn. A wrong mass sends the ship off in a wrong direction.
  */
-export function flyFlyby(vInfIn: Vec3, muTrue: number, plan: FlybyPlan): Vec3 {
+export function flyFlyby(vInfIn: Vec3, muTrue: number, plan: FlybyPlan): Vec3 | null {
   const vi = norm(vInfIn);
   const vpIn = Math.sqrt(vi * vi + (2 * muTrue) / plan.rp);
-  const vpOut = Math.max(vpIn + plan.dv, Math.sqrt((2 * muTrue) / plan.rp) * 1.0001);
+  const vpOut = vpIn + plan.dv;
+  // A braking burn can bind the craft to the giant. Do not add uncharged
+  // energy to manufacture an outgoing hyperbolic leg.
+  if(!(vi>0 && vpOut>0 && vpOut*vpOut>2*muTrue/plan.rp)) return null;
   const vo = Math.sqrt(vpOut * vpOut - (2 * muTrue) / plan.rp);
   const turn = turnAngle(vi, vo, muTrue, plan.rp) + plan.extraTurn;
   const dir = rotate(vInfIn, plan.sense * turn);

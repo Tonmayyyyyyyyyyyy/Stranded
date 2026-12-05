@@ -28,19 +28,34 @@ export function propagate(r0: Vec3, v0: Vec3, dt: number, mu: number): [Vec3, Ve
   const vr0 = dot(r0, v0) / r0n;
   const alpha = 2 / r0n - dot(v0, v0) / mu;
   const smu = Math.sqrt(mu);
-  let chi = smu * Math.abs(alpha) * dt;
-  if (!Number.isFinite(chi) || chi === 0) chi = (smu * dt) / r0n;
-  for (let i = 0; i < 100; i++) {
+  const direction = Math.sign(dt), duration = Math.abs(dt), radial = vr0 * direction;
+  // F is monotone (its derivative is the radius). Bracket its positive-time
+  // root before Newton steps: a linear hyperbolic guess can overflow and an
+  // unconverged Newton iterate must never become a physical state.
+  const evaluate = (chi: number) => {
     const z = alpha * chi * chi;
-    const C = stumpffC(z);
-    const S = stumpffS(z);
-    const F =
-      ((r0n * vr0) / smu) * chi * chi * C + (1 - alpha * r0n) * chi ** 3 * S + r0n * chi - smu * dt;
-    const dF = ((r0n * vr0) / smu) * chi * (1 - alpha * chi * chi * S) + (1 - alpha * r0n) * chi * chi * C + r0n;
-    const step = F / dF;
-    chi -= step;
-    if (Math.abs(step) < 1e-9 * Math.max(1, Math.abs(chi))) break;
+    const C = stumpffC(z), S = stumpffS(z);
+    return {
+      F: ((r0n * radial) / smu) * chi * chi * C + (1 - alpha * r0n) * chi ** 3 * S + r0n * chi - smu * duration,
+      derivative: ((r0n * radial) / smu) * chi * (1 - z * S) + (1 - alpha * r0n) * chi * chi * C + r0n,
+    };
+  };
+  let lo=0, hi=Math.max(1,smu*duration/r0n);
+  if(alpha < 0) {
+    const argument=-2*mu*alpha*duration/(r0n*radial+Math.sqrt(-mu/alpha)*(1-r0n*alpha));
+    if(argument>1) hi=Math.max(1,Math.sqrt(-1/alpha)*Math.log(argument));
   }
+  for(let i=0;i<128 && evaluate(hi).F<0;i++) hi*=2;
+  let chi=(lo+hi)/2;
+  for(let i=0;i<160;i++) {
+    const {F,derivative}=evaluate(chi);
+    if(Number.isFinite(F) && Math.abs(F)<=1e-13*smu*duration) break;
+    if(!Number.isFinite(F)||F>0) hi=chi; else lo=chi;
+    const next=chi-F/derivative, width=hi-lo;
+    chi=Number.isFinite(next)&&next>lo+.1*width&&next<hi-.1*width?next:(lo+hi)/2;
+    if(width<=1e-13*Math.max(1,Math.abs(chi))) break;
+  }
+  chi*=direction;
   const z = alpha * chi * chi;
   const C = stumpffC(z);
   const S = stumpffS(z);
@@ -64,12 +79,28 @@ export function lambert(r1: Vec3, r2: Vec3, dt: number, mu: number): [Vec3, Vec3
   // solutions for targets rotated slightly either side of it.
   const SING = 2e-3;
   if (Math.abs(theta - Math.PI) < SING) {
-    const d = SING - (theta - Math.PI); // rotate so the angle becomes pi - SING / pi + SING
+    const d = SING + (theta - Math.PI); // rotate so the angle becomes pi - SING / pi + SING
     const a = lambertRaw(r1, rotZ(r2, -d), dt, mu);
     const b = lambertRaw(r1, rotZ(r2, 2 * SING - d), dt, mu);
     if (!a || !b) return null;
     const w = (theta - (Math.PI - SING)) / (2 * SING);
-    return [lerp(a[0], b[0], w), lerp(a[1], b[1], w)];
+    let velocity=lerp(a[0],b[0],w);
+    // Interpolation regularizes the singular geometry but is not itself an
+    // exact orbit. Shoot the velocity to the actual, unrotated endpoint.
+    const h=Math.sqrt(mu/norm(r1))*1e-5;
+    for(let i=0;i<8;i++) {
+      const [position,arrival]=propagate(r1,velocity,dt,mu),error=sub(r2,position);
+      if(norm(error)<=norm(r2)*1e-11) return [velocity,arrival];
+      const columns=[0,1].map(axis=>{
+        const below=[...velocity] as Vec3,above=[...velocity] as Vec3;
+        below[axis]-=h;above[axis]+=h;
+        return scale(sub(propagate(r1,above,dt,mu)[0],propagate(r1,below,dt,mu)[0]),1/(2*h));
+      });
+      const [x,y]=columns,det=x[0]*y[1]-y[0]*x[1];
+      if(!Number.isFinite(det)||Math.abs(det)<1e-30) return null;
+      velocity=add(velocity,[(error[0]*y[1]-y[0]*error[1])/det,(x[0]*error[1]-error[0]*x[1])/det,0]);
+    }
+    return null;
   }
   return lambertRaw(r1, r2, dt, mu);
 }

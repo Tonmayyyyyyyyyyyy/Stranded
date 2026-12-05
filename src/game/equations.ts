@@ -25,8 +25,8 @@ export const EQUATIONS: Record<string, string> = {
   'a₁ = d / √(1 + r² − 2r cos ψ), ψ = 360°(t − t₀)/S': 'a_1=\\frac{d}{\\sqrt{1+r^2-2r\\cos\\psi}} \\\\ \\psi=\\frac{360^\\circ(t-t_0)}{S}',
   'a₂ = (a₂/a₁) · a₁': 'a_2=\\left(\\frac{a_2}{a_1}\\right) a_1',
   'M★ = 4π² a₁³ / (G P₁²)': 'M_\\star=\\frac{4\\pi^2 a_1^3}{G P_1^2}',
-  'R₂ = d(t) · tan(α₂/2)': 'R_2=d(t)\\tan\\left(\\frac{\\alpha_2}{2}\\right)',
-  'R₂ = d · tan(α₂ / 2)': 'R_2=d\\tan\\left(\\frac{\\alpha_2}{2}\\right)',
+  'R₂ = d(t) · sin(α₂/2)': 'R_2=d(t)\\sin\\left(\\frac{\\alpha_2}{2}\\right)',
+  'R₂ = d · sin(α₂ / 2)': 'R_2=d\\sin\\left(\\frac{\\alpha_2}{2}\\right)',
   'aₘ = d(t) · tan θₘ': 'a_{\\mathrm m}=d(t)\\tan\\theta_{\\mathrm m}',
   'M₂ = 4π² aₘ³ / (G Pₘ²)': 'M_2=\\frac{4\\pi^2 a_{\\mathrm m}^3}{G P_{\\mathrm m}^2}',
   'a_G = a₁ (P_G/P₁)^⅔, 1/P_G = 1/P₁ − 1/S_G':

@@ -121,7 +121,7 @@ function buildDerived(variant: ChainVariant): Partial<Record<DerivedKey, Derived
     a1: { inputs: ORBIT, f: a1of },
     a2: { inputs: ORBIT, f: (v, at) => ratioOf(v) * a1of(v, at) },
     Mstar: { inputs: ORBIT, f: (v, at) => (4 * Math.PI ** 2 * a1of(v, at) ** 3) / (G * v.P1 ** 2) },
-    R2: { inputs: [...ORBIT, 'alpha2'], f: (v, at) => distAt(v, at, at.alpha2 ?? v.tOpp) * Math.tan(v.alpha2 / 2) },
+    R2: { inputs: [...ORBIT, 'alpha2'], f: (v, at) => distAt(v, at, at.alpha2 ?? v.tOpp) * Math.sin(v.alpha2 / 2) },
   };
   if (variant === 'slingshot') {
     // The giant: its orbit from its own synodic period, its distance from the law of
@@ -164,7 +164,7 @@ export function hasCoevalRadius(p: Primaries, variant: ChainVariant = 'standard'
   return variant !== 'slingshot' && !!distance && !!angle && distance.at !== undefined && Number.isFinite(distance.at) && angle.at === distance.at
     && Number.isFinite(distance.value) && distance.value > 0 && Number.isFinite(angle.value) && angle.value > 0 && angle.value < Math.PI;
 }
-const COEVAL_RADIUS: DerivedDef = { inputs: ['dPar', 'alpha2'], f: v => v.dPar * Math.tan(v.alpha2 / 2) };
+const COEVAL_RADIUS: DerivedDef = { inputs: ['dPar', 'alpha2'], f: v => v.dPar * Math.sin(v.alpha2 / 2) };
 /** Select the definition supported by these actual dated inputs. */
 export function derivedDefinition(p: Primaries, key: DerivedKey, variant: ChainVariant = 'standard') {
   return key === 'R2' && hasCoevalRadius(p, variant) ? COEVAL_RADIUS : derivedFor(variant)[key];
@@ -266,7 +266,7 @@ export function truthValues(sys: StarSystem, p: Primaries = {}, extra: Partial<R
     tOpp,
     // Chapter 7 takes its parallax on the giant.
     dPar: sys.giant ? norm(sub(planetPos(sys.giant, p.dPar?.at ?? 0), planetPos(sys.home, p.dPar?.at ?? 0))) : dAt('dPar'),
-    alpha2: 2 * Math.atan(sys.target.radius / dAt('alpha2')),
+    alpha2: 2 * Math.asin(sys.target.radius / dAt('alpha2')),
     thetaM: Math.atan(sys.moon.a / dAt('thetaM')),
     Pm: sys.moon.period,
     M1: sys.home.mass,

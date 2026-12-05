@@ -6,7 +6,7 @@ import { recordHandling } from '../../game/handlingRecords';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { G } from '../../engine/constants';
-import { ASCENT_PRESSURE_LIMIT, ascentAir, ascentParameters, ascentStart, autopilot, autopilotDv, estimateAscentCoast, inOrbit, minimumOrbitAltitude, stepAscent, type AscentOrbitModel } from '../../engine/ascent';
+import { ASCENT_PRESSURE_LIMIT, ascentAir, ascentParameters, ascentStart, ascentEscaped, autopilot, autopilotDv, estimateAscentCoast, inOrbit, minimumOrbitAltitude, stepAscent, type AscentOrbitModel } from '../../engine/ascent';
 import { uncertaintyBudget } from '../../engine/chain';
 import { flyTransfer } from '../../game/travelSupplies';
 import { beginDeparture } from '../../game/departureFlight';
@@ -88,7 +88,8 @@ export function Ascent() {
   const pitch = telemetry.pitch * 180 / Math.PI;
   const forecast = orbitModel && estimateAscentCoast(orbitModel, telemetry, altitude);
   const minimumOrbit = minimumOrbitAltitude(params);
-  const canFlyDeparture = !!(done && pending && !pending.plan.flyby && orbitModel && parkingOrbit(params, departureFromAscent(st.current)));
+  const escaped=ascentEscaped(params,telemetry);
+  const canFlyDeparture = !!(done && pending && orbitModel && (escaped || !pending.plan.flyby && parkingOrbit(params, departureFromAscent(st.current))));
   const trail = useRef<{ r: number; th: number }[]>([]);
   // Wasted Δv is capped in the forgiving modes.
   const cap = mode.landingAssist ? (mode.rewinds === Infinity ? 300 : mode.rewinds > 0 ? 500 : 800) : Infinity;
@@ -123,9 +124,9 @@ export function Ascent() {
     setTelemetry(x);
     setDone({ dv: x.dv, penalty, auto: usedAuto });
     recordHandling('ascent',`${s.runId}:ascent:${pending?.plan.departTime??0}`,100-Math.max(0,x.dv-baseline)/20-Math.max(0,(x.peakQ??0)/ASCENT_PRESSURE_LIMIT-1)*30,usedAuto,
-      `Orbit reached · ${x.dv.toFixed(0)} m/s flown · ${(x.dv-baseline).toFixed(0)} m/s relative to reference · peak pressure ${((x.peakQ??0)/1000).toFixed(1)} kPa.`,
+      `${ascentEscaped(params,x)?'Escape trajectory reached':'Orbit reached'} · ${x.dv.toFixed(0)} m/s flown · ${(x.dv-baseline).toFixed(0)} m/s relative to reference · peak pressure ${((x.peakQ??0)/1000).toFixed(1)} kPa.`,
       'Keep the pressure below the marked limit and avoid climbing too steeply after clearing the dense air.',{params,baseline});
-    if (s.settings.flightPractice) recordTraining('flight:ascent', 'completed', usedAuto);
+    if (s.settings.flightPractice) recordTraining('flight:ascent', ascentEscaped(params,x)?'skipped':'completed', usedAuto);
     if (!usedAuto) completeManualFlight('ascent');
     stopRumble();
     sfx(penalty < 200 ? 'unlock' : 'good');
@@ -151,12 +152,12 @@ export function Ascent() {
         : { pitchRate: ((input.current.left ? PITCH_RATE : 0) - (input.current.right ? PITCH_RATE : 0)) * flightSensitivity(s.settings.flightSensitivity), throttle: controls.throttle };
       x = stepAscent(params, x, u, (dt * SPEED) / n);
       appliedThrust.current = u.throttle;
-      if (inOrbit(params, x)) break;
+      if (inOrbit(params, x)||ascentEscaped(params,x)) break;
     }
     st.current = x;
     setRumble(appliedThrust.current * 0.7, 0.3);
     if (trail.current.length === 0 || Math.abs(trail.current[trail.current.length - 1].th - x.th) > 0.002) trail.current.push({ r: x.r, th: x.th });
-    if (inOrbit(params, x)) finish(autoRef.current);
+    if (inOrbit(params, x)||ascentEscaped(params,x)) finish(autoRef.current);
     // Offer help once, paused. Control changes only after explicit acceptance.
     else if (!autoRef.current && !rescueOffered.current && ((x.t > 60 && x.vr < -50 && x.r - params.R < 30e3) || x.dv > baseline * 1.8)) {
       rescueOffered.current=true;controls.pause(true);
@@ -282,7 +283,7 @@ export function Ascent() {
           ECHO
         </span>
         <div>
-          {done
+          {done && escaped ? 'Escape energy reached. The ship is on an unbound outward trajectory. Review the flown escape before cruise.' : done
             ? done.auto
               ? s.settings.flightPractice ? 'Orbit reached. Practice complete; your expedition is waiting.' : `Orbit. I flew it — the departure burn comes next.${manualRequired ? ' This journey is assisted and unscored.' : ''}`
               : `Orbit achieved. You used ${fmt(done.dv / 1000, 2)} km/s; my profile takes ${fmt(baseline / 1000, 2)}.`
@@ -313,7 +314,7 @@ export function Ascent() {
           <dt>Low point</dt><dd>{forecast.low < 0 ? 'Below surface' : coastAltitude(forecast.low)}</dd>
         </dl> : <p className="ascent-orbit-status">Coast estimate unavailable</p>}
         <p className="ascent-orbit-status">
-          {done ? 'Parking orbit confirmed' : `${coastAltitude(minimumOrbit)} minimum low point`}
+          {done ? escaped?'Unbound outward trajectory':'Parking orbit confirmed' : `${coastAltitude(minimumOrbit)} minimum low point`}
         </p>
       </div>
       <AttitudeIndicator angle={90 - pitch} label="Pitch" value={`${fmt(pitch, 0)}°`} />
@@ -338,24 +339,25 @@ export function Ascent() {
       {done && (
         <div className="title-wrap">
           <div className="intro-card panel">
-            <div className="meter-label">Parking orbit</div>
+            <div className="meter-label">{escaped?'Unbound trajectory':'Parking orbit'}</div>
             <HandlingSummary kind="ascent"/>
-            <h2>{done.penalty <= 50 ? 'A clean ascent' : done.penalty <= 400 ? 'In orbit' : 'In orbit — the hard way'}</h2>
+            <h2>{escaped?'Escape energy reached':done.penalty <= 50 ? 'A clean ascent' : done.penalty <= 400 ? 'In orbit' : 'In orbit — the hard way'}</h2>
+            {escaped&&<p className="callout warn">You are leaving the planet on an unbound trajectory, not parked in orbit. Review the actual escape vector before cruise; a standard departure cannot replace the trajectory already flown.</p>}
             <div style={{ margin: '6px 0 12px' }}>
-              Actual difference from the reference climb: {fmt(done.dv-baseline,0)} m/s. {s.settings.flightPractice?'Practice uses no expedition fuel.':`This difficulty applies ${fmt(done.penalty,0)} m/s to the expedition fuel adjustment${Number.isFinite(cap)?`, capped at ${fmt(cap,0)} m/s for a forgiving climb`:''}.`}
+              Actual difference from the reference climb: {fmt(done.dv-baseline,0)} m/s. {practice?'Practice uses no expedition fuel.':escaped?'Reviewing this escape retains all fuel actually spent during ascent.':`Using standard departure applies an ascent adjustment of ${fmt(done.penalty,0)} m/s${Number.isFinite(cap)?`, capped at ${fmt(cap,0)} m/s for a forgiving climb`:''}. Flying the orbital departure instead charges the full actual ascent and burns.`}
             </div>
             {!practice && forecast && <p className="muted">
-              {`Worksheet low point at orbit confirmation was ${coastAltitude(forecast.low)}.`}
+              {`Worksheet low point at ascent completion was ${coastAltitude(forecast.low)}.`}
               {forecast.low <= minimumOrbit && ' The worksheet projected a low point below the minimum.'}
             </p>}
             {canFlyDeparture && <p className="muted">
               The orbital departure budget includes a fixed allowance for the reference climb. Your ascent used {fmt(done.dv / 1000, 2)} km/s of that flight budget.
             </p>}
             <div className="row" style={{ justifyContent: 'flex-end' }}>
-              {canFlyDeparture && orbitModel && <button className="btn primary" onClick={() => beginDeparture(st.current, orbitModel, sys, baseline)}>Departure burn →</button>}
-              <button className={canFlyDeparture ? 'btn' : 'btn primary'} onClick={proceed}>
+              {canFlyDeparture && orbitModel && <button className="btn primary" onClick={() => beginDeparture(st.current, orbitModel, sys, baseline)}>{escaped?'Review flown escape →':'Departure burn →'}</button>}
+              {(!escaped||practice)&&<button className={canFlyDeparture ? 'btn' : 'btn primary'} onClick={proceed}>
                 {s.settings.flightPractice ? 'Finish practice' : canFlyDeparture ? 'Use standard departure' : 'Departure burn →'}
-              </button>
+              </button>}
               {s.settings.flightPractice && <button className="btn" onClick={() => startFlightPractice('ascent', s.settings.difficulty)}>Practise again</button>}
             </div>
           </div>

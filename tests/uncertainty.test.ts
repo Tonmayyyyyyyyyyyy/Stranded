@@ -33,7 +33,7 @@ it('matches analytical gR²/G sensitivities and variance shares, counting R once
 it('exposes the dominant distance contribution to R2 and keeps a hypothetical improvement pure', () => {
   const p: Primaries = { P1: e(100 * DAY), S2: e(200 * DAY), tOpp: e(0), dPar: e(1e11, 5e9), alpha2: e(.001, .00001) };
   const before = JSON.stringify(p), b = uncertaintyBudget(p, 'R2')!;
-  const fromAngle = .5 * p.dPar!.value / Math.cos(.001 / 2) ** 2 * .00001;
+  const fromAngle = .5 * p.dPar!.value * Math.cos(.001 / 2) * .00001;
   expect(b.sigma / Math.hypot(b.value * .05, fromAngle)).toBeCloseTo(1, 7);
   expect(b.contributions.find((c) => c.input === 'dPar')!.share).toBeCloseTo(25 / 26, 6);
   const preview = uncertaintyBudget({ ...p, dPar: { ...p.dPar!, sigma: 2.5e9 } }, 'R2')!;
