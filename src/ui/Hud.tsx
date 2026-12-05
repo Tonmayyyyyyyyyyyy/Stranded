@@ -1,6 +1,8 @@
 import { Icon } from './common/Icon';
 import { JourneyOptions } from './common/JourneyOptions';
 import { JournalButton } from './ExpeditionAlbum';
+import { ExpeditionLinkButton } from './common/ExpeditionLinkButton';
+import { identityOf } from '../game/expeditionRecord';
 import { SaveButton } from './common/SaveSettings';
 import { holdPresentation } from '../game/presentationPause';
 import { saveProblem, subscribeSaveProblem, saveReadOnly } from '../game/saveStorage';
@@ -197,7 +199,7 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
         <Modal top onClose={() => setMenu(false)}>
           <div className="expedition-menu-heading"><div><span className="eyebrow">On this expedition</span><h2>Expedition</h2></div><button className="btn primary" onClick={() => setMenu(false)}>Resume</button></div>
           <section className="menu-section"><h3>Your next move</h3><JourneyOptions onNavigate={() => setMenu(false)} />{s.practiceReturn && <button className="btn" onClick={leaveFlightPractice}>Return to my preserved expedition</button>}
-          </section><section className="menu-section"><h3>Records & memories</h3><div className="row cruise-wrap"><PhotoButton /><ResumeButton /><JournalButton /></div><ExperienceNotes /></section>
+          </section><section className="menu-section"><h3>Records & memories</h3><div className="row cruise-wrap"><PhotoButton /><ResumeButton /><JournalButton /><ExpeditionLinkButton identity={identityOf(s)}/></div><ExperienceNotes /></section>
           <section className="menu-section"><h3>Practice</h3>
           <button className="btn small" onClick={() => { s.set({ schoolOpen: { chapter: s.chapter } }); setMenu(false); }}>Open Flight School</button>
           </section><details className="menu-run-details"><summary>Expedition details</summary><dl className="kv" style={{ margin: '8px 0 12px' }}>

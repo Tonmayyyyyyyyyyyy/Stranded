@@ -5,6 +5,31 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#05070f" />
+    <style id="boot-style">
+      html,body{margin:0;background:#05070f;color:#e8eef5}
+      #boot-screen{position:fixed;inset:0;overflow:auto;box-sizing:border-box;display:grid;place-items:center;align-items:safe center;min-height:100%;padding:32px 24px;padding-top:max(32px,env(safe-area-inset-top));padding-bottom:max(32px,env(safe-area-inset-bottom));background:radial-gradient(ellipse at 50% 105%,#88624535,transparent 56%),radial-gradient(ellipse at 50% 24%,#21425b38,transparent 60%),#05070f;font:15px/1.6 Inter,system-ui,-apple-system,'Segoe UI',sans-serif;isolation:isolate;color-scheme:dark}
+      #boot-screen *{box-sizing:border-box}
+      .boot-horizon{position:absolute;inset:auto 0 0;width:100%;height:44%;z-index:-1;pointer-events:none}
+      .boot-content{width:min(100%,560px);text-align:center;padding:24px 0 64px}
+      .boot-emblem{width:76px;height:76px;margin:0 auto 26px;display:block;color:#91cbea}
+      .boot-eyebrow{color:#acbbcb;font-size:11px;letter-spacing:.24em;text-transform:uppercase}
+      #boot-screen h1{font-family:'Space Grotesk',Inter,system-ui,sans-serif;font-size:clamp(32px,7vw,64px);font-weight:700;letter-spacing:.18em;line-height:1.2;margin:18px 0 20px;padding-left:.18em}
+      .boot-tagline{font-size:clamp(16px,3vw,21px);color:#cedbe6;margin:0 0 36px}
+      .boot-tagline span{display:block;color:#91cbea}
+      .boot-status-panel{border-top:1px solid #91cbea35;padding:22px 16px 0;max-width:420px;margin:auto}
+      .boot-status-panel>p[role=status]{margin:0}
+      #boot-status{margin:0;color:#e8eef5;font-weight:500}
+      .boot-signal{display:inline-block;width:6px;height:6px;margin:0 10px 2px 0;background:#ffc46b;border-radius:50%;box-shadow:0 0 12px #ffc46b40}
+      #boot-help{color:#acbbcb;font-size:13px;margin:12px 0;line-height:1.6}
+      #boot-retry{font:600 14px/1.4 Inter,system-ui,sans-serif;color:#e8eef5;min-height:44px;padding:11px 20px;background:linear-gradient(#235e80,#194764);border:1px solid #76badb;border-radius:10px;cursor:pointer;margin-top:4px}
+      #boot-retry:focus-visible{outline:3px solid #ffc46b;outline-offset:4px}
+      .boot-footer{margin:36px 0 0;color:#acbbcb;font-size:11px;letter-spacing:.08em}
+      #boot-screen [hidden]{display:none}
+      @media(max-height:700px){#boot-screen{padding-top:max(16px,env(safe-area-inset-top));padding-bottom:max(16px,env(safe-area-inset-bottom))}.boot-content{padding:0}.boot-emblem{width:44px;height:44px;margin-bottom:10px}.boot-tagline{margin-bottom:18px}.boot-status-panel{padding-top:16px}.boot-footer{margin-top:16px}}
+      @media(max-height:600px){.boot-eyebrow{display:none}#boot-screen h1{margin:12px 0}}
+      @media(max-height:500px){.boot-emblem{display:none}#boot-screen h1{font-size:32px}.boot-tagline{font-size:14px}}
+      @media(forced-colors:active){#boot-screen{background:Canvas;color:CanvasText}.boot-status-panel{border-color:CanvasText}#boot-retry{border:1px solid ButtonText;color:ButtonText;background:ButtonFace}.boot-horizon{display:none}}
+    </style>
     <meta name="description" content="Crash-land, explore and find your way home using your own measurements. Or try a short crew adventure. Free in your browser. No sign-in." />
     <link rel="canonical" href="https://stranded-astro.games/" />
     <meta property="og:type" content="website" />
@@ -26,10 +51,65 @@
     <meta name="twitter:image:alt" content="The Kestrel and scientific equipment at camp at dusk. Stranded: Measure an unknown star system. Fly home." />
     <title>Stranded</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2305070f'/%3E%3Ccircle cx='40' cy='26' r='9' fill='%236cc4ff'/%3E%3Ccircle cx='20' cy='42' r='4' fill='%23ffd28a'/%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="./fonts/fonts.css" />
+    <link rel="stylesheet" href="./fonts/fonts.css" media="print" onload="this.media='all'" />
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="root">
+      <main id="boot-screen" aria-label="Loading Stranded">
+        <svg class="boot-horizon" viewBox="0 0 1440 440" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+          <defs><linearGradient id="boot-dusk" x2="0" y2="1"><stop stop-color="#b8875b" stop-opacity=".07"/><stop offset="1" stop-color="#05070f"/></linearGradient></defs>
+          <path d="M0 195 90 185 160 191 256 164 340 180 405 162 482 170 550 145 632 157 705 140 770 152 870 120 934 144 1010 109 1050 119 1100 94 1155 119 1230 136 1310 110 1440 145V440H0Z" fill="url(#boot-dusk)" stroke="#ba997a" stroke-opacity=".14"/>
+          <path d="M0 271Q170 215 350 260T720 252T1080 233T1440 250V440H0Z" fill="#0a1019"/>
+          <path d="M0 319Q225 264 430 310T840 307T1210 285T1440 312" fill="none" stroke="#9ab8c4" stroke-opacity=".06"/>
+          <path d="M0 365Q225 310 470 358T930 351T1440 348V440H0Z" fill="#070c14"/>
+        </svg>
+        <div class="boot-content">
+          <svg class="boot-emblem" viewBox="0 0 80 80" fill="none" aria-hidden="true"><circle cx="40" cy="40" r="28" stroke="currentColor" opacity=".22"/><path d="M40 3V14M40 66V77M3 40H14M66 40H77" stroke="currentColor" opacity=".55"/><path d="M24 52 40 24 56 52M30 43H50" stroke="currentColor" stroke-width="1.3"/><circle cx="40" cy="40" r="2" fill="#ffc46b"/><path d="M19 19 23 23M57 57 61 61M19 61 23 57M57 23 61 19" stroke="currentColor" opacity=".2"/></svg>
+          <div class="boot-eyebrow">An expedition into the unknown</div>
+          <h1>STRANDED</h1>
+          <p class="boot-tagline">Measure an unknown star system.<span>Fly home.</span></p>
+          <div class="boot-status-panel">
+            <p role="status" aria-live="polite"><span class="boot-signal" aria-hidden="true"></span><span id="boot-status">Loading Stranded…</span></p>
+            <p id="boot-help" hidden></p>
+            <button id="boot-retry" type="button" hidden>Retry loading</button>
+            <noscript><style>#boot-status,.boot-signal{display:none}</style><p>Stranded needs JavaScript to run. Enable JavaScript in your browser, then reload this page.</p></noscript>
+          </div>
+          <p class="boot-footer">Free in your browser · No sign-in</p>
+        </div>
+      </main>
+    </div>
+    <script>
+      (() => {
+        const status = document.getElementById('boot-status');
+        const help = document.getElementById('boot-help');
+        const retry = document.getElementById('boot-retry');
+        const active = () => !!document.getElementById('boot-screen');
+        const explain = (text) => { help.textContent = text; help.hidden = false; retry.hidden = false; };
+        const failed = () => {
+          if (!active()) return;
+          clearTimeout(slow);
+          status.textContent = 'Unable to load Stranded.';
+          explain('A game file could not load. Check your connection and retry. Your saved expeditions stay on this device.');
+        };
+        const resourceError = (event) => {
+          const target = event.target;
+          if (target instanceof HTMLScriptElement && target.type === 'module' || target instanceof HTMLLinkElement && target.rel === 'stylesheet' && !target.href.includes('/fonts/')) failed();
+        };
+        const updateStatus = (event) => { if (active() && typeof event.detail === 'string') status.textContent = event.detail; };
+        const slow = setTimeout(() => { if (active()) explain('Loading is taking longer than usual. Keep waiting, or check your connection and retry. Your saved expeditions are kept.'); }, 12000);
+        retry.addEventListener('click', () => location.reload());
+        window.addEventListener('error', resourceError, true);
+        window.addEventListener('stranded-boot-error', failed);
+        window.addEventListener('stranded-boot-status', updateStatus);
+        window.addEventListener('stranded-ready', () => {
+          clearTimeout(slow);
+          window.removeEventListener('error', resourceError, true);
+          window.removeEventListener('stranded-boot-error', failed);
+          window.removeEventListener('stranded-boot-status', updateStatus);
+          document.getElementById('boot-style')?.remove();
+        }, { once: true });
+      })();
+    </script>
+    <script type="module" src="/src/boot.ts"></script>
   </body>
 </html>
