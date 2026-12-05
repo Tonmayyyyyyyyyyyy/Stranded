@@ -17,6 +17,7 @@ import { CanvasView } from '../common/CanvasView';
 import { FlightButton, FlightThrottle, FlightToolbar, useFlightControls } from '../common/FlightControls';
 import { readFlightScene, useFlightDeckLayout } from '../common/useFlightDeckLayout';
 import { FlightReadings } from './FlightReadings';
+import { confirmAction } from '../common/confirmAction';
 import './flightVisual.css';
 
 const TIME_RATE = 30;
@@ -38,6 +39,8 @@ function DepartureFlight({ plan, model, initial }: { plan: LaunchPlan; model: As
   const echoRemaining = useRef(0);
   const appliedThrust = useRef(0);
   const snapshotAt = useRef(0);
+  const ending = useRef<AbortController|null>(null);
+  useEffect(()=>()=>ending.current?.abort(),[]);
   const controls = useFlightControls({ initiallyPaused: true, thrustControl: echoFlying ? 'off' : 'throttle' });
   const actual = { mu: G * system.home.mass, R: system.home.radius };
   const budget = system.fuelDv - penaltyDv + initial.climbAllowance - initial.ascentDv;
@@ -85,6 +88,23 @@ function DepartureFlight({ plan, model, initial }: { plan: LaunchPlan; model: As
   function settle(action: 'cruise' | 'abort' | 'expired') {
     controls.release();
     settleDeparture(system, live.current, action);
+  }
+
+  async function endAttempt(close:()=>void) {
+    if(ending.current||echoFlying)return;
+    controls.pause(true);
+    const runId=useGame.getState().runId;
+    const controller=new AbortController();ending.current=controller;
+    const unsubscribe=useGame.subscribe(current=>{
+      if(current.runId!==runId||current.phase!=='departure'||current.pendingLaunch?.plan!==plan)controller.abort();
+    });
+    try {
+      if(await confirmAction('End this departure attempt?','This ends the current departure attempt and opens its debrief. Your flight stays paused if you keep flying.', 'End attempt & open debrief',{cancelLabel:'Keep flying',destructive:true,signal:controller.signal})){
+        const current=useGame.getState();
+        if(controller.signal.aborted||current.runId!==runId||current.phase!=='departure'||current.pendingLaunch?.plan!==plan)return;
+        close();settle('abort');
+      }
+    } finally {unsubscribe();ending.current=null;}
   }
 
   function coastTo(at: number) {
@@ -240,7 +260,7 @@ function DepartureFlight({ plan, model, initial }: { plan: LaunchPlan; model: As
       {echoFlying?<button className="btn" onClick={()=>{stopEcho();close();}}>Take over</button>:escaped?<button className="btn primary" disabled={controls.throttle>0} onClick={()=>{close();settle('cruise');}}>Begin cruise</button>:<button className="btn" disabled={!canReplan||!cue} onClick={()=>{close();letEchoFly();}}>Let ECHO fly</button>}</div>
       {cue&&<progress aria-label="Departure burn progress" value={Math.min(burnDv,cue.dv)} max={cue.dv}/>}
       {notice&&<p role="status">{notice}</p>}
-      <button className="btn" disabled={echoFlying} onClick={()=>{if(window.confirm('End this departure attempt and open the debrief?')){close();settle('abort');}}}>End attempt</button>
+      <button className="btn" disabled={echoFlying} onClick={()=>void endAttempt(close)}>End attempt</button>
     </>}</FlightReadings>
     <FlightToolbar title="Departure · parking orbit" status={echoFlying ? 'ECHO flying the burn' : phase} controls={controls}>
       <p>The dashed line shows the worksheet’s parking orbit. The blue dot marks the burn point. Aim along the blue heading line before coasting to the burn point. Resume, then use the throttle to deliver the planned Δv.</p>

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { confirmAction } from './confirmAction';
 import { DEG } from '../../engine/constants';
 import { clock } from '../../game/clock';
 import { connectStars, observedSketch, sketchTint, sketchStars, SKETCH_LIMIT, type ConstellationSketch, type SketchField, type SketchLink } from '../../game/constellationSketch';
@@ -35,6 +36,8 @@ function SketchChart({ field, links, picked, onPick }: {
 
 export function ConstellationSketchpad() {
   const saved = useGame(s => s.constellationSketches);
+  const removal = useRef<AbortController|null>(null);
+  useEffect(()=>()=>removal.current?.abort(),[]);
   const [recognition,setRecognition]=useState<{name:string;field:SketchField;links:SketchLink[]}[]>([]);
   const { system, catalog } = currentWorld();
   const land = useMemo(() => makeLandscape(system.seed, system.hillHeight), [system.seed, system.hillHeight]);
@@ -85,6 +88,23 @@ export function ConstellationSketchpad() {
     sfx('log');
   }
 
+  async function remove(sketch:ConstellationSketch) {
+    if(removal.current)return;
+    const runId=useGame.getState().runId;
+    const controller=new AbortController();removal.current=controller;
+    const unsubscribe=useGame.subscribe(current=>{
+      if(current.runId!==runId||current.phase!=='play')controller.abort();
+    });
+    try {
+      if(await confirmAction('Remove this sketch?',`Remove “${sketch.name}” from the active expedition? Existing Atlas snapshots remain.`, 'Remove sketch',{cancelLabel:'Keep sketch',destructive:true,signal:controller.signal})){
+        const current=useGame.getState();
+        if(controller.signal.aborted||current.runId!==runId)return;
+        useGame.setState({constellationSketches:current.constellationSketches.filter(x=>x.id!==sketch.id)});
+        setNotice(`Removed “${sketch.name}” from this expedition.`);
+      }
+    } finally {unsubscribe();removal.current=null;}
+  }
+
   return <section className="stack" aria-label="Constellation sketchpad">
     <p className="muted timeline-intro">Capture bright stars from the sky, connect a few, and give your pattern a name. The captured field stays still while expedition time passes.</p>
     <div className="row sketch-capture">
@@ -112,7 +132,7 @@ export function ConstellationSketchpad() {
       <div className="stack">{saved.map(sketch => <details className="panel-inset" key={sketch.id}>
         <summary>{sketch.name} · Day {dayNumber(sketch.at)}</summary>
         <SketchChart field={sketch} links={sketch.links} />
-        <div className="row"><button className="btn small" aria-pressed={!!sketch.favorite} onClick={()=>useGame.setState({constellationSketches:saved.map(x=>x.id===sketch.id?{...x,favorite:!x.favorite}:x)})}>{sketch.favorite?'★ Favourite':'☆ Keep as favourite'}</button><button className="btn small" onClick={()=>{if(confirm('Remove this sketch from the active expedition? Existing Atlas snapshots remain.'))useGame.setState({constellationSketches:saved.filter(x=>x.id!==sketch.id)});}}>Remove</button></div>
+        <div className="row"><button className="btn small" aria-pressed={!!sketch.favorite} onClick={()=>useGame.setState({constellationSketches:saved.map(x=>x.id===sketch.id?{...x,favorite:!x.favorite}:x)})}>{sketch.favorite?'★ Favourite':'☆ Keep as favourite'}</button><button className="btn small" onClick={()=>void remove(sketch)}>Remove</button></div>
       </details>)}</div>
     </details>}
   </section>;
