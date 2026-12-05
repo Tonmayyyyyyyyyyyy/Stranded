@@ -278,6 +278,8 @@ input[type='range'] { width: 100%; accent-color: var(--blue); height: 28px; }
 
 /* Title */
 .title-wrap { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe center; overflow-y: auto; gap: 18px; padding: 16px; text-align: center; z-index: 5; }
+.title-credits { flex-shrink: 0; max-width: 100%; padding: 10px 12px; border-radius: 8px; background: rgba(5,7,15,.8); color: #d5dfeb; font-size: calc(13px * var(--text-scale, 1)); line-height: 1.6; }
+.title-credits span { display: inline-block; }
 .logo { font-family: var(--display); font-weight: 700; font-size: clamp(48px, 11vw, 112px); letter-spacing: 0.32em; margin-right: -0.32em; background: linear-gradient(180deg, #ffffff 30%, #8fc9ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: 0 0 60px rgba(108, 196, 255, 0.25); }
 .tagline { max-width: 560px; color: #c4d2ef; font-size: clamp(14px, 2.4vw, 17px); }
 .menu { display: grid; gap: 10px; width: min(320px, 100%); }

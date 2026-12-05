@@ -33,4 +33,14 @@ Inspect the card and use **Scrape Again** if Facebook retains an older preview.
 Facebook controls its cache and display; correct published metadata alone does
 not establish that its cached card has refreshed.
 
+## Point 2 — creator credits
+
+Agreed and implemented on 5 December 2026 with the user's exact spelling and
+order: **Made by Ibteeker Mahir Ishum and Tasdik Ahmed Tonmay**.
+
+The starting-page footer follows the visible play options in the normal scroll
+flow. Each name stays together where space allows; the line wraps on phones
+without covering controls. It uses the existing interface typography and a
+readable dark backing over the animated sky.
+
 The remaining recommendations in the Facebook plan are separate decisions.
