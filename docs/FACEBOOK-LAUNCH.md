@@ -68,6 +68,39 @@ Verification: `python scripts/check_result_sharing.py` against Vite covers
 clipboard paths, desktop/phone/landscape layouts, selection and dismissal,
 setup-only payloads, link round trips and fresh-recipient unlock guards.
 Existing reward/presentation tests also cover setup identity and version checks.
-Shorter link syntax remains the separate point 4 decision.
+The shorter syntax was subsequently agreed and implemented in point 4 below.
+
+## Point 4 — readable expedition links
+
+Agreed and implemented on 5 December 2026. New result and Journal setup links
+use readable query parameters, for example:
+
+```text
+https://stranded-astro.games/?seed=316&ch=1&mode=cadet&rules=12&score=3
+```
+
+Seed, chapter, mode, rules and scoring versions are explicit and required.
+Nondefault `survival=1`, `assisted=1`, comma-separated `challenges` and recorded
+`methods` are included when needed. Omitted optional fields mean false/empty.
+Both sharing actions use the same encoder. It removes unrelated query fields
+and fragments from the base URL and never serializes answers or saved progress.
+
+Existing `?expedition=` JSON links continue to work, including older links
+without method metadata. Tracking parameters do not change the setup.
+Ambiguous duplicate/mixed setup fields and malformed numbers, flags or lists
+are rejected. Unsupported positive rule/scoring versions show the existing
+incompatibility message and cannot launch; they are never silently upgraded.
+
+The setup preview, chapter/modifier gates and explicit replacement confirmation
+remain in place. Sender method/assistance metadata does not turn on assistance
+or measurement aids for the recipient. Browser checks cover both formats with
+an existing saved expedition on the title screen: opening and cancelling keep
+its seed, run ID, readings, worksheet and clock intact; starting requires the
+normal recovery-copy confirmation.
+
+Verification: `tests/shareExpedition.test.ts`, reward/presentation suites,
+`scripts/check_result_sharing.py`, and `scripts/check_expedition_links.py` cover
+the shared schema, old links, real result/Journal copy actions, version/unlock
+guards, and save protection. Daily links remain the separate point 5 decision.
 
 The remaining recommendations in the Facebook plan are separate decisions.

@@ -40,7 +40,7 @@ describe('motor access and scientific rules', () => {
     expect(i.methods).toEqual(['horizon-steady-hands', 'pendulum-auto-count']); expect(i.assisted).toBe(false);
     expect(identityKey(i)).not.toBe(identityKey(identityOf(original)));
     expect(readExpeditionLink(new URL(expeditionLink(i, 'https://example.test/game/')).search)?.identity.methods).toEqual(i.methods);
-    const bad = new URL(expeditionLink(i, 'https://example.test')); const data = JSON.parse(bad.searchParams.get('expedition')!); data.methods = ['unknown-automation']; bad.searchParams.set('expedition', JSON.stringify(data));
+    const bad = new URL(expeditionLink(i, 'https://example.test')); bad.searchParams.set('methods', 'unknown-automation');
     expect(readExpeditionLink(bad.search)).toBeNull();
   });
   it('keeps preferences across a new game, checkpoint and practice return, and method history through rewind', () => {
