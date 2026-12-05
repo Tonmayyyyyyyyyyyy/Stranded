@@ -199,4 +199,37 @@ and legacy/short-link browser regressions also pass. Browser evidence is from
 local builds in isolated Chromium profiles; public-site navigation and native
 Apple hardware have not been verified here.
 
+## Point 7 — a clearer starting menu on phones
+
+Agreed and implemented on 5 December 2026 with the user's requirement to keep
+all starting choices directly available. The PDF's proposed **More** fold was
+not adopted. The menu instead groups choices into **Your journey**, **Quick
+adventures**, **Practice & exploration**, and **Records & help**. Saves and
+accessibility settings have their own row at the top of the same scrolling page.
+
+**Start journey** is the strongest action for a newcomer. **Continue** takes
+that emphasis when an expedition is saved; Campaign remains available for
+chapter selection. The introductory copy is shorter, with the opening route
+stated next to the main action. All existing controls, including conditional
+Atlas and local pacing reports, remain available without an extra disclosure.
+The opening remains landing, camp/crew introductions, then first discovery.
+
+The layout uses the established sky renderer, interface typography, technical
+icons and blue/amber palette. Dark grouped surfaces keep labels readable over
+the sky. On phones the groups stack, with two-column practice choices and
+wrapping labels. Wide layouts use two columns for the lower groups. Controls
+have at least 44 px touch targets (menu actions at least 48 px), and the page
+scrolls naturally even in short landscape views. Settings and credits follow
+normal page flow, so they cannot cover the choices. Creator names and order
+are unchanged. The decorative wordmark's sizing was corrected to avoid clipping.
+
+Verification: the production build and `scripts/check_title_mobile.py` cover
+320–1440 px layouts, phone landscape, tablet, 130% text with stronger contrast,
+fresh and returning profiles, optional record buttons, direct choice visibility,
+touch targets, overlaps, horizontal overflow, scroll reachability and keyboard
+focus restoration. Setup opening/dismissal preserves the run. The actual phone
+opening is also checked through chapter 1, the existing assisted landing skip,
+camp and first discovery; this does not claim a manual landing or native-device
+playtest. Browser captures use isolated Chromium profiles.
+
 The remaining recommendations in the Facebook plan are separate decisions.

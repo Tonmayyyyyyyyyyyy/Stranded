@@ -60,7 +60,6 @@ export function Title() {
 
   return (
     <div className="screen title-screen">
-      <div className="title-access row"><SaveButton/><AccessButton /></div>
       <CanvasView
         draw={({ ctx, w, h, dpr, now, dt }) => {
           // A slow dusk time-lapse over the demo system.
@@ -71,33 +70,47 @@ export function Title() {
         }}
       />
       <div className="title-wrap">
+        <div className="title-access row" role="group" aria-label="Settings"><SaveButton/><AccessButton /></div>
+        <header className="title-intro">
         <div className="title-eyebrow">An expedition in observation & discovery</div>
-        <div className="logo">STRANDED</div>
+        <h1 className="logo">STRANDED</h1>
         <p className="tagline">
-          Your ship fell into an unknown star system. No catalogue. No radio. Fixed fuel. Measure the system with your own hands — then plot
-          a course to the blue planet before the air runs out.
+          Your ship fell into an unknown star system. Measure it with your own hands, meet the crew, and plot a course home before the air runs out.
         </p>
-        <div className="menu">
-
+        </header>
+        <nav className="menu title-menu" aria-label="Choose how to play">
+          <section className="title-menu-group title-journey" aria-labelledby="title-journey-heading">
+          <h2 id="title-journey-heading">Your journey</h2>
           {canContinue && (
             <ResumeButton className="btn primary big" label={inTutorial ? 'Continue Flight School' : 'Continue'} onResume={() => useGame.setState({ phase: s.resumePhase ?? 'play' })} />
           )}
-          <button className={`btn big menu-primary-route ${canContinue ? '' : 'primary'}`} onClick={() => { setStartingJourney(true); setCampaign(true); }}>Start journey</button>
-          <p className="muted" style={{fontSize:12,margin:0}}>Landing → camp → your first discovery. Meet the crew and begin the journey home.</p>
+          <button className={`btn big menu-primary-route ${canContinue ? '' : 'primary'}`} onClick={() => { setStartingJourney(true); setCampaign(true); }}>Start journey <Icon name="right" size={18}/></button>
+          <p className="title-route-note">Landing → camp → your first discovery.<br/>Meet the crew and begin the journey home.</p>
+          <button className="btn title-campaign" onClick={() => { setStartingJourney(false); setCampaign(true); }}>Campaign</button>
+          </section>
+          <section className="title-menu-group title-adventures" aria-labelledby="title-adventures-heading">
+            <h2 id="title-adventures-heading"><Icon name="crew" size={17}/>Quick adventures</h2>
+            <p>Nine hands-on requests from the crew, separate from the campaign.</p>
+            <button className="btn" onClick={()=>setAdventures(true)}>Crew adventures · nine short journeys</button>
+          </section>
+          <section className="title-menu-group" aria-labelledby="title-practice-heading">
+          <h2 id="title-practice-heading"><Icon name="compass" size={17}/>Practice & exploration</h2>
+          <div className="title-choice-grid">
           <button className="btn big school-primary-route" onClick={() => s.set({ schoolOpen: {} })}>
-            Flight School <span style={{ fontWeight: 500, fontSize: 13, opacity: 0.8 }}>· guided practice</span>
+            Flight School <span>· guided practice</span>
           </button>
-          <button className="btn big" onClick={() => { setStartingJourney(false); setCampaign(true); }}>
-            Campaign
-          </button>
-          <button className="btn big" onClick={() => setSetup(true)}>
+          <button className="btn" onClick={startFirstDiscovery}>Try an instrument · unscored practice</button>
+          <button className="btn" onClick={() => setSetup(true)}>
             Single expedition
           </button>
-          <button className="btn big" onClick={() => setRoam(true)}>
+          <button className="btn" onClick={() => setRoam(true)}>
             Free Roam
           </button>
-          <button className="btn big" onClick={()=>setAdventures(true)}>Crew adventures · nine short journeys</button>
-          <div className="row" style={{ gap: 8, justifyContent: 'center' }}>
+          </div>
+          </section>
+          <section className="title-menu-group" aria-labelledby="title-records-heading">
+          <h2 id="title-records-heading"><Icon name="book" size={17}/>Records & help</h2>
+          <div className="title-record-actions">
             <button className="btn" onClick={() => setHow(true)}>
               How to play
             </button>
@@ -109,8 +122,8 @@ export function Title() {
               </button>
             )}
           </div>
-          <button className="btn" onClick={startFirstDiscovery}>Try an instrument · unscored practice</button>
-        </div>
+          </section>
+        </nav>
         <footer className="title-credits">
           Made by <span>Ibteeker Mahir Ishum</span> and <span>Tasdik Ahmed Tonmay</span>
         </footer>
