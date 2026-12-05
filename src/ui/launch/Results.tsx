@@ -5,6 +5,7 @@ import { SaveButton } from '../common/SaveSettings';
 import { okToReplace } from '../common/replaceExpedition';
 import { HandlingSummary } from '../common/HandlingSummary';
 import { identityOf, identityKey, SCORING_VERSION } from '../../game/expeditionRecord';
+import { expeditionLink } from '../../game/shareExpedition';
 import { expeditionRecord } from '../../game/expeditionRecords';
 import { primaryScore, optionalBonus, boundedPredictionPoints, scoredInputsFor } from '../../engine/scoring';
 import { CrewOutcome, Homecoming } from './CrewOutcome';
@@ -32,7 +33,7 @@ import { useGame } from '../../game/store';
 import { lifeSupportEnd } from '../../game/survival';
 import { dayNumber } from '../../game/time';
 import { evaluateAchievements, ACHIEVEMENTS } from '../../game/achievements';
-import { startRun, toast } from '../common/widgets';
+import { Modal, startRun, toast } from '../common/widgets';
 import { canRewindToLaunch, rewindToLaunch } from '../../game/checkpoints';
 import { countText, modeOf } from '../../game/modes';
 import { predictionPoints } from '../../game/predictions';
@@ -172,6 +173,8 @@ function Debrief() {
   const daysLeftFraction=modernScore?Math.max(0,Math.min(1,rawDaysFraction)):rawDaysFraction;
   const grade = gradeRun({ measurementPoints, fuelLeftFraction, daysLeftFraction, hintsUsed: s.hintsUsed, success: kind === 'success', penalty: s.rewindsUsed * mode.rewindPenalty - appliedExtras, predictionPoints: appliedPredictions, multiplier: challengeBonus(s) });
   const [copied, setCopied] = useState(false);
+  const [shareText, setShareText] = useState<string | null>(null);
+  const shareInput = useRef<HTMLTextAreaElement>(null);
   const [eclipseOpen, setEclipseOpen] = useState(false);
   const [firstLook, setFirstLook] = useState(false);
   const eclipseButton = useRef<HTMLButtonElement>(null);
@@ -249,28 +252,35 @@ function Debrief() {
     sfx(kind === 'success' ? 'unlock' : 'bad');
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const share = () => {
+  const share = async () => {
     const emoji = rows
       .filter((r) => r.sc)
       .map((r) => (r.sc!.inside ? (r.sc!.relSigma < 0.01 ? '🟦' : '🟩') : r.sc!.z < 2 ? '🟨' : '🟥'))
       .join('');
     const departureNote = fold ? `stellar fix · ${fold.location} · jumped day ${dayNumber(fold.at)}`
       : `fuel left ${fmt(Math.max(0, fuelLeftFraction) * 100, 1)}% · launched day ${outcome ? dayNumber(outcome.plan.departTime) : '—'}`;
-    const text = `STRANDED · system #${s.seed} · ${chapterOf(s.chapter).title} · ruleset ${s.settings.rulesetVersion ?? 1} · Sharp Eye ${SHARP_EYE_POLICY} (${mode.name}${s.settings.survival ? ', survival' : ''}${s.rewindsUsed ? `, ${s.rewindsUsed} rewind` : ''})\n${info.title} · ${assisted ? 'assisted journey · unscored' : `grade ${grade.letter} · ${grade.total} pts`}\n${emoji}\n${departureNote}`;
-    // Say "copied" only if it was; otherwise offer the text to copy by hand.
-    const fallback = () => window.prompt('Copy your result:', text);
-    if (!navigator.clipboard) return void fallback();
-    navigator.clipboard.writeText(text).then(
-      () => {
-        setCopied(true);
-        toast('Result copied — share it!');
-      },
-      fallback,
-    );
+    const link = expeditionLink(identityOf(s), 'https://stranded-astro.games/');
+    const text = `STRANDED · system #${s.seed} · ${chapterOf(s.chapter).title} · ruleset ${s.settings.rulesetVersion ?? 1} · Sharp Eye ${SHARP_EYE_POLICY} (${mode.name}${s.settings.survival ? ', survival' : ''}${s.rewindsUsed ? `, ${s.rewindsUsed} rewind` : ''})\n${info.title} · ${assisted ? 'assisted journey · unscored' : `grade ${grade.letter} · ${grade.total} pts`}\n${emoji}\n${departureNote}\n\nTry this expedition:\n${link}`;
+    // Say "copied" only after success; blocked/missing clipboard APIs use the
+    // same selectable in-game fallback, including embedded mobile browsers.
+    setCopied(false);
+    try {
+      if (!navigator.clipboard?.writeText) { setShareText(text); return; }
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      toast('Result copied — share it!');
+    } catch { setShareText(text); }
   };
 
   return (
     <div className="screen scroll" style={{ background: 'radial-gradient(ellipse at 50% 0%, #10204a 0%, #05070f 65%)' }}>
+      {shareText !== null && <Modal label="Share your result" onClose={() => setShareText(null)}>
+        <h2>Share your result</h2>
+        <p>Copying was blocked in this browser. Select the text below, then use your device’s Copy command.</p>
+        <label className="field">Result share text<textarea ref={shareInput} className="input" readOnly value={shareText} rows={10} spellCheck={false} style={{ width: '100%', maxHeight: '50dvh', resize: 'vertical' }} /></label>
+        <p className="muted">The link shares the expedition setup. Your measurements, progress and story discoveries are not included in the link.</p>
+        <div className="row"><button className="btn primary" onClick={() => { shareInput.current?.focus(); shareInput.current?.select(); }}>Select text</button><button className="btn" onClick={() => setShareText(null)}>Done</button></div>
+      </Modal>}
       <div style={{ maxWidth: 960, margin: '0 auto', padding: 'calc(24px + var(--safe-top)) 14px 40px' }} className="stack">
         {kind === 'success' && !s.settings.freeRoam && !s.tutorial.active && <details className="panel panel-pad"><summary>Investigate the recovered Halcyon records</summary><StoryInvestigations key={`${s.runId}-${s.chapter}`} /><EvidenceBoard /></details>}
         <div className="panel panel-pad" style={{ textAlign: 'center' }} data-tut="results-grade"><div><AccessButton /></div>
