@@ -3,12 +3,10 @@ import { ExperienceNotes } from './common/ExperienceNotes';
 import { SaveButton } from './common/SaveSettings';
 import { okToReplace } from './common/replaceExpedition';
 import { startFirstDiscovery } from './common/FirstDiscovery';
-import { measurementMethodLabel } from '../game/accessibility';
 import { AccessButton } from './common/AccessButton';
 import { ResumeButton } from './common/ResumeRecap';
 import { presentation } from '../game/accessibility';
 import { Adventures } from './Adventures';
-import { readExpeditionLink } from '../game/shareExpedition';
 import { canRecordPacing } from '../game/pacing';
 import { PacingReportButton } from './common/PacingReport';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -36,7 +34,6 @@ const challengeIcon: Record<ChallengeId, IconName> = { stopwatch:'clock', seeing
 export function Title() {
   const s = useGame();
   const [adventures,setAdventures]=useState(false);
-  const [shared,setShared]=useState(()=>readExpeditionLink(location.search));
   const [setup, setSetup] = useState(false);
   const [how, setHow] = useState(false);
   const [atlas, setAtlas] = useState(false);
@@ -119,7 +116,6 @@ export function Title() {
       </div>
 
       {adventures&&<Adventures onClose={()=>setAdventures(false)}/>}
-      {shared&&<Modal onClose={()=>setShared(null)}><h2>A shared expedition</h2><p>System {shared.identity.seed} · chapter {shared.identity.chapter} · {shared.identity.mode}. Rules {shared.identity.rules}, scoring {shared.identity.scoring}.</p><p>Modifiers: {shared.identity.challenges.join(', ')||'none'} · survival {shared.identity.survival?'on':'off'}. Sender’s assistance: {shared.identity.assisted?'assisted':'standard'}. Your assistance is recorded from your own flight.</p><p>Sender’s recorded measurement methods: {shared.identity.methods?.map(measurementMethodLabel).join(', ') || 'Standard manual methods'}. Your methods are recorded when you keep your own readings.</p><p>No numerical answers or story discoveries are included.</p>{!shared.compatible&&<p className="callout warn">This setup uses a different engine/scoring version. It cannot be reproduced by this build.</p>}{!chapterUnlocked(s,shared.identity.chapter)&&<p>Complete the preceding campaign chapters to unlock this system.</p>}{shared.identity.challenges.length>0&&!challengesUnlocked(s)&&<p>Unlock Astronomer modifiers before launching this setup.</p>}<button className="btn primary" disabled={!shared.compatible||!chapterUnlocked(s,shared.identity.chapter)||shared.identity.challenges.length>0&&!challengesUnlocked(s)} onClick={async()=>{if(await okToReplace()){startRun(shared.identity.seed,{...s.settings,difficulty:shared.identity.mode,survival:shared.identity.survival,challenges:shared.identity.challenges,freeRoam:false,showTruth:false,campaignRun:false,flightPractice:undefined},shared.identity.chapter);setShared(null);}}}>Launch this setup</button></Modal>}
       {setup && (
         <Modal onClose={() => setSetup(false)}>
           <h2>Single expedition</h2>
