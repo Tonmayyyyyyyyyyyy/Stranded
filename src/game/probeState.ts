@@ -22,6 +22,16 @@ export interface ProbeState {
   windows?: ProbeWindow[];
 }
 
+export const MAX_PROBES = 2;
+export function probeLaunchBlock(sys: StarSystem, s: GameState, now: number, radius?: number) {
+  if (!(radius && Number.isFinite(radius) && radius > 0)) return { kind: 'radius', reason: 'Planet radius R₂ is missing. Measure distance and angular diameter at the same observing time, or complete orbital timing to relate different dates.' };
+  if (s.probe && now < s.probe.arriveAt) return { kind: 'flight', reason: 'A probe is still in transit. Use its receiver and wait for arrival before launching another.' };
+  const losses = (s.probeLog ?? []).filter(p => p.crashed && p.arriveAt <= now).length;
+  if (s.probesLaunched - losses >= MAX_PROBES) return { kind: 'stock', reason: 'Both probes have been launched. Select a flight record below to analyse its received telemetry.' };
+  if (sys.fuelDv - s.penaltyDv < PROBE_COST) return { kind: 'fuel', reason: `A launch needs ${PROBE_COST} m/s of ship fuel. The remaining flight allowance is insufficient.` };
+  return null;
+}
+
 /** Launch: the probe's real closest approach scatters by ~6% around the aim. */
 export function launchProbe(sys: StarSystem, s: GameState, aim: number, now: number): Partial<GameState> {
   const u1 = hash32(sys.seed, Math.round(now), 0x9b) / 4294967296;

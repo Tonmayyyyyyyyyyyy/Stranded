@@ -148,7 +148,9 @@ function Debrief() {
     echo: 'I can place Mira’s final chart now. I remember where it leads.' } : waitingForFold ? {
     title: 'Supplies exhausted', cls: 'red', text: 'Camp supplies ran out before the Kestrel could jump.',
     echo: 'I’ve saved the survey. The ship is switching to emergency power.',
-  } : kind === 'success' && s.arrival && s.arrival.landing !== 'skipped'
+  } : kind === 'success' && s.arrival?.landing === 'skipped'
+    ? { title: 'Descent skipped', cls: 'amber', text: 'The destination encounter was reached. Entry and landing were not completed in this record.', echo: 'I’ve kept the flight record. Skipping the descent does not confirm an orbit or a touchdown.' }
+    : kind === 'success' && s.arrival && s.arrival.landing !== 'skipped'
     ? { title: 'Landed safely', cls: 'green', text: 'You reached the destination and touched down.', echo: 'We’re down. Take a look outside, Navigator. We made it.' }
     : outcomeMessage(kind, !!outcome?.cruise);
   const sheet: Primaries = outcome?.sheet ?? s.sheet;
@@ -326,13 +328,15 @@ function Debrief() {
               {fold ? <><dt>Jump day</dt><dd>{dayNumber(fold.at)}</dd></> : !waitingForFold && <>
                 <dt>Fuel left</dt>
                 <dd>{outcome ? `${fmt(outcome.result.fuelLeft / 1000, 3)} km/s` : '—'}</dd>
+                {outcome?.cruise?.budget !== undefined && <><dt>Flight allowance at departure</dt><dd>{fmt(outcome.cruise.budget/1000,3)} km/s</dd><dt>Departure fuel spent</dt><dd>{fmt(outcome.result.departCost/1000,3)} km/s</dd><dt>Arrival approach fuel charged</dt><dd>{fmt(outcome.result.captureCost/1000,3)} km/s</dd></>}
                 <dt>Course corrections</dt>
                 <dd>{outcome ? `${fmt(outcome.result.correctionCost, 0)} m/s` : '—'}</dd>
                 {outcome?.navigation?.burn && <>
                   <dt>Correction pilot</dt><dd>{{ manual: 'Navigator', echo: 'ECHO', none: 'Coasted' }[outcome.navigation.burn.pilot]}</dd>
-                  <dt>Correction execution error</dt><dd>{fmt(norm(sub(outcome.navigation.burn.delivered.vector, outcome.navigation.burn.requested.vector)), 1)} m/s</dd>
-                  <dt>Correction planned / spent</dt><dd>{fmt(outcome.navigation.burn.requested.spent, 1)} / {fmt(outcome.result.correctionCost, 1)} m/s</dd>
+                  {outcome.navigation.burn.pilot !== 'none' ? <><dt>Correction execution error</dt><dd>{fmt(norm(sub(outcome.navigation.burn.delivered.vector, outcome.navigation.burn.requested.vector)), 1)} m/s</dd></> : <><dt>Correction maneuver</dt><dd>Not attempted · deliberate coast</dd></>}
+                  <dt>Correction commanded / spent</dt><dd>{fmt(outcome.navigation.burn.pilot==='none'?0:outcome.navigation.burn.requested.spent, 1)} / {fmt(outcome.result.correctionCost, 1)} m/s</dd>
                 </>}
+                {outcome?.result.correctedMiss !== undefined && <><dt>Actual closest approach on the flown coast</dt><dd>{fmt(outcome.result.correctedMiss / 1000, 0)} km</dd></>}
                 {!!outcome?.navigation?.observations.length && outcome.navigation.fix && <>
                   <dt>Optical sightings</dt><dd>{outcome.navigation.observations.length} logged</dd>
                   <dt>Estimated uncorrected separation at planned arrival</dt>

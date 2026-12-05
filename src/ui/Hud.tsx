@@ -79,7 +79,8 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
           title={s.tutorial.active ? undefined : 'Open scheduled events'} onClick={s.tutorial.active ? undefined : () => setEventsOpen(true)}>
           <span className="hud-clock-icon" style={{ fontSize: 20 }}><Icon name={flare ? 'flare' : sys.features.locked || night ? 'moon' : 'sun'} size={21}/></span>
           <span className="hud-clock-readout">
-            <span className="day">Day {dayNumber(t)}</span>
+            <span className="meter-label" style={{fontSize:9}}>Mission</span>
+            <span className="day" title="Elapsed 24-hour mission days, counted from expedition start">Day {dayNumber(t)}</span>
             <span className={`clock ${flare ? 'amber' : ''}`}>
               {flare ? (
                 'FLARE'
@@ -88,7 +89,7 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
               ) : (
                 <>
                   {hhmm(sol)}
-                  <span className="hide-phone"> solar</span>
+                  <span> local</span>
                 </>
               )}
               {!s.tutorial.active && <span className="hud-time-caret hide-phone" aria-hidden="true"> ▾</span>}

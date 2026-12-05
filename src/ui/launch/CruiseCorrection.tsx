@@ -2,7 +2,7 @@ import { burnQuality, recordHandling } from '../../game/handlingRecords';
 import { TransferKey, TransferMap } from './TransferMap';
 import { useMemo, useState } from 'react';
 import { DEG, G } from '../../engine/constants';
-import { correctionCue, correctionStart, commandedBurn, estimatedSeparation } from '../../engine/cruiseCorrection';
+import { correctionCue, correctionStart, commandedBurn, estimatedSeparation, estimatedApproach } from '../../engine/cruiseCorrection';
 import { fitNavigation, type NavigationModel } from '../../engine/cruiseNavigation';
 import { variantOf } from '../../engine/chapters';
 import type { CruiseBurn } from '../../engine/launch';
@@ -36,6 +36,7 @@ export function CruiseCorrection({ outcome, model, sys, onSettle, onWatch, onSig
   const heading = correction?.heading ?? bearingChange ?? cue?.heading ?? 0;
   const burn = commandedBurn(heading, dv);
   const separation = estimatedSeparation(model, fix, burn.vector);
+  const approach = useMemo(() => estimatedApproach(model, fix, [0, 0, 0]), [model, fix]);
   const player = modelFromPrimaries(outcome.sheet, variantOf(sys.features));
   const [, shipV] = propagate(fix.position, add(fix.velocity, burn.vector), model.arrivalAt - at, model.mu);
   // Differentiate in the same star frame as the observed fix.
@@ -47,9 +48,10 @@ export function CruiseCorrection({ outcome, model, sys, onSettle, onWatch, onSig
     if (current?.navigation && !current.navigation.finished) useGame.setState({ outcome: { ...current, navigation: { ...current.navigation, correction: next } } });
   }
   function commit(delivered: CruiseBurn, pilot: CorrectionReport['pilot']) {
+    const requested = pilot === 'none' ? commandedBurn(0, 0) : burn;
     const measured=burnQuality(burn.vector,delivered.vector),g=useGame.getState();
-    recordHandling('burn',`${g.runId}:correction:${at}`,measured.quality,pilot!=='manual',`${measured.residual.toFixed(2)} m/s vector residual relative to your commanded burn. This measures execution, not whether the navigation model was correct.`, 'Align before firing, then taper the final pulse.',{at,requested:burn.vector,budget});
-    onSettle({ requested: burn, delivered, predictedSeparation: estimatedSeparation(model, fix, delivered.vector), pilot });
+    if(pilot!=='none') recordHandling('burn',`${g.runId}:correction:${at}`,measured.quality,pilot!=='manual',`${measured.residual.toFixed(2)} m/s vector residual relative to your commanded burn. This measures execution, not whether the navigation model was correct.`, 'Align before firing, then taper the final pulse.',{at,requested:requested.vector,budget});
+    onSettle({ requested, delivered, predictedSeparation: estimatedSeparation(model, fix, delivered.vector), pilot });
   }
   return <main className="screen cruise-workspace">
     <div className="cruise-console stack">
@@ -69,11 +71,15 @@ export function CruiseCorrection({ outcome, model, sys, onSettle, onWatch, onSig
               value={dvChange ?? Number(dv.toFixed(1))} onChange={e => setDvChange(Number.isFinite(e.currentTarget.valueAsNumber) ? Math.max(0, e.currentTarget.valueAsNumber) : 0)} /></label>
           </div>}
           <dl className="kv">
-            <dt>Separation at planned arrival</dt><dd>{fmt(fix.arrivalSeparation / 1000, 0)} → {fmt(separation / 1000, 0)} km</dd>
+            <dt>Estimated closest approach if coasting</dt><dd>{fmt(approach.distance / 1000, 0)} km · mission day {dayNumber(approach.at)}</dd>
+            <dt>Separation at the planned arrival time · coast → proposed burn</dt><dd>{fmt(fix.arrivalSeparation / 1000, 0)} → {fmt(separation / 1000, 0)} km</dd>
             <dt>Ship position spread at arrival</dt><dd>{fmt(fix.arrivalPositionSigma / 1000, 0)} km RMS</dd>
-            <dt>Fuel after correction</dt><dd>{fmt(budget - dv, 1)} m/s</dd>
+            <dt>Available before arrival braking</dt><dd>{fmt(budget, 1)} m/s</dd>
+            <dt>{dv > budget ? 'Proposed burn shortfall' : 'Remaining after proposed burn'}</dt><dd>{fmt(Math.abs(budget - dv), 1)} m/s</dd>
             <dt>Estimated orbit braking</dt><dd>{fmt(cap, 1)} m/s</dd>
           </dl>
+          {dv > budget && <p className="callout warn" role="status">The proposed burn exceeds available fuel by {fmt(dv-budget,1)} m/s. ECHO cannot execute it. A manual burn can deliver only the available fuel; it may leave too little for arrival braking. Review the sightings, change the plan or choose to coast.</p>}
+          <p className="muted">The planned-time separation is not the closest approach: an encounter may occur earlier or later. These are worksheet-based forecasts, not a confirmed miss. Coasting spends no correction fuel; it does not guarantee arrival.</p>
           <p className="muted">These forecasts assume your worksheet’s orbital paths and stellar gravity. Shared errors can still shift the encounter. The correction is applied as a single velocity change at this watch, using the thrust and direction flown in the cockpit.</p>
           {!correction && <div className="row cruise-wrap">
             <button className="btn small" disabled={!cue} onClick={() => { setDvChange(undefined); setBearingChange(undefined); }}>Use calculated burn</button>

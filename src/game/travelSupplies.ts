@@ -58,6 +58,8 @@ export function flyTransfer(s: GameState, sys: StarSystem, budget: number, plan:
 export function settleCruise(outcome: Outcome, sys: StarSystem, report: NonNullable<NonNullable<Outcome['navigation']>['burn']>): Outcome {
   const { cruise, navigation, plan } = outcome;
   if (!cruise || !navigation || cruise.budget === undefined || navigation.finished) return outcome;
+  // A deliberate coast is a zero command, not a failed attempt at the proposal.
+  if(report.pilot==='none') report={...report,requested:{vector:[0,0,0],spent:0},delivered:{vector:[0,0,0],spent:0}};
   const departure = { ...navigation.coast, spent: outcome.result.departCost };
   const angle = heading(planetPos(sys.home, departure.at));
   const burn: CruiseBurn = { ...report.delivered, vector: rotatePlanar(report.delivered.vector, angle) };

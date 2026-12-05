@@ -10,6 +10,16 @@ export const arrivalPlanet = (sys: StarSystem): EntryPlanet => ({
   radius: sys.target.radius, mu: G * sys.target.mass, ...flightAtmosphere(!!sys.features.real, true),
 });
 
+/** Charge only entry/descent time actually flown, including an interrupted leg. */
+export function arrivalProgress(outcome: Outcome, seconds: number, thermal?: { peakFlux: number; peakPressure: number; heat: number }): Outcome {
+  const elapsed = Number.isFinite(seconds) ? Math.max(0,seconds) : 0;
+  const cruise = outcome.cruise;
+  return {...outcome, approach:outcome.approach && {...outcome.approach,...thermal},
+    cruise:cruise && {...cruise,elapsed:cruise.elapsed+elapsed,
+      airLeft:cruise.airLeft===undefined?undefined:Math.max(0,cruise.airLeft-elapsed/DAY),
+      foodLeft:cruise.foodLeft===undefined?undefined:Math.max(0,cruise.foodLeft-elapsed/DAY)}};
+}
+
 export function routeOptions(outcome: Outcome, sys: StarSystem) {
   const { result } = outcome;
   const e = result.encounter;

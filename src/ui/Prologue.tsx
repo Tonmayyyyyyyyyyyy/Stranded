@@ -12,9 +12,8 @@ import type { HopSnapshot } from '../game/surfaceMissions';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { descentHandoff, entryCondition, entryGuidance, entryLoads, ENTRY_HEAT_LIMIT, stepEntry, type EntryState } from '../engine/entry';
-import { arrivalPlanet } from '../game/arrivalFlight';
+import { arrivalPlanet, arrivalProgress } from '../game/arrivalFlight';
 import { clock } from '../game/clock';
-import { DAY } from '../engine/constants';
 import { descentParameters, destinationTerrain, landingPrecision, touchdownCoordinate } from '../game/arrivalSites';
 import { moveAlongMeridian, siteLocation } from '../engine/flightSites';
 import { flightAtmosphere } from '../engine/atmosphere';
@@ -415,11 +414,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       if (current?.approach && current.cruise && flown) {
         clock.t += seconds;
         clock.emit();
-        const cruise = current.cruise;
-        useGame.setState({ outcome: { ...current, approach: { ...current.approach, peakFlux: flown.peakFlux, peakPressure: flown.peakPressure, heat: flown.heat },
-          cruise: { ...cruise, elapsed: cruise.elapsed + seconds,
-            airLeft: cruise.airLeft === undefined ? undefined : Math.max(0, cruise.airLeft - seconds / DAY),
-            foodLeft: cruise.foodLeft === undefined ? undefined : Math.max(0, cruise.foodLeft - seconds / DAY) } } });
+        useGame.setState({ outcome: arrivalProgress(current,seconds,{peakFlux:flown.peakFlux,peakPressure:flown.peakPressure,heat:flown.heat}) });
       }
       const pad = current?.approach?.pad;
       const precision = landingPrecision(pad, camp.x, camp.landing === 'clean');
@@ -452,7 +447,11 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     stopRumble();
     if (arrival) {
       markFlightAssisted('landing');
-      useGame.setState({ arrival: { landing: 'skipped', site: 'flat' }, phase: 'results' });
+      const current=useGame.getState().outcome, entry=sim.current.entry;
+      const seconds=(entry?.seconds??0)+sim.current.d.t;
+      clock.t+=seconds;clock.emit();
+      useGame.setState({ outcome:current?arrivalProgress(current,seconds,entry?{peakFlux:entry.peakFlux,peakPressure:entry.peakPressure,heat:entry.heat}:undefined):current,
+        arrival: { landing: 'skipped', site: 'flat', at:clock.t }, phase: 'results',savedT:clock.t });
       return;
     }
     if (hop) {

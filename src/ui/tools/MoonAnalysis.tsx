@@ -7,7 +7,7 @@ import { ECHO } from '../../game/echo';
 import type { SineFit } from '../../game/fits';
 import { fmt, sig } from '../../game/format';
 import { useMode } from '../../game/modes';
-import { analyzeMoon, moonStudy } from '../../game/moonObservations';
+import { analyzeMoon, moonStudy, recentMoonBand } from '../../game/moonObservations';
 import { currentWorld } from '../../game/sim';
 import { useGame } from '../../game/store';
 import { Chart } from '../common/Chart';
@@ -24,7 +24,9 @@ export function MoonAnalysisPanel({ renderPrediction }: { renderPrediction: (poi
   const [pickB, setPickB] = useState(false);
   const [notice, setNotice] = useState('');
   const manual = hasChallenge(s, 'handFit');
-  const a = useMemo(() => analyzeMoon(s.moonTrack, s.track, band, manual), [s.moonTrack, s.track, band, manual]);
+  const recent = useMemo(() => manual ? null : recentMoonBand(s.moonTrack), [s.moonTrack,manual]);
+  const fitBand = band ?? recent;
+  const a = useMemo(() => analyzeMoon(s.moonTrack, s.track, fitBand, manual), [s.moonTrack, s.track, fitBand, manual]);
   const chosen = pickB && a.alternative ? a.alternative : a.fit;
   const studies = s.moonStudies ?? [];
   const inSchool = s.tutorial.active && (s.schoolSession?.id === 'moon' || s.schoolSession?.id === 'basic');
@@ -53,11 +55,13 @@ export function MoonAnalysisPanel({ renderPrediction }: { renderPrediction: (poi
     {a.alternative && !manual && <section className="science-model-choice" aria-label="Competing moon models"><ViewLabel kind="model">Two candidate models</ViewLabel><div className="row"><button className={`btn small ${!pickB ? 'primary' : ''}`} onClick={()=>setPickB(false)}>Select candidate A · {fmt(a.fit!.period,3)} d</button><button className={`btn small ${pickB ? 'primary' : ''}`} onClick={()=>{setPickB(true);}}>Select candidate B · {fmt(a.alternative!.period,3)} d</button></div><p>The selected candidate supplies the values below. A lower residual or a narrower working error does not establish the true period.</p><MoonForecast first={a.fit!} second={a.alternative} end={a.to} /></section>}
     <div id="moon-observations" tabIndex={-1} className="stack" data-tut="moon-chart">
       {a.points.length > 1 && <Chart ariaLabel="Recorded moon offsets and selected orbit fit" series={[
-        { label: 'Recorded moon sightings', meaning: 'observations', pts: a.points, color: '#d9d2c3', kind: 'dots', faded: (p) => !!band && (p.x < band[0] || p.x > band[1]) },
+        { label: 'Recorded moon sightings', meaning: 'observations', pts: a.points, color: '#d9d2c3', kind: 'dots', faded: (p) => !!fitBand && (p.x < fitBand[0] || p.x > fitBand[1]) },
         ...(a.fit ? [{ label: 'Candidate A · fitted model', meaning: 'model' as const, pts: curve(a.fit), color: '#6cc4ff', kind: 'line' as const }] : []),
         ...(a.alternative ? [{ label: 'Candidate B · fitted model', meaning: 'model' as const, pts: curve(a.alternative), color: '#b59cff', kind: 'line' as const }] : []),
-      ]} xLabel="elapsed days" yLabel="moon offset (″)" band={band} onBand={select} brushMode="band" yFmt={(y) => y.toFixed(0)} />}
+      ]} xLabel="elapsed days" yLabel="moon offset (″)" band={fitBand} onBand={select} brushMode="band" yFmt={(y) => y.toFixed(0)} />}
       {a.points.length > 1 && <div className="faint">Chart dates count elapsed days from expedition start (0).</div>}
+      {recent && !band && <p className="callout tip" role="status">Full observation log shown. The candidate fit uses the latest 20 days, elapsed days {fmt(recent[0],2)}–{fmt(recent[1],2)}, because this local approximation supports at most 50 days at once. Faded sightings remain saved. Select another interval to compare.</p>}
+      {a.span > 50 && !manual && <div className="callout warn" role="status"><p>This selected interval is too long for this approximation. Your observations are intact.</p><button className="btn small" onClick={()=>{const end=a.points.at(-1)!.x;select([Math.max(a.points[0].x,end-20),end]);}}>Fit latest 20 days</button></div>}
       <form onSubmit={(e) => { e.preventDefault(); apply(); }} className="stack">
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
           <label>Start day <input aria-label="Moon start day" className="input" type="number" step="any" value={dates[0]} onChange={(e) => setDates([e.target.value, dates[1]])} style={{ width: 105, maxWidth: '100%' }} /></label>
@@ -65,8 +69,8 @@ export function MoonAnalysisPanel({ renderPrediction }: { renderPrediction: (poi
           <button className="btn small" type="submit">Apply dates</button>
         </div>
         <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
-          {[10, 20].map((d) => <button type="button" className="btn small" key={d} disabled={!a.points.length} onClick={() => { const end = a.points.at(-1)!.x; select([Math.max(a.points[0].x, end - d), end]); }}>Last {d} days</button>)}
-          <button type="button" className="btn small" onClick={() => select(null)}>All observations</button>
+          {[10, 20, 50].map((d) => <button type="button" className="btn small" key={d} disabled={!a.points.length} onClick={() => { const end = a.points.at(-1)!.x; select([Math.max(a.points[0].x, end - d), end]); }}>Last {d} days</button>)}
+          <button type="button" className="btn small" onClick={() => select(null)}>{recent?'Full log · recent fit':'All observations'}</button>
         </div>
         {dateError && <div role="alert" className="amber">{dateError}</div>}
       </form>
@@ -75,7 +79,7 @@ export function MoonAnalysisPanel({ renderPrediction }: { renderPrediction: (poi
           <b>{a.used.length} of {a.points.length} sightings selected</b>{a.used.length > 0 && <> · {fmt(a.span, 2)} days</>}. {a.status}
         </EvidenceSignal>
       </div>
-      {band && a.used.length > 1 && <details><summary>Enlarge the selected interval</summary>
+      {fitBand && a.used.length > 1 && <details><summary>Enlarge the selected interval</summary>
         <p className="muted">A closer view of the selected sightings. The complete log remains visible above.</p>
         <Chart ariaLabel="Close view of selected moon sightings" series={[
           { label: 'Selected recorded sightings', meaning: 'observations', pts: a.used, color: '#d9d2c3', kind: 'dots' },
