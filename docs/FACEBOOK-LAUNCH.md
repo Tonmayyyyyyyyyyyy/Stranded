@@ -232,4 +232,47 @@ opening is also checked through chapter 1, the existing assisted landing skip,
 camp and first discovery; this does not claim a manual landing or native-device
 playtest. Browser captures use isolated Chromium profiles.
 
+## Point 8 — in-game confirmations
+
+Agreed and implemented on 5 December 2026. The two remaining native browser
+confirmations have been replaced by the game's standard dialog surfaces:
+
+- **End this departure attempt?** explains that acceptance ends the attempt and
+  opens its debrief, with **Keep flying** and **End attempt & open debrief**.
+- **Remove this sketch?** names the selected sketch and explains that removal
+  affects the active expedition while existing Atlas snapshots remain, with
+  **Keep sketch** and **Remove sketch**.
+
+The shared confirmation helper supports context-specific cancel labels and a
+destructive action style while retaining the existing replacement dialog's
+wording and recovery-copy behaviour. Its description is associated with the
+dialog for screen readers. The safe action gets initial focus; Escape, Close
+and backdrop dismissal cancel. Buttons wrap and have at least 44 px targets.
+A backdrop pointer-focus issue found during testing was corrected so dismissal
+returns focus to the opener instead of moving it to the page.
+
+Confirmation pauses the presentation. Departure also explicitly pauses flight
+and releases held steering/thrust before asking. Cancellation leaves the
+position, velocity, elapsed time and spent fuel intact; resuming requires a
+separate player action, with manual throttle at idle. Acceptance uses the
+existing abort/debrief path and preserves the flown fuel/time accounting.
+Sketch removal filters the latest active sketch collection by the selected ID;
+it does not modify other sketches or existing Atlas records.
+
+Repeated requests cannot create duplicate confirmations or settle an action
+twice. Pending sketch/departure confirmations cancel when their caller leaves or the expedition,
+phase or committed departure plan changes, preventing a stale decision from
+affecting a different context. Presentation holds and listeners are released.
+
+Verification: `scripts/check_confirmation_dialogs.py` blocks native browser
+dialogs and checks desktop, phone, short landscape and 130% text layouts.
+It exercises real star-field capture and saved sketches, four cancellation
+paths, nested focus, descriptive text, literal sketch names, duplicate clicks,
+single-target deletion, Atlas preservation and context cancellation. Engineered
+parking-orbit fixtures verify a live manual burn, paused cancellation, explicit
+idle resume and one debrief transition with the actual spent fuel retained.
+These fixtures do not claim a manual ascent or campaign completion. Departure
+physics/presentation tests and legacy/short-link replacement browser regressions
+also pass; captures use isolated Chromium profiles.
+
 The remaining recommendations in the Facebook plan are separate decisions.

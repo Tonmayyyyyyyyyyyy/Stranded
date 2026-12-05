@@ -273,6 +273,10 @@ input[type='range'] { width: 100%; accent-color: var(--blue); height: 28px; }
 .modal-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 10px; }
 .modal-x { position: static; min-width: 36px; min-height: 36px; padding: 0; font-size: 16px; }
 .modal h2 { font-size: 20px; margin-bottom: 8px; padding-right: 36px; }
+.confirmation-modal p { overflow-wrap:anywhere; }
+.confirmation-modal h2 { padding-right:0; }
+:root[data-text=large] .confirmation-modal h2 { font-size:calc(20px * var(--text-scale)); }
+.confirmation-modal .row>.btn { min-height:44px; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes pop { from { transform: scale(0.96); opacity: 0; } }
 

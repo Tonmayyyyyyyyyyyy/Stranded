@@ -8,7 +8,7 @@ import { clock, subscribeClock } from '../../game/clock';
 import { campDistances, terrainFor } from '../../game/surface';
 
 /** A dialog. Closes on the backdrop, Esc or its ✕ when it has `onClose`; `top` puts it above the tutorial card. */
-export function Modal({ children, onClose, top, className, label, access = true, closeLabel = 'Close', backdropClassName = '' }: { children: ReactNode; onClose?: () => void; top?: boolean; className?: string; label?: string; access?: boolean; closeLabel?: string; backdropClassName?: string }) {
+export function Modal({ children, onClose, top, className, label, descriptionId, access = true, closeLabel = 'Close', backdropClassName = '' }: { children: ReactNode; onClose?: () => void; top?: boolean; className?: string; label?: string; descriptionId?: string; access?: boolean; closeLabel?: string; backdropClassName?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [more,setMore]=useState(false);
   useDialogFocus(ref, onClose);
@@ -21,8 +21,10 @@ export function Modal({ children, onClose, top, className, label, access = true,
   },[]);
   // Rendered at the top of the page, so no parent's stacking (the HUD's) can bury it.
   return createPortal(
-    <div className={`modal-back ${top ? 'top' : ''} ${backdropClassName}`} onPointerDown={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div ref={ref} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={e => { if (!(e.target as Element).closest('[data-game-controls]')) e.stopPropagation(); }} className={`modal panel${className ? ` ${className}` : ''}`}>
+    <div className={`modal-back ${top ? 'top' : ''} ${backdropClassName}`} onPointerDown={(e) => {
+      if(e.target===e.currentTarget&&onClose){e.preventDefault();onClose();}
+    }}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={label} aria-describedby={descriptionId} tabIndex={-1} onKeyDown={e => { if (!(e.target as Element).closest('[data-game-controls]')) e.stopPropagation(); }} className={`modal panel${className ? ` ${className}` : ''}`}>
         <div className="modal-actions">{more&&<span aria-hidden="true" className="modal-scroll-hint">More below ↓</span>}{access && <AccessButton />}{onClose && (
           <button type="button" className="modal-x btn ghost small" aria-label={closeLabel} onClick={onClose}>
             ✕
