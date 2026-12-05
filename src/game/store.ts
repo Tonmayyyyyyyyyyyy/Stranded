@@ -198,6 +198,8 @@ export interface GameState {
   screen: Screen;
   settings: Settings;
   seed: number;
+  /** UTC date captured when starting a Daily setup; ordinary runs leave it unset. */
+  dailyDate?: string;
   savedT: number;
   pacingRecord: PacingRecord | null;
   readings: Reading[];
@@ -359,6 +361,7 @@ const initial = {
   screen: 'hub' as Screen,
   settings: { difficulty: 'navigator' as Difficulty, survival: false, formulas: true, sound: true },
   seed: 1,
+  dailyDate: undefined as string | undefined,
   savedT: 0,
   pacingRecord: null as PacingRecord | null,
   readings: [] as Reading[],
