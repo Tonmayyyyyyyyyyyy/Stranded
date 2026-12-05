@@ -51,6 +51,7 @@ export function transferMap(outcome: Outcome, sys: StarSystem, preview?: CruiseB
     // Both legs meet at the dated patched-conic encounter.
     const incoming = sub(firstLeg[1], vg);
     const outgoing = flyFlyby(incoming, muModel, plan.flyby);
+    if(!outgoing) return {orbits,planned:first,revised:[],fix:frame(rg)};
     const exit = add(vg, outgoing);
     const last = arc(rg, exit, span - tof1);
     first[first.length - 1] = frame(rg);

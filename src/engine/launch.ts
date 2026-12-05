@@ -275,6 +275,12 @@ function simulateSlingshot(
   const aim = want ? planFlyby(vInfIn, sub(want[0], vG), fb.muModel, fb.rpMin) : { ...fb, cost: Math.abs(fb.dv) + fb.extraDv };
   const vInfOut = flyFlyby(vInfIn, G * giant.mass, aim);
   const fbCost = aim.cost;
+  if(!vInfOut) {
+    const total=d.dep+corr1+fbCost;
+    return {outcome:'lost',departCost:d.dep+fbCost,correctionCost:corr1,captureCost:0,totalCost:total,
+      fuelLeft:budget-total,missUncorrected:d.missUncorrected,arrivalVInf:0,elapsed:fb.tof1,
+      path:[...sampleCoast(d.r1,d.v0,fb.tof1/2,mu,30),...sampleCoast(rm1,sol1[0],fb.tof1/2,mu,30)]};
+  }
   const vOut = add(vG, vInfOut);
   // Leg 2, with a second correction aimed at the real target.
   const [rm2, vm2] = propagate(rG, vOut, tof2 / 2, mu);

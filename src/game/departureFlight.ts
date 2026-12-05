@@ -47,8 +47,9 @@ export function estimateDepartureCue(model: AscentOrbitModel, trueRadius: number
 export function beginDeparture(ascent: AscentState, model: AscentOrbitModel, sys: StarSystem, referenceAscentDv: number) {
   const current = useGame.getState();
   const pending = current.pendingLaunch;
-  if (current.phase !== 'ascent' || !pending || pending.plan.flyby) return;
+  if (current.phase !== 'ascent' || !pending) return;
   const craft = departureFromAscent(ascent);
+  if(pending.plan.flyby&&!departureEscape(G*sys.home.mass,craft)) return;
   const cue = estimateDepartureCue(model, sys.home.radius, craft, pending.plan);
   const climbAllowance = orbitalClimbAllowance({ mu: G * sys.home.mass, R: sys.home.radius }, referenceAscentDv);
   const departure: DepartureSession = { craft, ascentDv: ascent.dv, climbAllowance, cue, firstCue: cue, ignitionOffset: null, echoed: false };

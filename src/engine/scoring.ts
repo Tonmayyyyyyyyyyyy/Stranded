@@ -43,7 +43,7 @@ export function scoreQuantity(value: number, sigma: number, truth: number): Quan
 
 /** Disagreement between two independent estimates of the same thing, in combined sigma. */
 export const tension = (a: number, sa: number, b: number, sb: number) =>
-  Math.abs(a - b) / Math.sqrt(sa * sa + sb * sb);
+  a===b?0:Math.abs(a-b)/Math.hypot(sa,sb);
 
 export interface RunGrade {
   letter: 'S' | 'A' | 'B' | 'C' | 'D' | 'F';

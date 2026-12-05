@@ -35,7 +35,7 @@ it('doubles physical radius at the same apparent diameter when distance doubles'
 it('propagates distance and angular ranges with the exact first derivatives',()=>{
   const d=80e9,sd=2e9,alpha=30*ARCSEC,sa=.5*ARCSEC;
   const r=radiusFromAngle(d,sd,alpha,sa)!;
-  const h=1e-9, numerical=d*(Math.tan((alpha+h)/2)-Math.tan((alpha-h)/2))/(2*h)*sa;
+  const h=1e-9, numerical=d*(Math.sin((alpha+h)/2)-Math.sin((alpha-h)/2))/(2*h)*sa;
   expect(r.sigmaAngle).toBeCloseTo(numerical,4);
   expect(r.sigmaModel/r.radius).toBeCloseTo(sd/d,12);
   expect(radiusFromAngle(d,-1,alpha,sa)).toBeNull();
@@ -45,7 +45,7 @@ it('propagates distance and angular ranges with the exact first derivatives',()=
 it('uses the model distance at the diameter date rather than the earlier parallax separation',()=>{
   const base=distanceTeachingObservation(0)!,at=base.synodicDays/8*DAY;
   const g=distanceGeometry(base.p,'standard',at)!,radius=6000e3;
-  const alpha=2*Math.atan(radius/g.separation);
+  const alpha=2*Math.asin(radius/g.separation);
   const r=interpretAngularSize(base.p,'standard',{value:alpha,sigma:.3*ARCSEC,at})!;
   expect(r.radius).toBeCloseTo(radius,5);
   expect(r.distance/g.separation).toBeCloseTo(1,12);

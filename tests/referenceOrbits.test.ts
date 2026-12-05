@@ -19,7 +19,7 @@ for (const c of CASES) {
   it(`recovers Earth–${c.name} period, scale, radius and masses from reference inputs`, () => {
     const separation = Math.abs(c.a - 1) * AU;
     const p: Primaries = { P1: estimate(365.256363 * DAY), S2: estimate(c.synodic * DAY), tOpp: estimate(0),
-      dPar: { ...estimate(separation), at: 0 }, alpha2: { ...estimate(2 * Math.atan(c.radius / separation)), at: 0 },
+      dPar: { ...estimate(separation), at: 0 }, alpha2: { ...estimate(2 * Math.asin(c.radius / separation)), at: 0 },
       g: estimate(9.8203), R1: estimate(6371000) };
     const d = deriveAll(p, c.inner ? 'inner' : 'standard');
     expect(Math.abs(d.P2!.value / DAY / c.period - 1)).toBeLessThan(2e-5);

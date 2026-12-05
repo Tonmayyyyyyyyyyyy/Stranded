@@ -92,7 +92,12 @@ export function estimateAscentCoast(model: AscentOrbitModel, telemetry: AscentSt
 
 /** In orbit: periapsis clear of the air. */
 export const minimumOrbitAltitude = (p: Pick<AscentParams, 'orbitAlt'>) => 0.7 * p.orbitAlt;
-export const inOrbit = (p: AscentParams, s: AscentState) => apsides(p, s).peri > p.R + minimumOrbitAltitude(p);
+export const inOrbit = (p: AscentParams, s: AscentState) => {
+  const orbit=apsides(p,s);
+  return Number.isFinite(orbit.apo)&&orbit.peri>p.R+minimumOrbitAltitude(p);
+};
+export const ascentEscaped = (p: AscentOrbitModel, s: AscentState) =>
+  s.vr>0 && s.vr*s.vr+s.vt*s.vt>2*p.mu/s.r;
 
 /** ECHO's guidance: a gravity turn to raise apoapsis, a coast, then a circularising burn. */
 export function autopilot(p: AscentParams, s: AscentState) {

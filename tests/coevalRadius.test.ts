@@ -4,8 +4,8 @@ import { modelFromPrimaries } from '../src/engine/planner';
 
 const pair: Primaries = { dPar: {value:100e9,sigma:1e9,at:0}, alpha2: {value:1e-4,sigma:1e-6,at:0} };
 it('obtains physical radius from a dated range/diameter pair before orbital timing, without inventing a launch model',()=>{
-  const radius=100e9*Math.tan(5e-5);
-  const sigma=Math.hypot(1e9*Math.tan(5e-5),.5*100e9/(Math.cos(5e-5)**2)*1e-6);
+  const radius=100e9*Math.sin(5e-5);
+  const sigma=Math.hypot(1e9*Math.sin(5e-5),.5*100e9*Math.cos(5e-5)*1e-6);
   for(const variant of ['standard','probe','inner','ellipse','stars'] as ChainVariant[]){
     const result=deriveAll(pair,variant);
     expect(result.R2!.value).toBeCloseTo(radius,6);

@@ -27,7 +27,8 @@ export interface SineFit {
  */
 export function sineFit(t: number[], y: number[], pMin: number, pMax: number, phase?: (t: number) => number): SineFit | null {
   const n = t.length;
-  if (n < 6) return null;
+  if (n < 6 || y.length!==n || ![pMin,pMax,...t,...y].every(Number.isFinite) || !(pMin>0&&pMax>pMin)
+    || !t.every((x,i)=>!i||x>t[i-1]) || y.every(value=>value===y[0])) return null;
   const t0 = t[0];
   const ph0 = phase ? phase(t0) : 0;
   const arg = (w: number, tt: number) => w * (tt - t0) - (phase ? phase(tt) - ph0 : 0);
@@ -75,8 +76,8 @@ export function sineFit(t: number[], y: number[], pMin: number, pMax: number, ph
   }
   const k = (Math.sqrt(5) - 1) / 2;
   const refine = (P0: number) => {
-    let a = P0 * Math.pow(pMax / pMin, -1 / N);
-    let b = P0 * Math.pow(pMax / pMin, 1 / N);
+    let a = Math.max(pMin,P0 * Math.pow(pMax / pMin, -1 / N));
+    let b = Math.min(pMax,P0 * Math.pow(pMax / pMin, 1 / N));
     for (let i = 0; i < 60; i++) {
       const c = b - k * (b - a);
       const d = a + k * (b - a);
@@ -238,8 +239,8 @@ export function moonSwingFit(t: number[], y: number[], pMin: number, pMax: numbe
   };
   // Refine the period near the line-of-sight fit's value.
   const gr = (Math.sqrt(5) - 1) / 2;
-  let a = base.period * 0.9;
-  let b = base.period * 1.1;
+  let a = Math.max(pMin,base.period * 0.9);
+  let b = Math.min(pMax,base.period * 1.1);
   for (let i = 0; i < 50; i++) {
     const c = b - gr * (b - a);
     const d = a + gr * (b - a);

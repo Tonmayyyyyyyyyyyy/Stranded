@@ -1043,7 +1043,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
             {innerDiameter?.reason && mode === 'scope' && <div className="faint">{innerDiameter.reason}</div>}
             <div className="faint">At a paused observation time, logging again updates that sighting. New dates alone do not guarantee independent errors.</div>
             <details className="measurement-help"><summary>Optional: diameter, distance and repeat observations</summary><p>Separate sights after the image changes can test repeatability. Re-marking the same observation time updates one reading. Shared blur, limb judgement and alignment offsets remain even with many dates. Fine wire steps improve control; they do not certify that precision.</p><p>Use the distance at the diameter’s date to infer radius. Distance uncertainty and angular uncertainty both matter; Flight School offers optional practice with their contributions.</p></details>
-            <Formula>R₂ = d(t) · tan(α₂/2)</Formula>
+            <Formula>R₂ = d(t) · sin(α₂/2)</Formula>
             <ReadingsTable k="alpha2" render={(v) => `${fmt(v / ARCSEC, 2)}″`} />
             <SendReadings k="alpha2" tut="micro-send" />
             <AngularSizeInvestigation />
