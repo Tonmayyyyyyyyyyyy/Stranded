@@ -9,7 +9,7 @@ import { journalDay, personalBests, preserveExpedition, scoreBests, updateRecord
 import { holdPresentation } from '../game/presentationPause';
 import { ACCENTS } from '../game/expeditionRecord';
 import { downloadBlob, escaped, readPhotoAsset } from '../game/recordAssets';
-import { expeditionLink } from '../game/shareExpedition';
+import { ExpeditionLinkButton } from './common/ExpeditionLinkButton';
 import { Modal } from './common/widgets';
 import { QUANTITY_INFO } from '../engine/chain';
 import { sig, toDisplay } from '../game/format';
@@ -89,7 +89,7 @@ export function ExpeditionNotebook({card,onClose}:{card:AtlasCard;onClose:()=>vo
     {r.route&&<p className="journal-route">Committed flight plan · {r.route.family} route · planned departure {journalDay(r.route.depart)} · planned coast {(r.route.duration/86400).toFixed(1)} Earth days. The arrival entry retains the actual landing record.</p>}
     {message&&<p role="status" className="callout tip memory-export-message">{message}</p>}
     {section==='export'&&<section aria-label="Journal export options"><h2>Keep or share this journey</h2>
-    <div className="row surface-wrap notebook-actions"><button className="btn" onClick={()=>run(()=>imageCard(live))}>Save share image</button><button className="btn" onClick={()=>run(()=>printJournal(live))}>Print / PDF journal</button><button className="btn" onClick={()=>{const data=JSON.stringify(live,null,2);downloadBlob(new Blob([data],{type:'application/json'}),`stranded-${live.seed}-record.json`);setMessage('Field record exported. Photographs are separate local assets; the PDF includes those available on this device.');}}>Export record JSON</button><button className="btn" onClick={()=>run(async()=>{const url=expeditionLink(r.identity,location.href);try{await navigator.clipboard.writeText(url);setMessage('Expedition setup link copied. It contains no answers or discoveries.');}catch{setMessage(url);}})}>Copy expedition link</button></div>
+    <div className="row surface-wrap notebook-actions"><button className="btn" onClick={()=>run(()=>imageCard(live))}>Save share image</button><button className="btn" onClick={()=>run(()=>printJournal(live))}>Print / PDF journal</button><button className="btn" onClick={()=>{const data=JSON.stringify(live,null,2);downloadBlob(new Blob([data],{type:'application/json'}),`stranded-${live.seed}-record.json`);setMessage('Field record exported. Photographs are separate local assets; the PDF includes those available on this device.');}}>Export record JSON</button><ExpeditionLinkButton identity={r.identity} label="Copy expedition link" copyImmediately/></div>
     <p className="faint">Share image and setup link omit numerical answers and story discoveries. Journal/PDF contain selected notes; JSON contains the full field record; review them before sharing.</p>
     </section>}
     {(section==='journal'||section==='edit')&&<><div className="memory-gallery">{r.photos.map(p=><figure key={p.id}><Photograph id={p.id} title={p.title}/><figcaption>{p.title} · {p.location}{p.caption && <p>{p.caption}</p>}</figcaption></figure>)}</div>

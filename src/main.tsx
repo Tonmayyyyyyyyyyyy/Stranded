@@ -9,11 +9,10 @@ async function boot() {
   const root = document.getElementById('root')!;
   const s = useGame.getState();
   if (s.phase !== 'title') {
-    const loading = document.createElement('p'); loading.className = 'charting'; loading.setAttribute('role', 'status'); loading.textContent = 'Restoring your expedition…'; root.appendChild(loading);
+    window.dispatchEvent(new CustomEvent('stranded-boot-status', { detail: 'Restoring your expedition…' }));
     try { await prepareWorld(s.seed, s.settings.difficulty, s.chapter); }
     catch { /* Synchronous deterministic world remains available on browsers blocking workers. */ }
-    loading.remove();
   }
   createRoot(root).render(<StrictMode><App /></StrictMode>);
 }
-void boot();
+void boot().catch(() => window.dispatchEvent(new Event('stranded-boot-error')));

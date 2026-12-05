@@ -155,4 +155,48 @@ The existing expedition/result-sharing browser regressions also pass. These
 checks use local builds; direct public-domain browser access remains blocked
 by the workspace proxy, and native Apple devices were not tested.
 
+Follow-up agreed on 5 December: **Expedition menu → Records & memories → Share
+expedition** now opens a setup-link dialog without requiring a finished run or
+Journal entry. It shows the chosen setup, explains what is shared, and provides
+**Copy link** and **Select link** actions. Daily systems use the preserved UTC
+date, including when shared on a later day. The Journal's **Share and export →
+Copy expedition link** keeps its immediate-copy behaviour; blocked clipboard
+access now opens the same labelled, selectable fallback instead of displaying
+an unstructured URL. Both use the public HTTPS domain. The starting Daily
+preview and result share actions remain available too.
+
+## Point 6 — branded loading and recovery
+
+Agreed and implemented on 5 December 2026. The initial HTML includes the
+Stranded wordmark, navigation emblem, the established tagline and a restrained
+layered horizon in the game's blue/amber/dark palette. This is decorative
+branding, not a scientific observation, plotted orbit or image of the selected
+system. The design uses inline styles and SVG, without an image download,
+animation, flashing, fictional percentages or an artificial minimum wait.
+
+A small bootstrap dynamically imports the game and its stylesheet. This lets
+the branded HTML paint before the large files arrive; fonts are nonblocking
+with system fallbacks. **Loading Stranded…** changes to **Restoring your
+expedition…** when preparing a saved run. React replaces the screen when ready
+and clears the startup watchdog, listeners and temporary styles.
+
+After twelve seconds, a neutral message explains a possible slow connection
+and offers waiting or **Retry loading**. Failed bootstrap/game scripts or game
+stylesheets show an explicit load error and retry. Retry reloads the current
+address, preserving its query/fragment and browser saves; no storage is cleared
+and no automatic reload loop is introduced. JavaScript-disabled browsers get a
+specific explanation. Status text is announced politely, controls have visible
+keyboard focus, and the design supports short/wide viewports and forced colours.
+
+Verification: `scripts/check_boot_and_setup_sharing.py` exercises the production
+build with game files and fonts held back, then released; 1440/1024/390/320 px
+and landscape layouts; slow-load guidance; missing entry/game scripts and CSS;
+safe retry; disabled JavaScript; and real saved-run restoration. It also checks
+menu and Journal sharing with successful, rejected and missing clipboard access,
+dated payloads, selection, focus restoration and unchanged expedition state.
+All 518 unit tests and the production build pass. Daily/Journal/result sharing
+and legacy/short-link browser regressions also pass. Browser evidence is from
+local builds in isolated Chromium profiles; public-site navigation and native
+Apple hardware have not been verified here.
+
 The remaining recommendations in the Facebook plan are separate decisions.

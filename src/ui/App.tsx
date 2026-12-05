@@ -50,6 +50,7 @@ if (import.meta.env.DEV) {
 }
 
 export default function App() {
+  useEffect(() => { window.dispatchEvent(new Event('stranded-ready')); }, []);
   useEffect(startOffline, []);
   useEffect(guardSaveTabs, []);
   const appearance=useGame(s=>s.appearance);
