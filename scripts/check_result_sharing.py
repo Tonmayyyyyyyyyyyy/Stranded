@@ -51,9 +51,10 @@ with sync_playwright() as p:
             dialog.get_by_role('button',name='Done',exact=True).click();expect(dialog).not_to_be_visible()
         assert before==page.evaluate('JSON.stringify([__game.getState().sheet,__game.getState().readings,__clock.t])')
         assert page.evaluate('window.__nativePrompts')==0
-        assert 'Try this expedition:\nhttps://stranded-astro.games/?expedition=' in text
-        link=text.splitlines()[-1];payload=json.loads(parse_qs(urlparse(link).query)['expedition'][0])
-        assert set(payload)=={'v','seed','chapter','mode','rules','scoring','survival','challenges','assisted','methods'}
+        assert 'Try this expedition:\nhttps://stranded-astro.games/?seed=' in text
+        link=text.splitlines()[-1];payload=parse_qs(urlparse(link).query)
+        assert set(payload)<=set(['seed','ch','mode','rules','score','survival','challenges','assisted','methods'])
+        assert set(['seed','ch','mode','rules','score'])<=set(payload)
         assert not any(x in text for x in ['PRIVATE_NAME_SENTINEL','PRIVATE_READING','PRIVATE_DISCOVERY_SENTINEL','123.456789'])
         parsed=page.evaluate('async search=>(await import("/src/game/shareExpedition.ts")).readExpeditionLink(search)','?'+urlparse(link).query)
         identity=page.evaluate('async()=>(await import("/src/game/expeditionRecord.ts")).identityOf(__game.getState())')
