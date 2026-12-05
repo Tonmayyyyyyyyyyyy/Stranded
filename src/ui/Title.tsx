@@ -113,6 +113,9 @@ export function Title() {
           </div>
           <button className="btn" onClick={startFirstDiscovery}>Try an instrument · unscored practice</button>
         </div>
+        <footer className="title-credits">
+          Made by <span>Ibteeker Mahir Ishum</span> and <span>Tasdik Ahmed Tonmay</span>
+        </footer>
       </div>
 
       {adventures&&<Adventures onClose={()=>setAdventures(false)}/>}
