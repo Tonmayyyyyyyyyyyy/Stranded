@@ -102,6 +102,7 @@ function FlightPlayback({ outcome, skipped }: { outcome: Outcome; skipped: boole
   const tutorial = useGame(s => s.tutorial.active);
   const arrivalDone = useGame(s => !!s.arrival);
   const { plan, result, cruise, navigation } = outcome;
+  const burned = !!navigation?.burn && navigation.burn.delivered.spent > 0;
   const from = cruise?.departedAt ?? plan.departTime;
   const elapsed = cruise?.elapsed ?? (result.outcome === 'no-escape' || result.outcome === 'expired' ? 0 : plan.tof);
   const [routesOpen, setRoutesOpen] = useState(false);
@@ -115,7 +116,7 @@ function FlightPlayback({ outcome, skipped }: { outcome: Outcome; skipped: boole
     return () => clearTimeout(next);
   }, [progress]);
   const audioStage = progress >= 1 || routesOpen ? 'quiet' : progress < .14 && !outcome.departure
-    ? 'ignition' : progress >= .5 && progress < .62 && navigation?.burn ? 'correction' : 'quiet';
+    ? 'ignition' : progress >= .5 && progress < .62 && burned ? 'correction' : 'quiet';
   useEffect(() => {
     if (audioStage === 'ignition') setRumble(.6, .35);
     if (audioStage === 'correction') sfx('radio');
@@ -129,7 +130,7 @@ function FlightPlayback({ outcome, skipped }: { outcome: Outcome; skipped: boole
     expired: cruise ? 'Life support is exhausted. Switching to emergency cryo.' : 'Launch aborted. Camp supplies have run out.',
     'no-escape': 'The burn could not reach escape speed.',
   }[result.outcome] : plan.flyby ? (progress * elapsed < plan.flyby.tof1 ? 'Coasting toward the giant.' : 'Giant encounter complete. Coasting toward the destination.')
-    : navigation?.burn ? `Correction logged · ${fmt(result.correctionCost, 1)} m/s spent. Coasting toward arrival.` : 'Cruise in progress.';
+    : burned ? `Correction logged · ${fmt(result.correctionCost, 1)} m/s spent. Coasting toward arrival.` : navigation?.burn?.pilot==='none' ? 'Deliberate coast · no correction burn. Following the flown trajectory toward the encounter.' : 'Cruise in progress.';
   const land = !tutorial && !arrivalDone && (!!preferred || (result.outcome === 'success' && !result.encounter));
   function conclude(option?: EntryRoute, pad?: DestinationPad) {
     if (useGame.getState().phase !== 'flight') return;

@@ -12,7 +12,7 @@ import { sfx } from '../../game/audio';
 import { clock, subscribeClock } from '../../game/clock';
 import { fmt } from '../../game/format';
 import { useMode } from '../../game/modes';
-import { launchProbe } from '../../game/probeState';
+import { launchProbe, MAX_PROBES, probeLaunchBlock } from '../../game/probeState';
 import { currentVariant, currentWorld, spendTime } from '../../game/sim';
 import { useGame } from '../../game/store';
 import { Chart } from '../common/Chart';
@@ -23,7 +23,6 @@ import { lifeSupportEnd } from '../../game/survival';
 import { PROBE_NOISE, receivedProbeAltitude, receivedProbeSamples } from '../../game/probeListening';
 import { ProbeListening, probeDate } from './ProbeListening';
 
-const MAX_PROBES = 2;
 
 /** Signed log scale for the chart: hours near the peak stay wide, days far out still fit. */
 const slog = (h: number) => Math.sign(h) * Math.log10(1 + Math.abs(h));
@@ -45,6 +44,7 @@ export function ProbeBay() {
   const crashedCount = (s.probeLog ?? []).filter((q) => q.crashed && q.arriveAt <= t).length;
   const launched = s.probesLaunched - crashedCount;
   const inFlight = !!latest && t < latest.arriveAt;
+  const blocked = probeLaunchBlock(sys,s,t,R2?.value);
   const stopAt = useSyncExternalStore(subscribeClock, () => clock.stopAt);
   const lost = !!p?.crashed && t >= p.arriveAt;
   const nextWindow = lost ? undefined : p?.windows?.filter((w) => w.start > t).sort((a, b) => a.start - b.start)[0];
@@ -52,11 +52,11 @@ export function ProbeBay() {
 
   const launch = () => {
     const current = useGame.getState();
-    if (current.probe && clock.t < current.probe.arriveAt) return;
-    const losses = (current.probeLog ?? []).filter((q) => q.crashed && q.arriveAt <= clock.t).length;
-    if (current.probesLaunched - losses >= MAX_PROBES) return;
-    if (!R2 || !Number.isFinite(R2.value) || R2.value <= 0) return toast('Measure the blue planet’s radius R₂ first.');
-    useGame.setState({ ...launchProbe(sys, current, aimR * R2.value, clock.t), probesLaunched: current.probesLaunched + 1 });
+    const radius = deriveAll(current.sheet,currentVariant()).R2?.value;
+    const reason = probeLaunchBlock(sys,current,clock.t,radius);
+    if(reason) return toast(reason.reason);
+    if (!radius) return;
+    useGame.setState({ ...launchProbe(sys, current, aimR * radius, clock.t), probesLaunched: current.probesLaunched + 1 });
     setShownFlight('current');
     setSelection(null);
     sfx('launch');
@@ -149,7 +149,8 @@ export function ProbeBay() {
             ]}
           />
           {mode.coaching && <div className="hint">Closer gives a bigger speed-up and a better mass, but risks a crash. Around 2–3 planet radii is a good start.</div>}
-          <button className="btn primary" disabled={!R2 || launched >= MAX_PROBES || inFlight} onClick={launch}>
+          {blocked && <section id="probe-launch-requirement" className="callout tip stack probe-launch-requirement" role="status" aria-label="Probe launch requirement"><b>Before you can launch</b><p>{blocked.reason}</p>{blocked.kind==='radius'&&<div className="row" style={{flexWrap:'wrap'}}><button className="btn small" onClick={()=>s.go('rover')}>Measure distance · rover</button><button className="btn small" onClick={()=>s.go('observatory')}>Measure angular diameter · sky</button><button className="btn small" onClick={()=>s.go('sheet')}>Review R₂ on the sheet</button></div>}</section>}
+          <button className="btn primary" aria-describedby={blocked?'probe-launch-requirement':undefined} disabled={!!blocked} onClick={launch}>
             Launch probe
           </button>
         </div>

@@ -9,6 +9,12 @@ export interface MoonStudy {
   model: 'A' | 'B'; rms: number; plot: { x: number; y: number }[];
 }
 export const MOON_LOCAL_DAYS = 50;
+/** Keep the full log, but start long investigations with a named local window. */
+export function recentMoonBand(observations: TimedValue[]): [number, number] | null {
+  const finite = samples(observations);
+  const end = (finite.at(-1)?.at ?? 0) / DAY;
+  return finite.length && end - finite[0].at / DAY > MOON_LOCAL_DAYS ? [end - 20, end] : null;
+}
 function samples(observations: TimedValue[]) {
   return observations.filter((o) => Number.isFinite(o.at) && Number.isFinite(o.v)).slice().sort((a, b) => a.at - b.at).filter((o, i, all) => !i || o.at !== all[i - 1].at);
 }

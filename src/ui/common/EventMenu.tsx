@@ -88,6 +88,7 @@ export function EventMenu({ open, onClose, now, supplyEnd, launchWindow, onOpenL
   return <Modal onClose={close}>
     <div ref={menu} tabIndex={-1} className="stack event-menu" role="region" aria-label="Scheduled events">
       <h2>{view === 'timeline' ? 'Expedition timeline' : view === 'sketch' ? 'Constellation sketchpad' : 'Next event'}</h2>
+      <p className="muted">Mission days count 24 hours from expedition start. The HUD clock shows local solar time; its midnight follows this planet’s rotation and need not coincide with a new mission day.</p>
       {view === 'sketch' ? <>
         <button className="btn small timeline-switch" onClick={() => switchView('events')}>Back to next event</button>
         <ConstellationSketchpad />

@@ -1,4 +1,5 @@
 import { CrewLaunchWatch } from './CrewLaunchWatch';
+import { guidedLaunchBudget, guidedWindCost } from '../../game/launchFuel';
 import { PlanningModelNotes } from '../common/PlanningModelNotes';
 import { DistanceContext } from '../common/DistanceContext';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -140,6 +141,9 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
     ? planTransfer(model, departure, tofDays * DAY) : null, [model, departure, tofDays, routeMode]);
   const plan = model?.giant ? (giantRoute === 'flyby' ? flyby : direct)
     : routeMode === 'fuel-saver' ? fuelSaver : routeMode === 'fast' ? fast : custom;
+  const selectedWind = s.tutorial.active || !plan ? undefined : launchWind(sys.seed, plan.plan.departTime, s.settings.survival);
+  const weatherCost = useMemo(() => guidedWindCost(sys, selectedWind), [sys, selectedWind]);
+  const guidedBudget = budget-weatherCost;
   const launchNowPlan = useMemo(() => confirm && plan && model
     ? replanDeparture(model, plan, routeMode, t)
     : null, [confirm, plan, model, routeMode, t]);
@@ -181,7 +185,7 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
   }, []);
 
   // Only show results matching the current route, budget and system.
-  const routeForecasts = forecast && forecast.budget === budget && forecast.system === sys ? forecast.byRoute : null;
+  const routeForecasts = forecast && forecast.budget === guidedBudget && forecast.system === sys ? forecast.byRoute : null;
   const mc = (plan && routeForecasts?.get(plan)) ?? null;
   const pathLimit = compact ? 12 : 24;
   const paths = useMemo(() => {
@@ -199,7 +203,7 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
       const rng = makeRng(42);
       const systems = Array.from({ length: 36 }, () => {
         const sampled = sampleModel(s.sheet, rng, variant);
-        return assessableModel(sampled) ? { ...systemFromModel(sampled, sys), fuelDv: budget, lifeSupport: Infinity } : null;
+        return assessableModel(sampled) ? { ...systemFromModel(sampled, sys), fuelDv: guidedBudget, lifeSupport: Infinity } : null;
       });
       const byRoute = new Map<PlannedTransfer, McResult>();
       for (const route of forecastRoutes) {
@@ -208,10 +212,10 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
           trial.path.every(point => point.every(Number.isFinite)) ? [trial.path] : []);
         byRoute.set(route, { ...summarizeForecast(trials), paths });
       }
-      setForecast({ byRoute, budget, system: sys });
+      setForecast({ byRoute, budget:guidedBudget, system: sys });
     }, 250);
     return () => clearTimeout(id);
-  }, [forecastRoutes, s.sheet, sys, budget, variant]);
+  }, [forecastRoutes, s.sheet, sys, guidedBudget, variant]);
 
   if (!model || !hoh) {
     const entriesToReview = [...progress.missing, ...progress.invalid];
@@ -271,9 +275,7 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
       useGame.setState({ pendingLaunch: { plan: p.plan, ascentModel: { mu: G * model.M1, R: model.R1 }, wind }, phase: 'ascent' });
       return;
     }
-    const actual = ascentParameters({ mu: G * sys.home.mass, R: sys.home.radius }, !!sys.features.real);
-    const windCost = wind === undefined ? 0 : autopilotDv({ ...actual, wind }) - autopilotDv(actual);
-    const outcome = flyTransfer(useGame.getState(), sys, budget - windCost, p.plan);
+    const outcome = flyTransfer(current, sys, guidedLaunchBudget(sys, current.penaltyDv, wind), p.plan);
     useGame.setState({ outcome, phase: 'flight' });
   };
 
@@ -324,7 +326,7 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
           <p className="planner-explainer">{margin < 0 ? 'The planned burns exceed your reserve. Compare another route or improve the model.' : selectedSupplies && !selectedSupplies.canDepart ? 'Restore camp supplies before takeoff.' : 'Compare the route below, then review flight controls and commit when ready.'}</p>
           <button className="btn small" onClick={() => { const target = document.querySelector<HTMLElement>('[data-tut="launch-go"]'); target?.scrollIntoView({ block:'start', behavior:'instant' }); target?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({preventScroll:true}); }}>Review departure controls</button>
         </section>}
-        <CrewLaunchWatch plan={plan} budget={budget} supplies={selectedSupplies} />
+        <CrewLaunchWatch plan={plan} budget={guidedBudget} supplies={selectedSupplies} />
         {!model.giant && <><PlanningModelNotes model={model} /><DistanceContext sheet={s.sheet} variant={variant} /></>}
         <div className="panel panel-pad stack" data-tut="launch-departure">
           <div className="row between">
@@ -352,9 +354,9 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
             <b>Choose your route</b>
             <span className="muted route-comparison-note">Same departure · Day {departureDate} · From your measurements</span>
             <div className="route-comparison slingshot-comparison">
-              <RouteOption label="Giant flyby" route={flyby} budget={budget} supplies={flybySupplies} showForecast={false}
+              <RouteOption label="Giant flyby" route={flyby} budget={guidedBudget} supplies={flybySupplies} showForecast={false}
                 selected={giantRoute === 'flyby'} onSelect={() => { setGiantChoice('flyby'); setConfirm(false); }} />
-              <RouteOption label="Direct" route={direct} budget={budget} supplies={directSupplies} showForecast={false}
+              <RouteOption label="Direct" route={direct} budget={guidedBudget} supplies={directSupplies} showForecast={false}
                 selected={giantRoute === 'direct'} onSelect={() => { setGiantChoice('direct'); setConfirm(false); }} />
             </div>
             <p className="route-comparison-note" aria-live="polite">{directFits && flybyFits
@@ -364,15 +366,15 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
                 : 'Neither route fits your fuel and supplies estimates here. Try another departure.'}</p>
             {flyby?.plan.flyby && model.giant && <EncounterDetails flyby={flyby.plan.flyby} departure={departure} flightTime={flyby.plan.tof} />}
           </section>}
-          <CrewLaunchWatch plan={plan} budget={budget} supplies={selectedSupplies} />
+          <CrewLaunchWatch plan={plan} budget={guidedBudget} supplies={selectedSupplies} />
         {!model.giant && <section className="stack" aria-label="Compare routes">
             <b>Compare routes</b>
             <span className="muted route-comparison-note">Same departure · Day {departureDate}</span>
             <div className="route-comparison">
-              <RouteOption label="Fuel-saver" route={fuelSaver} budget={budget} supplies={fuelSaver ? cruiseSupplies(s, sys, t, fuelSaver.plan) : null}
+              <RouteOption label="Fuel-saver" route={fuelSaver} budget={guidedBudget} supplies={fuelSaver ? cruiseSupplies(s, sys, t, fuelSaver.plan) : null}
                 forecast={fuelSaver ? routeForecasts?.get(fuelSaver) : undefined}
                 selected={routeMode === 'fuel-saver'} onSelect={() => setRouteMode('fuel-saver')} />
-              <RouteOption label="Fast" route={fast} budget={budget} supplies={fast ? cruiseSupplies(s, sys, t, fast.plan) : null}
+              <RouteOption label="Fast" route={fast} budget={guidedBudget} supplies={fast ? cruiseSupplies(s, sys, t, fast.plan) : null}
                 forecast={fast ? routeForecasts?.get(fast) : undefined}
                 selected={routeMode === 'fast'} onSelect={() => setRouteMode('fast')} />
             </div>
@@ -428,12 +430,15 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
               <dd>{fmt(plan.captureCost / 1000, 3)} km/s</dd>
               <dt>Total planned</dt>
               <dd>{fmt(plan.total / 1000, 3)} km/s</dd>
-              <dt>Ship carries</dt>
+              <dt>Standard flight allowance · after prior fuel use</dt>
               <dd>{fmt(budget / 1000, 3)} km/s</dd>
-              <dt>Margin for corrections</dt>
+              <dt>Margin before weather / flight execution</dt>
               <dd className={margin > 0 ? 'green' : 'red'}>{fmt(margin / 1000, 3)} km/s</dd>
+              <dt>Guided climb weather adjustment</dt><dd>{fmt(weatherCost / 1000, 3)} km/s</dd>
+              <dt>Guided departure fuel allowance</dt><dd>{fmt((budget-weatherCost)/1000,3)} km/s</dd>
+              <dt>Guided margin after weather</dt><dd>{fmt((margin-weatherCost)/1000,3)} km/s</dd>
             </dl>
-            <FuelBar plan={plan} budget={budget} />
+            <FuelBar plan={plan} budget={guidedBudget} />
             {selectedSupplies && <section className="panel-inset stack" aria-label="Selected route supplies">
               <b>Ship supplies · {fmt(selectedSupplies.needs, 1)} days in flight</b>
               <ArrivalSupplies supplies={selectedSupplies} />
@@ -464,11 +469,11 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
                   {countdown ? <LaunchCountdown onFire={() => { setCountdown(undefined); launch(countdown.manual); }}
                     onCancel={() => { clock.paused = countdown.wasPaused; clock.emit(); setCountdown(undefined); }} /> : <>
                   {!s.tutorial.active && launchNowPlan && <LaunchReadiness systemSeed={sys.seed} survival={s.settings.survival} at={t}
-                    reserve={budget - launchNowPlan.total} end={end}
+                    reserve={guidedLaunchBudget(sys,s.penaltyDv,s.tutorial.active?undefined:launchWind(sys.seed,t,s.settings.survival)) - launchNowPlan.total} end={end}
                     waitingQuote={next => {
                       const quote = replanDeparture(model, launchNowPlan, routeMode, next);
                       const supplies = quote && cruiseSupplies(s, sys, t, quote.plan);
-                      return quote ? { fuel: budget - quote.total, air: supplies?.air, food: supplies?.food } : null;
+                      return quote ? { fuel: guidedLaunchBudget(sys,s.penaltyDv,s.tutorial.active?undefined:launchWind(sys.seed,next,s.settings.survival)) - quote.total, air: supplies?.air, food: supplies?.food } : null;
                     } } onHold={next => { clock.paused = true; fastForward(next); setDep('now'); }} />}
                   {launchNowPlan && <div className="panel-inset" aria-label="Supplies if you launch now">
                     <b>{model.giant ? `${giantRoute === 'flyby' ? 'Giant flyby' : 'Direct'} · ` : 'Launching now · '}{fmt(launchNowPlan.plan.tof / DAY, 1)} days in flight</b>
@@ -480,7 +485,7 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
                   {orbitalQuote !== null && Number.isFinite(orbitalQuote) && <div className="panel-inset route-comparison-note" aria-label="Orbital departure fuel estimate">
                     <b>Optional burn from parking orbit</b>
                     <div>{fmt(orbitalQuote / 1000, 2)} km/s estimated for ascent, departure and capture. {fmt(Math.abs(orbitalMargin) / 1000, 2)} km/s {orbitalMargin < 0 ? 'short' : 'left for corrections'}.</div>
-                    <div className="muted">Uses a modeled ascent, a circular parking orbit and the corresponding climb allowance. Choose the departure after flying the ascent.</div>
+                    <div className="muted">This estimate includes a reference-climb allowance and assumes a circular parking orbit. It is not fuel already remaining in orbit. The departure cockpit charges your actual ascent and burns; weather, your measured model and flight execution can change the margin.</div>
                   </div>}
                   {!launchNowPlan && <div className="amber">There is no usable transfer at the current time.</div>}
                   <div className="row">
