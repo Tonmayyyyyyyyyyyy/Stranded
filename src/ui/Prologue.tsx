@@ -61,7 +61,7 @@ import { chapterOf } from '../game/campaign';
 import { campDistances, STRIP, terrainFor } from '../game/surface';
 import { surveyLandingSites, type LandingSite } from '../engine/landingScan';
 import { LandingScan, landingSiteName } from './common/LandingScan';
-import { Blackout, COLD, ColdOpen, DayOne, PodMonitor, drawFold } from './prologue/Cinematic';
+import { Blackout, COLD, ColdOpen, DayOne, drawFold } from './prologue/Cinematic';
 import { OpeningHud } from './prologue/OpeningHud';
 import type { PrologueScene3D } from '../render3d/PrologueScene3D';
 import type { DescentScene3D } from '../render3d/DescentScene3D';
@@ -92,7 +92,7 @@ const SITE_TEXT: Record<SiteKind, string> = {
 
 const ENTRY_TOP = 120_000;
 /** Opening: the landing after entry plays by itself in this many seconds. */
-const AUTO_LAND = 4.6;
+const AUTO_LAND = 3.6;
 const ENTRY_BOTTOM = 11_000;
 const CORRIDOR: [number, number] = [-7.5, -3]; // flight-path angle, degrees
 const RETROGRADE_ISSUE: Record<RetrogradeIssue, string> = {
@@ -806,18 +806,18 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         S.shake = 0.5;
         sfx('click');
         setLine(mars ? 'Heat shield away. Deploy the chute to take some speed off, then start your braking burn early. Watch your sideways drift.' : arrival ? 'Heat shield away. The beacon is on the flat ground I’ve marked. Bring us down gently — this is the last landing of the chapter.' : 'Heat shield away. Tilt to steer and raise the throttle to slow the fall. I’ve marked the landing sites I can see.');
-        if (opening) setLine('Shield away. Chute out. Taking us down.');
+        if (opening) setLine('Shield away. Lighting the engine.');
       }
     } else if (S.stage === 'descent' && opening && S.stageT < AUTO_LAND) {
       // Opening: nothing to decide here, so the landing plays by itself in a few seconds.
       const ground = terrain.height(S.d.x);
       const p = Math.min(1, S.stageT / AUTO_LAND);
-      const h = 8000 * (1 - p) ** 3;
-      S.d = { ...S.d, y: ground + Math.max(0.4, h), vx: 0, vy: -(24000 / AUTO_LAND) * (1 - p) ** 2 - 1.5, th: 0, om: 0,
-        chute: S.stageT > 0.9 && S.stageT < 3.7 ? 'open' : S.stageT >= 3.7 ? 'cut' : 'stowed' };
-      S.thr = S.stageT > 3.6 ? 0.75 : 0;
-      if (S.stageT > 0.9) say('autochute', 'Chute’s good.');
-      setRumble(S.thr > 0 ? 0.5 : 0.12, S.thr > 0 ? 0.3 : 0.7, false);
+      // A powered touchdown from 120 m: fast at first, slowing on the burn.
+      const h = 62 * (1 - p) ** 2.2;
+      S.d = { ...S.d, y: ground + Math.max(0.4, h), vx: 0, vy: -(136 / AUTO_LAND) * (1 - p) ** 1.2 - 1.2, th: 0, om: 0, chute: 'stowed' };
+      S.thr = p < 0.92 ? 1 : 0.55;
+      S.shake = Math.max(S.shake, 0.25);
+      setRumble(0.65, 0.3, false);
       if (S.stageT + dt >= AUTO_LAND) { S.d = { ...S.d, y: ground + 0.3, vy: -1.5 }; S.thr = 0; }
     } else if (S.stage === 'descent') {
       const ground = terrain.height(S.d.x);
@@ -972,7 +972,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       const push = Math.pow(Math.sin(Math.PI * (1 - f)), 0.6);
       return S.stageT < 4.5 ? ['resolve', 0] : [S.blackout ? 'blackout' : 'entry', Math.min(1, 0.25 + 0.6 * push + S.heat / 120)];
     }
-    if (S.stage === 'descent' && opening) return S.stageT > 3.9 ? ['silence', 0] : ['descent', Math.min(1, 0.45 + S.stageT * 0.15)];
+    if (S.stage === 'descent' && opening) return S.stageT > 3.0 ? ['silence', 0] : ['descent', 1];
     if (S.stage === 'descent') {
       const h = S.d.y - terrain.height(S.d.x);
       // Silence just before contact; it lifts again if the player stops the fall and hovers.
@@ -1035,8 +1035,8 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     const d = S.d, ground = terrain.height(d.x), hAlt = Math.max(0, d.y - ground);
     const thr = S.stage === 'descent' && !controls.paused && !assistDialog ? S.thr : 0;
     const P = descent3d.current!.frame({ x: d.x, y: d.y, vx: d.vx, vy: d.vy, th: d.th, thrust: thr, chute: d.chute,
-      legs: S.stage === 'landed' ? 1 : Math.max(0, Math.min(1, (450 - hAlt) / 250)), shake: S.shake, landed: S.stage === 'landed',
-      sinceShield: S.stage === 'descent' && S.shieldDrop ? S.stageT : -1, now }, Math.min(0.05, dt));
+      legs: S.stage === 'landed' || opening ? 1 : Math.max(0, Math.min(1, (450 - hAlt) / 250)), shake: S.shake, landed: S.stage === 'landed',
+      sinceShield: S.stage === 'descent' && S.shieldDrop && !opening ? S.stageT : -1, cinematic: opening, now }, Math.min(0.05, dt));
     ctx.clearRect(0, 0, w, h);
     if (S.stage === 'landed' || opening) return;
     ctx.font = `600 ${11.5 * dpr}px Inter, sans-serif`; ctx.textAlign = 'center';
@@ -1659,7 +1659,6 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   const flightStage = STAGE_LABEL[stage];
   const coldOn = opening && hud.cold >= 0;
   const aftermath = opening && stage === 'landed' && hud.st < 10.9;
-  const podStress = stage === 'tumble' ? 0.9 : stage === 'stabilize' ? 0.6 : stage === 'entry' ? Math.min(1, 0.35 + hud.heat / 120 + hud.shake * 0.4) : stage === 'descent' ? 0.3 + hud.shake * 0.5 : stage === 'landed' ? Math.max(0, 0.35 - hud.st * 0.05) : coldOn && hud.cold >= COLD.flash ? 1 : 0.05;
   const flightStatus = s.settings.flightPractice ? 'Practice · unscored'
     : manualRequired && s.piloting.assisted.length ? 'Assisted · unscored'
     : manualRequired ? 'Manual flight required' : flightStage;
@@ -1717,7 +1716,6 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       )}
       {opening && !coldOn && hud.blackout && <Blackout />}
       {opening && ((stage === 'entry' && hud.st < 4.5) || (stage === 'descent' && hud.timelapse)) && <div className="timelapse mono" aria-live="polite">TIME-LAPSE ▸▸</div>}
-      {opening && stage !== 'descent' && (stage !== 'landed' || aftermath) && (!coldOn || hud.cold >= COLD.title) && <PodMonitor stress={podStress} cold={hud.power === 'computer' && stage === 'entry'} />}
       {opening && stage === 'entry' && hud.asking >= 0 && (
         <div className="power-choice panel" role="dialog" aria-label="Power bus failing: choose what to keep">
           <div className="meter-label">Power bus failing</div>
