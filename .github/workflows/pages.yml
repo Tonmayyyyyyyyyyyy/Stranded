@@ -2,7 +2,7 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [main, claude/intelligent-pascal-scq3uv]
+    branches: [main, claude/intelligent-pascal-scq3uv, prologue-v2]
   workflow_dispatch:
 
 permissions:
@@ -16,8 +16,8 @@ concurrency:
 
 jobs:
   build:
-    # Only the repository's default branch may deploy to Pages.
-    if: github.ref_name == github.event.repository.default_branch
+    # The default branch deploys; on Tonmay's fork the prologue-v2 branch deploys too (no custom domain there).
+    if: github.ref_name == github.event.repository.default_branch || (github.ref_name == 'prologue-v2' && github.repository == 'Tonmayyyyyyyyyyyy/Stranded')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
