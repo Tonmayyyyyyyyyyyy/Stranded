@@ -40,7 +40,7 @@
 
 .timelapse { position: absolute; left: 50%; top: calc(112px + var(--safe-top, 0px)); transform: translateX(-50%); z-index: 5; font-size: 11px; letter-spacing: .3em; color: #b9c8d8; pointer-events: none; }
 
-.day-one { position: absolute; inset: 0; z-index: 25; display: grid; place-items: center; pointer-events: none; background: radial-gradient(circle, #0000 30%, #000a); }
+.day-one { position: absolute; inset: 0; z-index: 25; display: grid; place-items: start center; padding-top: 24vh; pointer-events: none; background: radial-gradient(circle, #0000 30%, #000a); }
 .day-one span { font-family: var(--display); font-size: clamp(26px, 5vw, 54px); letter-spacing: .5em; margin-right: -.5em; color: #e9f0f8; text-shadow: 0 0 30px #000; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -53,7 +53,7 @@
 }
 
 /* The blackout power choice: compact, above the ship, controls stay usable. */
-.power-choice { position: absolute; left: 50%; top: calc(118px + var(--safe-top, 0px)); transform: translateX(-50%); z-index: 12; width: min(560px, 92vw); padding: 12px 14px; border-color: #ff8f7a66; background: #0a0f16f2; animation: panel-in .25s ease-out; }
+.power-choice { position: absolute; left: 50%; top: calc(132px + var(--safe-top, 0px)); transform: translateX(-50%); z-index: 12; width: min(560px, 92vw); padding: 12px 14px; border-color: #ff8f7a66; background: #0a0f16f2; animation: panel-in .25s ease-out; }
 @keyframes panel-in { from { opacity: 0; transform: translate(-50%, 4px); } to { opacity: 1; transform: translateX(-50%); } }
 .power-choice .meter-label { color: #ff8f7a; letter-spacing: .18em; }
 .power-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
@@ -76,7 +76,7 @@
 .screen.prologue.flight-screen.opening .prologue-echo { display: flex; top: calc(64px + var(--safe-top, 0px)); left: 50%; right: auto; transform: translateX(-50%); width: min(640px, calc(100% - 20px));
   max-height: none; padding: 8px 14px; font-size: 14.5px; line-height: 1.45; overflow: visible; }
 .screen.prologue.flight-screen.opening .prologue-echo .mono { display: inline; }
-.screen.prologue.flight-screen.opening .flight-caption-slot { top: calc(112px + var(--safe-top, 0px)); bottom: auto; left: 50%; transform: translateX(-50%); width: min(360px, calc(100% - 20px)); min-height: 0; opacity: .8; }
+.screen.prologue.flight-screen.opening .flight-caption-slot { top: calc(140px + var(--safe-top, 0px)); bottom: auto; left: 50%; transform: translateX(-50%); width: min(360px, calc(100% - 20px)); min-height: 0; opacity: .8; }
 .screen.prologue.flight-screen.opening .flight-caption-slot .feedback-card { font-size: 11px; padding: 4px 8px; text-align: center; }
 
 /* The instrument strip. */
@@ -107,6 +107,7 @@
 .oh-tilt svg { width: 22px; height: 22px; fill: #ffc46b; }
 .oh-chip { font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 999px; border: 1px solid #a9bed133; color: #9fb2c4; white-space: nowrap; }
 .oh-chip.go { color: #5be3a4; border-color: #5be3a488; }
+.oh-chip.brake { color: #1c1205; background: #ffc46b; border-color: #ffc46b; animation: blink 1s steps(2) infinite; }
 .oh-hold { display: flex; flex-direction: column; gap: 3px; }
 .oh-hold select { background: #0c1520; color: #e3ecf4; border: 1px solid #a9bed133; border-radius: 6px; padding: 3px 6px; font-size: 12px; }
 
@@ -141,3 +142,18 @@
 
 /* Resume control for moments when the toolbar is hidden (cold open, after touchdown). */
 .opening-paused { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 40; display: flex; align-items: center; gap: 14px; padding: 12px 16px; }
+
+.screen.prologue.opening .prologue-alert { z-index: 5; }
+/* Short landscape phones: compact choice card, no captions, smaller HUD. */
+@media (max-height: 450px) and (orientation: landscape) {
+  .power-choice { top: calc(52px + var(--safe-top, 0px)); padding: 6px 10px; width: min(520px, 70vw); }
+  .power-options { margin-top: 4px; }
+  .power-options .btn { min-height: 0; padding: 6px 10px; }
+  .power-options .btn span { display: none; }
+  .screen.prologue.flight-screen.opening .flight-caption-slot { display: none; }
+  .screen.prologue.flight-screen.opening .prologue-echo { top: calc(48px + var(--safe-top, 0px)); padding: 4px 10px; font-size: 12.5px; }
+  .opening-hud { padding: 5px 10px; gap: 10px; }
+  .oh-cell.big .oh-value { font-size: 18px; }
+  .pod-monitor { top: 34%; }
+  .timelapse { top: calc(84px + var(--safe-top, 0px)); }
+}
