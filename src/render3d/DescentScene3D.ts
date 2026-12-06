@@ -205,7 +205,7 @@ export class DescentScene3D {
   private resize() {
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
     this.renderer.setSize(w, h, false); this.composer.setSize(w, h);
-    this.camera.aspect = w / h; this.camera.fov = w / h < 0.8 ? 58 : 42; this.camera.updateProjectionMatrix();
+    this.camera.aspect = w / h; this.camera.fov = w / h < 0.8 ? 62 : 50; this.camera.updateProjectionMatrix();
     this.narrowView = w / h < 0.8;
   }
 
@@ -231,7 +231,7 @@ export class DescentScene3D {
     for (let r = 0; r <= ROWS; r++) {
       // Rows packed near z = 0 so the flight line is finely sampled.
       const t = r / ROWS;
-      const z = t < 0.12 ? front * (1 - t / 0.12) : -depth * Math.pow((t - 0.12) / 0.88, 1.8);
+      const z = t < 0.3 ? front * Math.pow(1 - t / 0.3, 1.6) : -depth * Math.pow((t - 0.3) / 0.7, 1.8);
       for (let c = 0; c <= COLS; c++) {
         const x = cx - span + (2 * span * c) / COLS;
         const y = this.groundAt(x, z);
@@ -294,12 +294,13 @@ export class DescentScene3D {
 
     // Aim between the ship and the ground below it, so the landing site stays in view as we come down.
     const lift = f.chute === 'open' && !f.landed ? 10 * this.ship.scale.x : 0;
-    const aimY = f.y + lift - Math.min(h * 0.4, dist * 0.16);
+    // Look down toward the landing spot: the lower we are, the more the ground under the ship fills the view.
+    const aimY = f.y + lift * 0.35 - Math.min(h * 0.62, dist * 0.34);
     const pull = this.narrowView ? 1.45 : 1;
     const want = new THREE.Vector3(f.x - dist * 0.1, aimY + dist * 0.2 * pull, dist * 0.98 * pull + lift * 1.5);
-    this.camera.position.lerp(want, this.camAt.lengthSq() === 0 ? 1 : Math.min(1, dt * 3));
+    this.camera.position.lerp(want, this.camAt.lengthSq() === 0 ? 1 : Math.min(1, dt * 9));
     const look = new THREE.Vector3(f.x, aimY, 0);
-    if (this.camAt.lengthSq() === 0) this.camAt.copy(look); else this.camAt.lerp(look, Math.min(1, dt * 4));
+    if (this.camAt.lengthSq() === 0) this.camAt.copy(look); else this.camAt.lerp(look, Math.min(1, dt * 10));
     const k = this.look.reducedMotion ? 0 : f.shake * 0.4;
     this.camera.position.x += k * Math.sin(t * 41); this.camera.position.y += k * Math.sin(t * 57);
     this.camera.lookAt(this.camAt);
