@@ -98,6 +98,7 @@ export class PrologueScene3D {
   private disposed = false;
   private sunDir = new THREE.Vector3(-0.42, 0.2, -0.88).normalize();
   private camPos = new THREE.Vector3(4, 3, 33);
+  private roll = 0;
 
   constructor(private host: HTMLElement, private look: SceneLook) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
@@ -333,7 +334,10 @@ export class PrologueScene3D {
     const entry = f.stage === 'entry';
     let roll = -f.ang;
     if (entry) { const gr = (f.gamma * Math.PI) / 180, vx = Math.cos(gr), vy = -Math.sin(gr); roll = -Math.atan2(-vx, vy); }
-    this.ship.rotation.set(0, 0, roll);
+    // Ease the attitude so the switch from space to entry framing is a turn, not a cut.
+    let dr = roll - this.roll; dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+    this.roll += f.stage === 'entry' && f.stageT < 3 ? dr * Math.min(1, dt * 2.5) : dr;
+    this.ship.rotation.set(0, 0, this.roll);
     // A fixed three-quarter view so the hull reads as 3D, plus a wobble while tumbling.
     const wob = f.stage === 'tumble' && !rm ? 0.5 : 0;
     this.pivot.rotation.set(0.32 + wob * Math.sin(t * 1.7), 0.75 + t * (f.stage === 'tumble' ? 0.6 : 0.05), wob * 0.4 * Math.sin(t * 1.1));
@@ -361,7 +365,7 @@ export class PrologueScene3D {
     (this.bow.material as THREE.MeshBasicMaterial).opacity = I * 0.55;
     this.trail.scale.set(1, 0.6 + 0.8 * I, 1);
     for (const m of this.shieldMats) m.emissiveIntensity = I * 4.5;
-    this.emitSparks(I, dt, roll);
+    this.emitSparks(I, dt, this.roll);
     this.stepPoints(this.sparks, this.sparkData, dt, 0.4);
     this.stepPoints(this.debris, this.debrisData, dt, 0.25);
 

@@ -38,7 +38,7 @@
 @keyframes noise { 0% { transform: translate(0, 0); } 33% { transform: translate(-2px, 1px); } 66% { transform: translate(1px, -2px); } }
 @keyframes blink { 50% { opacity: .55; } }
 
-.timelapse { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); z-index: 5; font-size: 11px; letter-spacing: .3em; color: #b9c8d8; pointer-events: none; }
+.timelapse { position: absolute; left: 50%; top: calc(112px + var(--safe-top, 0px)); transform: translateX(-50%); z-index: 5; font-size: 11px; letter-spacing: .3em; color: #b9c8d8; pointer-events: none; }
 
 .day-one { position: absolute; inset: 0; z-index: 25; display: grid; place-items: center; pointer-events: none; background: radial-gradient(circle, #0000 30%, #000a); }
 .day-one span { font-family: var(--display); font-size: clamp(26px, 5vw, 54px); letter-spacing: .5em; margin-right: -.5em; color: #e9f0f8; text-shadow: 0 0 30px #000; }
@@ -53,7 +53,8 @@
 }
 
 /* The blackout power choice: compact, above the ship, controls stay usable. */
-.power-choice { position: absolute; left: 50%; top: calc(118px + var(--safe-top, 0px)); transform: translateX(-50%); z-index: 12; width: min(560px, 92vw); padding: 12px 14px; border-color: #ff8f7a66; background: #0a0f16f2; animation: echo-in .25s ease-out; }
+.power-choice { position: absolute; left: 50%; top: calc(118px + var(--safe-top, 0px)); transform: translateX(-50%); z-index: 12; width: min(560px, 92vw); padding: 12px 14px; border-color: #ff8f7a66; background: #0a0f16f2; animation: panel-in .25s ease-out; }
+@keyframes panel-in { from { opacity: 0; transform: translate(-50%, 4px); } to { opacity: 1; transform: translateX(-50%); } }
 .power-choice .meter-label { color: #ff8f7a; letter-spacing: .18em; }
 .power-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 .power-options .btn { flex-direction: column; align-items: flex-start; gap: 3px; white-space: normal; text-align: left; min-height: 64px; padding: 10px 12px; }
@@ -122,8 +123,10 @@
   .oh-cell.big { min-width: 0; } .oh-cell.big .oh-value { font-size: 20px; }
   .oh-wide, .oh-corridor { min-width: 0; flex: 1 1 140px; }
   .oh-tilt, .oh-hold .oh-label { display: none; }
-  .screen.prologue.flight-screen.opening .flight-toolbar .btn.ghost:last-child { display: none; }
-  .pod-monitor { top: calc(var(--safe-top, 0px) + 104px); right: 6px; padding: 4px 6px; }
+  .screen.prologue.flight-screen.opening .flight-toolbar .opening-skip { display: none; }
+  .pod-monitor { top: calc(var(--safe-top, 0px) + 128px); right: 6px; padding: 4px 6px; }
+  .cold-skip { top: calc(10px + var(--safe-top, 0px)); bottom: auto; }
+  .screen.prologue.opening .prologue-alert { font-size: 11px; letter-spacing: .14em; white-space: nowrap; top: 30%; }
   .pod { grid-template-columns: 12px 24px; }
   .pod svg { display: none; }
   .pod-name { font-size: 0; } .pod-name::first-letter { font-size: 9.5px; }
@@ -135,3 +138,6 @@
 .scene3d { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .scene3d-canvas { width: 100%; height: 100%; display: block; }
 .screen.prologue.opening .fill-canvas { position: absolute; z-index: 1; }
+
+/* Resume control for moments when the toolbar is hidden (cold open, after touchdown). */
+.opening-paused { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 40; display: flex; align-items: center; gap: 14px; padding: 12px 16px; }

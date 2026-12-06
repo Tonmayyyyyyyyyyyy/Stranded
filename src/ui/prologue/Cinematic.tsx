@@ -10,8 +10,8 @@ const LOG2 = 'BEACON HANDSHAKE · AUTOMATIC FRAME ACCEPTED';
 const typed = (text: string, since: number) => text.slice(0, Math.max(0, Math.floor(since * 42)));
 
 /** Letterbox, telemetry log, subtitles, the white flash and the title card. */
-export function ColdOpen({ t, onSkip }: { t: number; onSkip: () => void }) {
-  const flash = t >= COLD.flash && t < COLD.flash + 0.9 ? 1 - (t - COLD.flash) / 0.9 : 0;
+export function ColdOpen({ t, onSkip, reducedMotion = false }: { t: number; onSkip: () => void; reducedMotion?: boolean }) {
+  const flash = (t >= COLD.flash && t < COLD.flash + 0.9 ? 1 - (t - COLD.flash) / 0.9 : 0) * (reducedMotion ? 0.2 : 1);
   const title = t >= COLD.title && t < COLD.titleEnd;
   const sub = t >= COLD.echo1 && t < COLD.echo1 + 4.6 ? 'Fold exit in twenty seconds. Nothing for you to do, Navigator.'
     : t >= COLD.echo2 && t < COLD.flash ? '…That isn’t our frame.' : '';

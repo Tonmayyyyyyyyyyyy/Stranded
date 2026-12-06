@@ -92,7 +92,7 @@ export function OpeningHud(p: OpeningHudProps) {
       <div className="opening-hud" role="status" aria-label={`Altitude ${fmt(p.alt)}, falling ${falling.toFixed(1)} metres per second`}>
         <Cell big label="Altitude" value={fmt(p.alt)} />
         <Cell big label={p.vs > 0.05 ? 'Climbing' : 'Falling'} value={<>{Math.abs(p.vs).toFixed(1)}<small>m/s</small></>} tone={fast ? 'red' : near && falling <= p.limit ? 'green' : ''} />
-        <Cell label="Drift" value={`${p.hs.toFixed(1)}`} tone={near && Math.abs(p.hs) > 3 ? 'amber' : ''} />
+        <Cell label="Drift" value={<>{p.hs.toFixed(1)}<small>m/s</small></>} tone={near && Math.abs(p.hs) > 3 ? 'amber' : ''} />
         <div className="oh-cell oh-tilt"><span className="oh-label">Tilt</span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><g transform={`rotate(${p.tilt} 12 12)`}><path d="M12 3l4 9h-3v9h-2v-9H8z" /></g></svg>
         </div>

@@ -460,11 +460,11 @@ def build(config='entry', heat=0.0):
         fin.rotation_euler = (0, 0, a); mat_assign(fin, M['fintile']); parts.append(fin)
         # leading edge strip
         le = cyl(f'FinLE{i}', 0.055, ((R + 0.95), 0, 0.42), (body_r(2.0) - 0.04, 0, 2.0), 16)
-        le.rotation_euler = (0, 0, a); mat_assign(le, M['ablate']); parts.append(le)
-        tipcap = cyl(f'FinTip{i}', 0.06, ((R + 0.95), 0, -0.07), ((R + 0.95), 0, 0.44), 16); tipcap.rotation_euler = (0, 0, a); mat_assign(tipcap, M['trim']); parts.append(tipcap)
+        le.matrix_world = Matrix.Rotation(a, 4, 'Z') @ le.matrix_basis; mat_assign(le, M['ablate']); parts.append(le)
+        tipcap = cyl(f'FinTip{i}', 0.06, ((R + 0.95), 0, -0.07), ((R + 0.95), 0, 0.44), 16); tipcap.matrix_world = Matrix.Rotation(a, 4, 'Z') @ tipcap.matrix_basis; mat_assign(tipcap, M['trim']); parts.append(tipcap)
         # nav light at the fin tip (red on one side, green on the other)
         if i in (1, 3):
-            nl = sphere(f'Nav{i}', 0.05, ((R + 0.95), 0, 0.5)); nl.rotation_euler = (0, 0, a); mat_assign(nl, M['navR' if i == 1 else 'navG']); parts.append(nl)
+            nl = sphere(f'Nav{i}', 0.05, ((R + 0.95), 0, 0.5)); nl.matrix_world = Matrix.Rotation(a, 4, 'Z') @ nl.matrix_basis; mat_assign(nl, M['navR' if i == 1 else 'navG']); parts.append(nl)
     # --- landing legs (4, at 45 deg offsets)
     dep = 1.0 if config == 'landed' else 0.0
     # Leg bays: flush fairings on the skirt (doors open when legs deploy)
