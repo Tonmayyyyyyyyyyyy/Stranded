@@ -327,13 +327,14 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     return () => { clearInterval(timer); window.removeEventListener('pagehide', save); document.removeEventListener('visibilitychange', save); };
   }, [hop]);
   const [stage, setStage] = useState<Stage>(sim.current.stage);
-  const ground3d = stage === 'descent' || stage === 'landed';
+  // The opening builds its landing scene during entry, off screen, so the cut is instant.
+  const ground3d = stage === 'descent' || stage === 'landed' || (opening && stage === 'entry');
   useEffect(() => {
     if (!use3D || !ground3d || !host3d.current || descent3d.current) return;
     let live = true;
     void import('../render3d/DescentScene3D').then(({ DescentScene3D }) => {
       if (!live || !host3d.current || descent3d.current) return;
-      scene3d.current?.dispose(); scene3d.current = null;
+      if (sim.current.stage !== 'entry') { scene3d.current?.dispose(); scene3d.current = null; }
       try {
         descent3d.current = new DescentScene3D(host3d.current, {
           height: (x: number) => terrain.height(x), features: terrain.features,
@@ -341,6 +342,11 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           sky: mars ? ['#2b2538', '#a76e55', '#e2ae81'] : ['#152550', '#7b8fb0', '#e6bd8e'],
           sunAltitude: sceneLighting.sunAltitude, sunSide: sceneLighting.screenX || -0.5, seed: sys.seed, reducedMotion, onLost: () => setTimeout(drop3D),
         });
+        if (sim.current.stage === 'entry') {
+          descent3d.current.renderer.domElement.style.display = 'none';
+          const plain = terrain.features.find((q) => q.kind === 'flat');
+          descent3d.current.warm(plain ? plain.x0 + 600 : sim.current.d.x);
+        }
       } catch { descent3d.current = null; }
     });
     return () => { live = false; };
@@ -992,6 +998,10 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     const space3d = scene3d.current && (S.stage === 'tumble' || S.stage === 'stabilize' || S.stage === 'deorbit' || S.stage === 'entry') && !(S.cold !== undefined && S.cold < COLD.flash);
     const ground3dNow = descent3d.current && (S.stage === 'descent' || S.stage === 'landed');
     if (host3d.current) host3d.current.style.visibility = space3d || ground3dNow ? 'visible' : 'hidden';
+    if (ground3dNow && scene3d.current) { scene3d.current.dispose(); scene3d.current = null; }
+    if (descent3d.current) descent3d.current.renderer.domElement.style.display = ground3dNow ? '' : 'none';
+    // Opening in 3D: never flash the 2D landing while the 3D one is still loading.
+    if (opening && use3D && !ground3dNow && (S.stage === 'descent' || S.stage === 'landed')) { ctx.fillStyle = 'rgb(230,189,142)'; ctx.fillRect(0, 0, w, h); return; }
     if (space3d) { draw3D(ctx, w, h, dpr, dt, now, S); return; }
     if (ground3dNow) { drawDescent3D(ctx, w, h, dpr, dt, now, S); return; }
     if (S.cold !== undefined && S.cold < COLD.flash) drawFold(ctx, w, h, now, S.cold);
@@ -1011,6 +1021,8 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       shake: S.shake, timelapse: S.stage === 'entry' && S.stageT < 4.5, stageT: S.stageT, now,
     }, Math.min(0.05, dt));
     ctx.clearRect(0, 0, w, h);
+    // Opening: the last stretch of entry fades into haze; the landing fades in out of the same haze.
+    if (opening && S.stage === 'entry' && f < 0.1) { ctx.fillStyle = `rgba(230,189,142,${(0.92 * (1 - f / 0.1)).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
     if (S.stage === 'tumble') {
       const a = reducedMotion ? 0.14 : 0.14 + 0.1 * Math.sin(now / 160);
       const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.75);
@@ -1038,6 +1050,8 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       legs: S.stage === 'landed' || opening ? 1 : Math.max(0, Math.min(1, (450 - hAlt) / 250)), shake: S.shake, landed: S.stage === 'landed',
       sinceShield: S.stage === 'descent' && S.shieldDrop && !opening ? S.stageT : -1, cinematic: opening, now }, Math.min(0.05, dt));
     ctx.clearRect(0, 0, w, h);
+    // The haze entry faded into clears over the first second, on the game clock.
+    if (opening && S.stage === 'descent' && S.stageT < 1) { ctx.fillStyle = `rgba(230,189,142,${(0.92 * (1 - S.stageT)).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
     if (S.stage === 'landed' || opening) return;
     ctx.font = `600 ${11.5 * dpr}px Inter, sans-serif`; ctx.textAlign = 'center';
     const used: [number, number, number, number][] = [];

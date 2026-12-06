@@ -346,6 +346,13 @@ export class DescentScene3D {
     return (x: number, y: number, z = 0) => { const v = new THREE.Vector3(x, y, z).project(cam); return { x: (v.x + 1) / 2, y: (1 - v.y) / 2, visible: v.z < 1 }; };
   }
 
+  /** Build the ground and compile shaders ahead of time, off screen, so the first visible frame doesn't hitch. */
+  warm(x: number) {
+    const y = this.look.height(x) + 62;
+    this.frame({ x, y, vx: 0, vy: -30, th: 0, thrust: 1, chute: 'stowed', legs: 1, shake: 0, landed: false, sinceShield: -1, cinematic: true, now: 0 }, 0.016);
+    this.dustData.length = 0;
+  }
+
   puff(x: number, y: number, n: number, power: number) {
     for (let i = 0; i < n && this.dustData.length < 1500; i++) {
       const a = Math.random() * Math.PI * 2, s = (4 + Math.random() * 16) * power;
