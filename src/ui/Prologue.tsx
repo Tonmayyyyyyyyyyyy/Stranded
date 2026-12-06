@@ -91,6 +91,8 @@ const SITE_TEXT: Record<SiteKind, string> = {
 };
 
 const ENTRY_TOP = 120_000;
+/** Opening: the landing after entry plays by itself in this many seconds. */
+const AUTO_LAND = 4.6;
 const ENTRY_BOTTOM = 11_000;
 const CORRIDOR: [number, number] = [-7.5, -3]; // flight-path angle, degrees
 const RETROGRADE_ISSUE: Record<RetrogradeIssue, string> = {
@@ -804,8 +806,19 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         S.shake = 0.5;
         sfx('click');
         setLine(mars ? 'Heat shield away. Deploy the chute to take some speed off, then start your braking burn early. Watch your sideways drift.' : arrival ? 'Heat shield away. The beacon is on the flat ground I’ve marked. Bring us down gently — this is the last landing of the chapter.' : 'Heat shield away. Tilt to steer and raise the throttle to slow the fall. I’ve marked the landing sites I can see.');
-        if (opening) setLine(chuteAvailable(params, S.d) ? 'Shield away. Chute’s in range. Deploy it.' : 'Shield away. Chute when the pressure’s in the green.');
+        if (opening) setLine('Shield away. Chute out. Taking us down.');
       }
+    } else if (S.stage === 'descent' && opening && S.stageT < AUTO_LAND) {
+      // Opening: nothing to decide here, so the landing plays by itself in a few seconds.
+      const ground = terrain.height(S.d.x);
+      const p = Math.min(1, S.stageT / AUTO_LAND);
+      const h = 8000 * (1 - p) ** 3;
+      S.d = { ...S.d, y: ground + Math.max(0.4, h), vx: 0, vy: -(24000 / AUTO_LAND) * (1 - p) ** 2 - 1.5, th: 0, om: 0,
+        chute: S.stageT > 0.9 && S.stageT < 3.7 ? 'open' : S.stageT >= 3.7 ? 'cut' : 'stowed' };
+      S.thr = S.stageT > 3.6 ? 0.75 : 0;
+      if (S.stageT > 0.9) say('autochute', 'Chute’s good.');
+      setRumble(S.thr > 0 ? 0.5 : 0.12, S.thr > 0 ? 0.3 : 0.7, false);
+      if (S.stageT + dt >= AUTO_LAND) { S.d = { ...S.d, y: ground + 0.3, vy: -1.5 }; S.thr = 0; }
     } else if (S.stage === 'descent') {
       const ground = terrain.height(S.d.x);
       const h = S.d.y - ground;
@@ -959,6 +972,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       const push = Math.pow(Math.sin(Math.PI * (1 - f)), 0.6);
       return S.stageT < 4.5 ? ['resolve', 0] : [S.blackout ? 'blackout' : 'entry', Math.min(1, 0.25 + 0.6 * push + S.heat / 120)];
     }
+    if (S.stage === 'descent' && opening) return S.stageT > 3.9 ? ['silence', 0] : ['descent', Math.min(1, 0.45 + S.stageT * 0.15)];
     if (S.stage === 'descent') {
       const h = S.d.y - terrain.height(S.d.x);
       // Silence just before contact; it lifts again if the player stops the fall and hovers.
@@ -1024,7 +1038,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       legs: S.stage === 'landed' ? 1 : Math.max(0, Math.min(1, (450 - hAlt) / 250)), shake: S.shake, landed: S.stage === 'landed',
       sinceShield: S.stage === 'descent' && S.shieldDrop ? S.stageT : -1, now }, Math.min(0.05, dt));
     ctx.clearRect(0, 0, w, h);
-    if (S.stage === 'landed') return;
+    if (S.stage === 'landed' || opening) return;
     ctx.font = `600 ${11.5 * dpr}px Inter, sans-serif`; ctx.textAlign = 'center';
     const used: [number, number, number, number][] = [];
     for (const f of terrain.features) {
@@ -1442,7 +1456,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     for (const f of terrain.features) {
       const x0 = X(f.x0);
       const x1 = X(f.x1);
-      if (x1 < 0 || x0 > w || (opening && S.stage === 'landed')) continue;
+      if (x1 < 0 || x0 > w || opening) continue;
       if (f.kind === 'ice') {
         ctx.fillStyle = 'rgba(220,240,255,0.7)';
         for (let px = Math.max(0, x0); px < Math.min(w, x1); px += step) {
@@ -1467,7 +1481,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       ctx.fillText(opening ? f.label.split(' — ')[0] : f.label, Math.max(60 * dpr, Math.min(w - 60 * dpr, (Math.max(0, x0) + Math.min(w, x1)) / 2)), top - 6 * dpr);
     }
     // Predicted path with no thrust (assist modes): where we'd hit.
-    if (assist && S.stage === 'descent') {
+    if (assist && S.stage === 'descent' && !opening) {
       if (!hop && d.vy < -8) {
         const brake = Y(ground + brakingHeight(d.vy));
         if (brake > 10 * dpr && brake < h - 10 * dpr) {
@@ -1703,7 +1717,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       )}
       {opening && !coldOn && hud.blackout && <Blackout />}
       {opening && ((stage === 'entry' && hud.st < 4.5) || (stage === 'descent' && hud.timelapse)) && <div className="timelapse mono" aria-live="polite">TIME-LAPSE ▸▸</div>}
-      {opening && (stage !== 'landed' || aftermath) && (!coldOn || hud.cold >= COLD.title) && <PodMonitor stress={podStress} cold={hud.power === 'computer' && stage === 'entry'} />}
+      {opening && stage !== 'descent' && (stage !== 'landed' || aftermath) && (!coldOn || hud.cold >= COLD.title) && <PodMonitor stress={podStress} cold={hud.power === 'computer' && stage === 'entry'} />}
       {opening && stage === 'entry' && hud.asking >= 0 && (
         <div className="power-choice panel" role="dialog" aria-label="Power bus failing: choose what to keep">
           <div className="meter-label">Power bus failing</div>
@@ -1762,7 +1776,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           if (hopStartedAt.current !== null) return;
           stopRumble();
           useGame.setState({ ...current.hop?.trackers, phase:'play', screen:'map', hop:null });
-        }}>Return to map</button>}{opening && stage === 'descent' && <button className="btn small flight-secondary-tool" aria-label="Scan landing terrain" aria-expanded={!!scan} ref={scanToggle}
+        }}>Return to map</button>}{false && opening && stage === 'descent' && <button className="btn small flight-secondary-tool" aria-label="Scan landing terrain" aria-expanded={!!scan} ref={scanToggle}
           onClick={scan ? closeScan : openScan}>Scan terrain</button>}
           {stage==='descent'&&!hop&&!opening&&<button className="btn small flight-secondary-tool" aria-pressed={coast} disabled={!mayCoast&&!coast} title="Same flight physics at 4× playback. Normal time resumes before the approach, or when you steer or use thrust." onClick={()=>setCoastPlayback(!coast)}>{coast?'Coast playback · 4×':'Quiet descent · 4×'}</button>}
           {stage === 'descent' && !opening && <button className="btn small flight-secondary-tool" aria-expanded={viewOptions} onClick={() => {controls.pause(true);setViewOptions(true);}}>Landing view</button>}
@@ -1881,21 +1895,19 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         </div>
       )}
 
-      {opening && !coldOn && !(stage === 'entry' && hud.st < 4.5) && <OpeningHud stage={stage}
+      {opening && !coldOn && stage !== 'descent' && !(stage === 'entry' && hud.st < 4.5) && <OpeningHud stage={stage}
         spin={sim.current.spin / DEG} alignErr={angleDifference(DEORBIT_RETROGRADE, sim.current.ang) / DEG}
         aligned={Math.abs(angleDifference(DEORBIT_RETROGRADE, sim.current.ang)) < (assist ? 20 : 12) * DEG} burn={hud.x}
         gamma={hud.gamma} corridor={CORRIDOR} heat={hud.heat} altKm={sim.current.alt / 1000}
         alt={hud.alt} vs={hud.vs} hs={hud.hs} tilt={hud.tilt} fuel={hud.fuel} chute={hud.chute}
         chuteReady={chuteAvailable(params, sim.current.d)} limit={assist ? 5 : 4}
-        brakeNow={stage === 'descent' && hud.vs < -6 && hud.alt < brakingHeight(hud.vs) * 1.35 + 40}
-        hold={(stage === 'deorbit' || stage === 'descent') && attitudePolicy.available && !assistedSteering ? (
+        hold={stage === 'deorbit' && attitudePolicy.available && !assistedSteering ? (
           <label className="oh-hold"><span className="oh-label">Nose hold</span>
             <select aria-label="Attitude hold" value={attitude.hold} onChange={e => selectHold(e.currentTarget.value as AttitudeHold)}>
               <option value="off">Off</option><option value="kill-rotation">Kill spin</option>
-              {stage === 'descent' && <option value="level">Level</option>}
               <option value="retrograde" disabled={!!retrogradeTarget?.issue && attitude.hold !== 'retrograde'}>Retrograde</option>
             </select></label>) : undefined} />}
-      {(stage === 'stabilize' || stage === 'deorbit' || stage === 'entry' || stage === 'descent') && (
+      {(stage === 'stabilize' || stage === 'deorbit' || stage === 'entry' || (stage === 'descent' && !opening)) && (
         <div className="prologue-controls">
           <div className="row" style={{ gap: 10 }}>
             <FlightButton label={stage==='entry'?'Shallower path':'Rotate left'} action="left" icon="↶" shortcut="← A" controls={controls} />
