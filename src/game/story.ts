@@ -1124,6 +1124,8 @@ export function resolveStory(id: string, s: GameState): StoryLog | null {
    ? { who: 'note', text: `${SPEAKER[l.who].name}’s saved watch note: “${l.text}”` } : l);
  const priorRoute = s.narrative.choices[`route-${s.chapter - 1}`];
  if (id === `vale${s.chapter}` && priorRoute) lines.push({ who:'vale', text:`Your last departure used the ${priorRoute} route. I kept the flight record beside the plan. We can carry what it taught us into this system.` });
+ if (id === 'wake-ada' && s.narrative.choices.blackoutPower === 'computer') lines.push({ who:'ada', text:'You kept the flight computer in the blackout. I’d have done the same. My feet are still cold.' });
+ if (id === 'wake-ada' && s.narrative.choices.blackoutPower === 'pods') lines.push({ who:'ada', text:'The pod log says the heaters never dropped during entry. Somebody chose that. Thank you.' });
  if (id === 'cache9') {
    lines = lines.filter(l => l.who !== 'navigator');
    const n = s.narrative;
