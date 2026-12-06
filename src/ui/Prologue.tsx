@@ -62,6 +62,7 @@ import { campDistances, STRIP, terrainFor } from '../game/surface';
 import { surveyLandingSites, type LandingSite } from '../engine/landingScan';
 import { LandingScan, landingSiteName } from './common/LandingScan';
 import { Blackout, COLD, ColdOpen, DayOne, PodMonitor, drawFold } from './prologue/Cinematic';
+import { OpeningHud } from './prologue/OpeningHud';
 import './prologue/cinematic.css';
 
 type Stage = 'tumble' | 'stabilize' | 'deorbit' | 'entry' | 'descent' | 'landed';
@@ -1493,7 +1494,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   }
 
   const waypointRange = waypoint === null ? null : waypoint.x - sim.current.d.x;
-  const STAGE_LABEL: Record<Stage, string> = { tumble: 'Fold exit · thrusters restarting', stabilize: 'Stop the spin', deorbit: 'Deorbit burn', entry: 'Atmospheric entry', descent: 'Descent', landed: 'Landed' };
+  const STAGE_LABEL: Record<Stage, string> = { tumble: 'Fold exit', stabilize: 'Stop the spin', deorbit: 'Deorbit burn', entry: 'Entry', descent: 'Descent', landed: 'Landed' };
   const flightStage = STAGE_LABEL[stage];
   const coldOn = opening && hud.cold >= 0;
   const aftermath = opening && stage === 'landed' && hud.st < 10.5;
@@ -1541,9 +1542,9 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   );
 
   return (
-    <div ref={deck} className="screen prologue flight-screen" role="region" aria-label="Landing flight" tabIndex={-1}>
+    <div ref={deck} className={`screen prologue flight-screen${opening ? ' opening' : ''}`} role="region" aria-label="Landing flight" tabIndex={-1}>
       <CanvasView draw={draw} />
-      {!coldOn && <div className="flight-caption-slot" data-feedback-slot role="region" aria-label="Flight feedback" tabIndex={0} />}
+      <div className={`flight-caption-slot${coldOn ? ' cold-hidden' : ''}`} data-feedback-slot role="region" aria-label="Flight feedback" tabIndex={0} />
       {!opening && <div className="flight-view-label">{stage==='landed'?'Touchdown · local terrain':'Live flight · external guidance view · craft enlarged'}</div>}
       {coldOn && <ColdOpen t={hud.cold} onSkip={endCold} />}
       {opening && !coldOn && hud.blackout && <Blackout />}
@@ -1560,7 +1561,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         </div>
       )}
       {opening && stage === 'landed' && hud.st >= 7.4 && hud.st < 10.8 && <DayOne t={hud.st - 7.4} />}
-      {(stage==='entry'||stage==='descent'||stage==='deorbit')&&!(opening&&stage==='entry'&&hud.st<4.5)&&!(opening&&stage==='deorbit')&&<FlightReadings pause={()=>controls.pause(true)} values={stage==='entry'?[
+      {(stage==='entry'||stage==='descent'||stage==='deorbit')&&!opening&&<FlightReadings pause={()=>controls.pause(true)} values={stage==='entry'?[
         {label:'Altitude',value:`${(sim.current.alt/1000).toFixed(1)} km`},
         {label:'Flight path',value:`${hud.gamma.toFixed(1)}°`},
         {label:'Speed',value:route?`${(Math.hypot(hud.vs,hud.hs)/1000).toFixed(2)} km/s`:'Not modeled'},
@@ -1592,7 +1593,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         {opening&&<button className="btn" onClick={()=>{close();openScan();}}>Scan landing terrain</button>}
       </>}
       </FlightReadings>}
-      {stage !== 'landed' && !coldOn && <FlightToolbar title={hop ? 'Surface hop' : arrival ? (sys.features.real ? 'Earth landing' : 'Destination landing') : mars ? 'Mars arrival' : 'Arrival · opening sequence'}
+      {stage !== 'landed' && !coldOn && <FlightToolbar title={hop ? 'Surface hop' : arrival ? (sys.features.real ? 'Earth landing' : 'Destination landing') : mars ? 'Mars arrival' : 'Arrival'}
         status={flightStatus} controls={controls} phase={stage}
         tools={<>
           {arrival && stage === 'descent' && s.outcome?.approach?.pad && <div className="flight-waypoint" aria-label="Selected destination pad">
@@ -1610,7 +1611,8 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         }}>Return to map</button>}{opening && stage === 'descent' && <button className="btn small flight-secondary-tool" aria-label="Scan landing terrain" aria-expanded={!!scan} ref={scanToggle}
           onClick={scan ? closeScan : openScan}>Scan terrain</button>}
           {stage==='descent'&&!hop&&!opening&&<button className="btn small flight-secondary-tool" aria-pressed={coast} disabled={!mayCoast&&!coast} title="Same flight physics at 4× playback. Normal time resumes before the approach, or when you steer or use thrust." onClick={()=>setCoastPlayback(!coast)}>{coast?'Coast playback · 4×':'Quiet descent · 4×'}</button>}
-          {stage === 'descent' && <button className="btn small flight-secondary-tool" aria-expanded={viewOptions} onClick={() => {controls.pause(true);setViewOptions(true);}}>Landing view</button>}</>}>
+          {stage === 'descent' && !opening && <button className="btn small flight-secondary-tool" aria-expanded={viewOptions} onClick={() => {controls.pause(true);setViewOptions(true);}}>Landing view</button>}
+          {opening && <button className="btn small ghost" onClick={skip}>Skip</button>}</>}>
         {stage==='tumble'||stage==='stabilize'?<p>Watch the spin readout. Tap the direction shown to oppose rotation, then release the controls and let the ship settle. Throttle and landing controls come later.</p>:stage==='deorbit'?<p>Align the nose with the green burn marker, then hold the burn. An attitude hold can help keep the heading; you still decide when to fire.</p>:stage==='entry'?<p>Keep the flight-path angle inside the corridor. Left makes the path shallower; right makes it steeper. Watch the heat and pressure.</p>:<>
           {hop?<p>Build upward speed before tilting toward your pad. Near the pad, cancel sideways motion and use thrust to settle.</p>:<p>Tilt to control drift and use the throttle to slow the fall. Deploy the parachute within its pressure envelope. The braking-height estimate assumes immediate full upright thrust; allow extra height for your reaction and lower throttle.</p>}
           <p>Land nearly upright, with little sideways drift and vertical speed below {assist?5:4} m/s.</p>
@@ -1636,7 +1638,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         {hopGhost && <button className="btn small" aria-pressed={showGhost} onClick={() => setShowGhost(!showGhost)}>Best-flight ghost</button>}
         <button className="btn primary" onClick={()=>setViewOptions(false)}>Back to paused flight</button>
       </Modal>}
-      {stage !== 'landed' && !coldOn && (!hop || hopStartedAt.current === null) && (
+      {stage !== 'landed' && !coldOn && !opening && (!hop || hopStartedAt.current === null) && (
         <button className="btn small ghost prologue-skip" onClick={() => { if (s.settings.flightPractice) leaveFlightPractice(); else if (manualRequired) { controls.pause(true); setAssistDialog(true); } else skip(); }}>
           {hop ? 'Fast-forward with ECHO' : s.settings.flightPractice ? 'Exit practice' : manualRequired ? 'ECHO landing' : 'Skip'}
         </button>
@@ -1648,8 +1650,8 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
 
       {stage === 'tumble' && !coldOn && <div className="prologue-alert">CONTROLS NOT RESPONDING</div>}
 
-      {stage==='stabilize'&&<div className="prologue-spin panel" role="status">Spin {Math.abs(sim.current.spin/DEG).toFixed(1)}°/s · {Math.abs(sim.current.spin)<.1?'Hold steady':sim.current.spin>0?'Tap left to counter rotation':'Tap right to counter rotation'}</div>}
-      {stage === 'deorbit' && (
+      {stage==='stabilize'&&!opening&&<div className="prologue-spin panel" role="status">Spin {Math.abs(sim.current.spin/DEG).toFixed(1)}°/s · {Math.abs(sim.current.spin)<.1?'Hold steady':sim.current.spin>0?'Tap left to counter rotation':'Tap right to counter rotation'}</div>}
+      {stage === 'deorbit' && !opening && (
         <div className="prologue-gauge panel">
           <div className="meter-label">Deorbit burn</div>
           <div className="meter" style={{ width: 160 }}>
@@ -1657,13 +1659,13 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           </div>
         </div>
       )}
-      {stage === 'deorbit' && <div className="flight-attitude flight-attitude-holds flight-attitude-alignment panel">
+      {stage === 'deorbit' && !opening && <div className="flight-attitude flight-attitude-holds flight-attitude-alignment panel">
         <span className="meter-label">Heading</span>
         <strong className="mono">{Math.round(angleDifference(sim.current.ang, 0) / DEG)}°</strong>
         {attitudeControls}
       </div>}
 
-      {stage === 'entry' && (
+      {stage === 'entry' && !opening && (
         <div className="prologue-corridor panel">
           <div className="meter-label">Flight path</div>
           <div className="flight-hold-status">{route ? 'Entry lift guidance' : 'Entry corridor aid'} · {assist ? (steeringHeld ? 'Manual steering' : 'On') : 'Off'}</div>
@@ -1686,9 +1688,9 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           <div className="faint" style={{ fontSize: 11 }}>▶ nose down · steeper</div>
         </div>
       )}
-      {stage === 'descent' && <AttitudeIndicator angle={hud.tilt} label="Tilt" value={`${Math.round(hud.tilt)}°`}>{attitudeControls}</AttitudeIndicator>}
+      {stage === 'descent' && !opening && <AttitudeIndicator angle={hud.tilt} label="Tilt" value={`${Math.round(hud.tilt)}°`}>{attitudeControls}</AttitudeIndicator>}
 
-      {stage === 'descent' && (
+      {stage === 'descent' && !opening && (
         <div className="prologue-hud panel" role="region" aria-label="Flight telemetry · scroll for all readings" tabIndex={0} data-flight-reading>
           <dl className="kv">
             <dt>Altitude</dt>
@@ -1724,6 +1726,19 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         </div>
       )}
 
+      {opening && !coldOn && !(stage === 'entry' && hud.st < 4.5) && <OpeningHud stage={stage}
+        spin={sim.current.spin / DEG} alignErr={angleDifference(DEORBIT_RETROGRADE, sim.current.ang) / DEG}
+        aligned={Math.abs(angleDifference(DEORBIT_RETROGRADE, sim.current.ang)) < (assist ? 20 : 12) * DEG} burn={hud.x}
+        gamma={hud.gamma} corridor={CORRIDOR} heat={hud.heat} altKm={sim.current.alt / 1000}
+        alt={hud.alt} vs={hud.vs} hs={hud.hs} tilt={hud.tilt} fuel={hud.fuel} chute={hud.chute}
+        chuteReady={chuteAvailable(params, sim.current.d)} limit={assist ? 5 : 4}
+        hold={(stage === 'deorbit' || stage === 'descent') && attitudePolicy.available && !assistedSteering ? (
+          <label className="oh-hold"><span className="oh-label">Nose hold</span>
+            <select aria-label="Attitude hold" value={attitude.hold} onChange={e => selectHold(e.currentTarget.value as AttitudeHold)}>
+              <option value="off">Off</option><option value="kill-rotation">Kill spin</option>
+              {stage === 'descent' && <option value="level">Level</option>}
+              <option value="retrograde" disabled={!!retrogradeTarget?.issue && attitude.hold !== 'retrograde'}>Retrograde</option>
+            </select></label>) : undefined} />}
       {(stage === 'stabilize' || stage === 'deorbit' || stage === 'entry' || stage === 'descent') && (
         <div className="prologue-controls">
           <div className="row" style={{ gap: 10 }}>
@@ -1756,7 +1771,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         </div>
       )}
       {assistDialog && <FlightAssistDialog onCancel={() => setAssistDialog(false)} onConfirm={() => { setAssistDialog(false); skip(); }} />}
-      {stage !== 'landed' && stage !== 'tumble' && (
+      {stage !== 'landed' && stage !== 'tumble' && !opening && (
         <div className="prologue-keys faint hide-phone">
           ← → or A D rotate
           {stage === 'deorbit' && ' · ↑ W or Space burn'}
