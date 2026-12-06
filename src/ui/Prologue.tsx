@@ -63,6 +63,22 @@ import { surveyLandingSites, type LandingSite } from '../engine/landingScan';
 import { LandingScan, landingSiteName } from './common/LandingScan';
 import { Blackout, COLD, ColdOpen, DayOne, PodMonitor, drawFold } from './prologue/Cinematic';
 import { OpeningHud } from './prologue/OpeningHud';
+import type { PrologueScene3D } from '../render3d/PrologueScene3D';
+import type { DescentScene3D } from '../render3d/DescentScene3D';
+import { starCatalog } from '../engine/sky';
+
+/** 3D for the opening: WebGL2 on a capable device, or forced with ?3d=1 / disabled with ?3d=0. */
+function want3D() {
+  try {
+    const q = new URLSearchParams(location.search).get('3d');
+    if (q === '0') return false;
+    const c = document.createElement('canvas');
+    if (!c.getContext('webgl2')) return false;
+    if (q === '1') return true;
+    const mem = (navigator as unknown as { deviceMemory?: number }).deviceMemory ?? 4;
+    return (navigator.hardwareConcurrency ?? 4) >= 4 && mem >= 3;
+  } catch { return false; }
+}
 import './prologue/cinematic.css';
 
 type Stage = 'tumble' | 'stabilize' | 'deorbit' | 'entry' | 'descent' | 'landed';
@@ -217,6 +233,24 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   // Later chapters arrive by a (mostly) controlled fold: no tumble.
   const later = s.chapter > 1 && !arrival && !hop;
   const opening = !later && !arrival && !hop && !s.settings.flightPractice;
+  const host3d = useRef<HTMLDivElement>(null);
+  const scene3d = useRef<PrologueScene3D | null>(null);
+  const descent3d = useRef<DescentScene3D | null>(null);
+  const use3D = useMemo(() => opening && want3D(), [opening]);
+  useEffect(() => {
+    if (!use3D || !host3d.current) return;
+    let live = true;
+    void import('../render3d/PrologueScene3D').then(({ PrologueScene3D }) => {
+      if (!live || !host3d.current) return;
+      try {
+        scene3d.current = new PrologueScene3D(host3d.current, {
+          planet: scenery.planet, air: mars ? '#e39a72' : '#78b8ff', airStrength: mars ? 0.8 : 1.15,
+          stars: starCatalog(sys.seed, 1600), seed: sys.seed, reducedMotion,
+        });
+      } catch { scene3d.current = null; }
+    });
+    return () => { live = false; scene3d.current?.dispose(); scene3d.current = null; };
+  }, [use3D]); // eslint-disable-line react-hooks/exhaustive-deps
   const recoveredControls = !hop ? s.runtimeSnapshots?.[s.phase] as { risk?: number; gaveControl?: boolean; scan?: { fromX: number; sites: LandingSite[] } | null; waypoint?: LandingSite | null; line?: string } | undefined : undefined;
   const [scan, setScan] = useState<{ fromX: number; sites: LandingSite[] } | null>(recoveredControls?.scan ?? null);
   const [waypoint, setWaypoint] = useState<LandingSite | null>(recoveredControls?.waypoint ?? null);
@@ -282,6 +316,25 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     return () => { clearInterval(timer); window.removeEventListener('pagehide', save); document.removeEventListener('visibilitychange', save); };
   }, [hop]);
   const [stage, setStage] = useState<Stage>(sim.current.stage);
+  const ground3d = stage === 'descent' || stage === 'landed';
+  useEffect(() => {
+    if (!use3D || !ground3d || !host3d.current || descent3d.current) return;
+    let live = true;
+    void import('../render3d/DescentScene3D').then(({ DescentScene3D }) => {
+      if (!live || !host3d.current || descent3d.current) return;
+      scene3d.current?.dispose(); scene3d.current = null;
+      try {
+        descent3d.current = new DescentScene3D(host3d.current, {
+          height: (x: number) => terrain.height(x), features: terrain.features,
+          ground: mars ? ['#b0623f', '#3a231b'] : ['#8b7451', '#2c241a'],
+          sky: mars ? ['#2b2538', '#a76e55', '#e2ae81'] : ['#152550', '#7b8fb0', '#e6bd8e'],
+          sunAltitude: sceneLighting.sunAltitude, sunSide: sceneLighting.screenX || -0.5, seed: sys.seed, reducedMotion,
+        });
+      } catch { descent3d.current = null; }
+    });
+    return () => { live = false; };
+  }, [use3D, ground3d]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { descent3d.current?.dispose(); descent3d.current = null; }, []);
   const coastRequest=useRef(false);
   const [coast,setCoast]=useState(false);
   const setCoastPlayback=(value:boolean)=>{coastRequest.current=value;setCoast(value);};
@@ -569,6 +622,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       if (S.cold < COLD.flash) { setRumble(0.04 + 0.12 * Math.max(0, (S.cold - COLD.log2) / 4), 0.1); return; }
       if (!S.said.has('cold-flash')) {
         S.said.add('cold-flash');
+        scene3d.current?.burst();
         S.shake = 1;
         sfx('bad');
         for (let i = 0; i < 70; i++) {
@@ -642,7 +696,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       }
       if (S.burn >= 1) {
         goStage('entry');
-        sfx('launch');
+        sfx(opening ? 'good' : 'launch');
         if (opening) {
           setLine('Burn complete.');
           queueLines([[2, 'Eleven minutes to the air.'], [5, 'Keep us in the corridor. Too steep and we burn. Too shallow and we bounce off.']]);
@@ -849,6 +903,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           S.dust.push({ x: S.d.x + (Math.random() - 0.5) * 4, y: ground + 0.5, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.35, life: 1.2 + Math.random() * 0.8 });
         }
         S.d = { ...S.d, y: ground };
+        descent3d.current?.puff(S.d.x, ground, 260, 1.4 + impact);
         const judged = judgeTouchdown(terrain, S.d, assist);
         // The prologue can't kill you: a crash counts as a rescue (with its damage).
         const touch = S.rescued || judged === 'crash' ? 'rescued' : judged;
@@ -892,10 +947,78 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     update(Math.min(dt, 0.05));
     const S = sim.current;
     if (opening && !controls.paused) { const [cue, level] = scoreCue(S); prologueCue(cue, level); }
+    const space3d = scene3d.current && (S.stage === 'tumble' || S.stage === 'stabilize' || S.stage === 'deorbit' || S.stage === 'entry') && !(S.cold !== undefined && S.cold < COLD.flash);
+    const ground3dNow = descent3d.current && (S.stage === 'descent' || S.stage === 'landed');
+    if (host3d.current) host3d.current.style.visibility = space3d || ground3dNow ? 'visible' : 'hidden';
+    if (space3d) { draw3D(ctx, w, h, dpr, dt, now, S); return; }
+    if (ground3dNow) { drawDescent3D(ctx, w, h, dpr, dt, now, S); return; }
     if (S.cold !== undefined && S.cold < COLD.flash) drawFold(ctx, w, h, now, S.cold);
     else if (S.stage === 'tumble' || S.stage === 'stabilize' || S.stage === 'deorbit') drawSpace(ctx, w, h, dpr, now, S);
     else if (S.stage === 'entry') drawEntry(ctx, w, h, dpr, now, S);
     else drawDescent(ctx, w, h, dpr, now, S);
+  }
+
+  /** 3D space and entry: the scene renders behind; this canvas only carries the burn marker. */
+  function draw3D(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number, dt: number, now: number, S: Sim) {
+    const f = Math.max(0, Math.min(1, (S.alt - ENTRY_BOTTOM) / (ENTRY_TOP - ENTRY_BOTTOM)));
+    const band = Math.pow(Math.sin(Math.PI * (1 - f)), 0.6);
+    const heat = S.stage === 'entry' ? Math.min(1, band * (0.45 + S.heat / 140)) : 0;
+    const at = scene3d.current!.frame({
+      stage: S.stage as 'tumble' | 'stabilize' | 'deorbit' | 'entry', ang: S.ang, gamma: S.gamma, heat, alt01: f,
+      thrust: S.stage === 'deorbit' && input.current.thrust ? 1 : 0, rcs: controls.paused ? 0 : S.appliedTurn,
+      shake: S.shake, timelapse: S.stage === 'entry' && S.stageT < 4.5, stageT: S.stageT, now,
+    }, Math.min(0.05, dt));
+    ctx.clearRect(0, 0, w, h);
+    if (S.stage === 'tumble') {
+      const a = 0.14 + 0.1 * Math.sin(now / 160);
+      const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.75);
+      vg.addColorStop(0, 'rgba(255,40,60,0)'); vg.addColorStop(1, `rgba(255,40,60,${a})`);
+      ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
+    }
+    if (S.stage !== 'deorbit' || !at) return;
+    const sx = at.x * w, sy = at.y * h, r = Math.min(150 * dpr, w * 0.28, h * 0.36);
+    ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#5be3a4';
+    ctx.beginPath(); ctx.arc(sx - r, sy, 14 * dpr, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx - r - 10 * dpr, sy - 10 * dpr); ctx.lineTo(sx - r + 10 * dpr, sy + 10 * dpr);
+    ctx.moveTo(sx - r + 10 * dpr, sy - 10 * dpr); ctx.lineTo(sx - r - 10 * dpr, sy + 10 * dpr); ctx.stroke();
+    ctx.fillStyle = '#5be3a4'; ctx.font = `600 ${12 * dpr}px Inter, sans-serif`; ctx.textAlign = 'center';
+    ctx.fillText('burn marker', sx - r, sy + 32 * dpr);
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.setLineDash([4 * dpr, 5 * dpr]);
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + Math.sin(S.ang) * r * 0.85, sy - Math.cos(S.ang) * r * 0.85); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  /** 3D descent: the scene renders behind; this canvas carries the site names, braking line and waypoint. */
+  function drawDescent3D(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number, dt: number, now: number, S: Sim) {
+    const d = S.d, ground = terrain.height(d.x), hAlt = Math.max(0, d.y - ground);
+    const thr = S.stage === 'descent' && !controls.paused && !assistDialog ? S.thr : 0;
+    const P = descent3d.current!.frame({ x: d.x, y: d.y, vx: d.vx, vy: d.vy, th: d.th, thrust: thr, chute: d.chute,
+      legs: S.stage === 'landed' ? 1 : Math.max(0, Math.min(1, (450 - hAlt) / 250)), shake: S.shake, landed: S.stage === 'landed', now }, Math.min(0.05, dt));
+    ctx.clearRect(0, 0, w, h);
+    if (S.stage === 'landed') return;
+    ctx.font = `600 ${11.5 * dpr}px Inter, sans-serif`; ctx.textAlign = 'center';
+    for (const f of terrain.features) {
+      const mid = (f.x0 + f.x1) / 2, a = P(mid, terrain.height(mid) + 4);
+      if (!a.visible || a.x < 0.04 || a.x > 0.96 || a.y < 0.12 || a.y > 0.95) continue;
+      const col = f.kind === 'ice' ? '#bfe6ff' : f.kind === 'hill' ? '#ffc46b' : '#5be3a4';
+      ctx.fillStyle = '#05090fb0'; const label = f.label.split(' — ')[0]; const tw = ctx.measureText(label).width + 14 * dpr;
+      ctx.fillRect(a.x * w - tw / 2, a.y * h - 26 * dpr, tw, 18 * dpr);
+      ctx.fillStyle = col; ctx.fillText(label, a.x * w, a.y * h - 13 * dpr);
+    }
+    if (waypoint) {
+      const a = P(waypoint.x, terrain.height(waypoint.x));
+      if (a.visible) { ctx.strokeStyle = '#5be3a4'; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.moveTo(a.x * w, a.y * h); ctx.lineTo(a.x * w, a.y * h - 30 * dpr); ctx.stroke();
+        ctx.fillStyle = '#5be3a4'; ctx.beginPath(); ctx.moveTo(a.x * w, a.y * h - 30 * dpr); ctx.lineTo(a.x * w + 14 * dpr, a.y * h - 25 * dpr); ctx.lineTo(a.x * w, a.y * h - 20 * dpr); ctx.fill(); }
+    }
+    if (assist && !hop && d.vy < -8) {
+      const bh = ground + brakingHeight(d.vy), l = P(d.x - 60, bh), r = P(d.x + 60, bh);
+      if (l.visible && l.y > 0.1 && l.y < 0.9) {
+        ctx.strokeStyle = '#a5ddff'; ctx.setLineDash([5 * dpr, 5 * dpr]); ctx.lineWidth = 1.2 * dpr;
+        ctx.beginPath(); ctx.moveTo(l.x * w, l.y * h); ctx.lineTo(r.x * w, r.y * h); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = '#d1ecff'; ctx.font = `${11 * dpr}px Inter, sans-serif`; ctx.textAlign = 'left';
+        ctx.fillText('Start braking', r.x * w + 6 * dpr, r.y * h + 4 * dpr);
+      }
+    }
   }
 
   function drawSpace(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number, now: number, S: Sim) {
@@ -1317,7 +1440,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = col;
-      ctx.fillText(f.label, Math.max(90 * dpr, Math.min(w - 90 * dpr, (Math.max(0, x0) + Math.min(w, x1)) / 2)), top - 6 * dpr);
+      ctx.fillText(opening ? f.label.split(' — ')[0] : f.label, Math.max(60 * dpr, Math.min(w - 60 * dpr, (Math.max(0, x0) + Math.min(w, x1)) / 2)), top - 6 * dpr);
     }
     // Predicted path with no thrust (assist modes): where we'd hit.
     if (assist && S.stage === 'descent') {
@@ -1543,7 +1666,8 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
 
   return (
     <div ref={deck} className={`screen prologue flight-screen${opening ? ' opening' : ''}`} role="region" aria-label="Landing flight" tabIndex={-1}>
-      <CanvasView draw={draw} />
+      {use3D && <div ref={host3d} className="scene3d" aria-hidden="true" />}
+      <CanvasView draw={draw} transparent={use3D} />
       <div className={`flight-caption-slot${coldOn ? ' cold-hidden' : ''}`} data-feedback-slot role="region" aria-label="Flight feedback" tabIndex={0} />
       {!opening && <div className="flight-view-label">{stage==='landed'?'Touchdown · local terrain':'Live flight · external guidance view · craft enlarged'}</div>}
       {coldOn && <ColdOpen t={hud.cold} onSkip={endCold} />}

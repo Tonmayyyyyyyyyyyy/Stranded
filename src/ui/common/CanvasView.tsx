@@ -21,6 +21,8 @@ export interface DrawArgs {
 
 interface Props {
   draw: (a: DrawArgs) => void;
+  /** Keep an alpha channel so a layer underneath shows through. */
+  transparent?: boolean;
   className?: string;
   onPointerDown?: (e: React.PointerEvent<HTMLCanvasElement>) => void;
   onPointerMove?: (e: React.PointerEvent<HTMLCanvasElement>) => void;
@@ -43,7 +45,7 @@ interface Props {
 }
 
 /** Device-pixel-ratio aware canvas that redraws every animation frame. */
-export function CanvasView({ draw, className = 'fill-canvas', maxFps = 60, cullWhenOffscreen = false, whilePaused = false, photoSource, photoLocation = 'Current observing site', photoConditions = 'Visible conditions at exposure', ...rest }: Props) {
+export function CanvasView({ draw, transparent = false, className = 'fill-canvas', maxFps = 60, cullWhenOffscreen = false, whilePaused = false, photoSource, photoLocation = 'Current observing site', photoConditions = 'Visible conditions at exposure', ...rest }: Props) {
   const lessonActivity = useContext(LessonCanvasContext);
   const ref = useRef<HTMLCanvasElement>(null);
   const drawRef = useRef(draw);
@@ -64,7 +66,7 @@ export function CanvasView({ draw, className = 'fill-canvas', maxFps = 60, cullW
 
   useEffect(() => {
     const canvas = ref.current!;
-    const ctx = canvas.getContext('2d', { alpha: false })!;
+    const ctx = canvas.getContext('2d', { alpha: !!transparent })!;
     let raf = 0;
     let last = lessonActivity ? 0 : presentationNow();
     let lastWall = performance.now();

@@ -1,0 +1,315 @@
+// The opening's descent and landing in 3D. The flight stays the 2D side-view
+// simulation: the ship moves in the plane z = 0 and the ground it can touch
+// is terrain.height(x) on that plane, built here exactly. Terrain behind
+// (z < 0) is decoration that rises into hills; terrain in front (z > 0)
+// falls away so it never hides the ship. Presentation only.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+export interface DescentLook {
+  height: (x: number) => number;
+  features: { x0: number; x1: number; kind: string }[];
+  ground: [string, string]; // lit, dark (CSS hex)
+  sky: [string, string, string]; // zenith, mid, horizon
+  sunAltitude: number; // rad
+  sunSide: number; // -1..1: sun to the left (-) or right (+) of the view
+  seed: number;
+  reducedMotion: boolean;
+}
+
+export interface DescentIn {
+  x: number; y: number; vx: number; vy: number; th: number; // ship state (m, m/s, rad; th clockwise from up)
+  thrust: number; // 0..1
+  chute: 'stowed' | 'open' | 'torn' | 'cut';
+  legs: number; // 0..1
+  shake: number;
+  landed: boolean;
+  now: number;
+}
+
+const BASE = import.meta.env.BASE_URL ?? './';
+const COLS = 220, ROWS = 90;
+
+function hash(x: number, z: number, s: number) {
+  const v = Math.sin(x * 12.9898 + z * 78.233 + s * 37.719) * 43758.5453;
+  return v - Math.floor(v);
+}
+function vnoise(x: number, z: number, s: number) {
+  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf);
+  const a = hash(xi, zi, s), b = hash(xi + 1, zi, s), c = hash(xi, zi + 1, s), d = hash(xi + 1, zi + 1, s);
+  return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
+}
+function fbm2(x: number, z: number, s: number) {
+  let a = 0.5, f = 1, t = 0;
+  for (let i = 0; i < 5; i++) { t += a * vnoise(x * f, z * f, s + i * 17); f *= 2.03; a *= 0.5; }
+  return t;
+}
+
+export class DescentScene3D {
+  readonly renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(42, 1, 0.5, 200000);
+  private composer: EffectComposer;
+  private terrain: THREE.Mesh;
+  private terrainGeo: THREE.BufferGeometry;
+  private built = { x: NaN, span: 0 };
+  private ship = new THREE.Group();
+  private body = new THREE.Group();
+  private legsDeployed: THREE.Object3D | null = null;
+  private legsStowed: THREE.Object3D | null = null;
+  private flame: THREE.Mesh;
+  private flameMat: THREE.ShaderMaterial;
+  private chute: THREE.Group;
+  private dust: THREE.Points;
+  private dustData: { p: THREE.Vector3; v: THREE.Vector3; life: number }[] = [];
+  private skyMat: THREE.ShaderMaterial;
+  private sunDir: THREE.Vector3;
+  private resizeObs: ResizeObserver;
+  private camAt = new THREE.Vector3();
+  private disposed = false;
+
+  constructor(private host: HTMLElement, private look: DescentLook) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.domElement.className = 'scene3d-canvas';
+    host.appendChild(this.renderer.domElement);
+
+    const alt = Math.max(0.06, look.sunAltitude);
+    this.sunDir = new THREE.Vector3((look.sunSide >= 0 ? 1 : -1) * Math.cos(alt) * 0.75, Math.max(0.35, Math.sin(alt)), 0.55 * Math.cos(alt)).normalize();
+    const sky = look.sky.map((c) => new THREE.Color(c));
+    this.skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: { uZ: { value: sky[0] }, uM: { value: sky[1] }, uH: { value: sky[2] }, uSun: { value: this.sunDir } },
+      vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader: `varying vec3 vD; uniform vec3 uZ; uniform vec3 uM; uniform vec3 uH; uniform vec3 uSun;
+        void main(){ float h = clamp(vD.y,0.,1.); vec3 c = mix(uH, uM, smoothstep(0.,.18,h)); c = mix(c, uZ, smoothstep(.18,.7,h));
+          float s = max(dot(vD, uSun), 0.); c += vec3(1.,.93,.8)*(pow(s, 900.)*6. + pow(s, 12.)*.25);
+          gl_FragColor = vec4(c,1.); }`,
+    });
+    const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(150000, 32, 16), this.skyMat);
+    skyMesh.frustumCulled = false;
+    this.scene.add(skyMesh);
+    this.scene.fog = new THREE.FogExp2(sky[2].clone().lerp(sky[1], 0.3), 0.00009);
+
+    const sun = new THREE.DirectionalLight(0xfff0dc, 3.0);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.near = 1; sun.shadow.camera.far = 400;
+    Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40 });
+    sun.shadow.bias = -0.0005;
+    this.scene.add(sun); this.scene.add(sun.target);
+    this.sunLight = sun;
+    this.scene.add(new THREE.HemisphereLight(sky[1], new THREE.Color(look.ground[0]), 1.1));
+
+    // Terrain: rebuilt around the ship as it moves and as the view widens.
+    this.terrainGeo = new THREE.BufferGeometry();
+    const n = (COLS + 1) * (ROWS + 1);
+    this.terrainGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    this.terrainGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    const idx: number[] = [];
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+      const a = r * (COLS + 1) + c, b = a + 1, d = a + COLS + 1, e = d + 1;
+      idx.push(a, b, d, b, e, d);
+    }
+    this.terrainGeo.setIndex(idx);
+    this.terrain = new THREE.Mesh(this.terrainGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, flatShading: false }));
+    this.terrain.receiveShadow = true;
+    this.terrain.frustumCulled = false;
+    this.scene.add(this.terrain);
+
+    // Ship.
+    this.scene.add(this.ship);
+    this.ship.add(this.body);
+    this.body.add(this.placeholder());
+    this.loadModel();
+    // Engine flame: a soft additive cone below the bell.
+    this.flameMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uI: { value: 0 }, uT: { value: 0 } },
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader: `varying vec2 vUv; uniform float uI; uniform float uT; void main(){ float along = 1.-vUv.y;
+        float flick = .85+.15*sin(uT*60.+vUv.x*20.); float a = pow(1.-along,1.5)*uI*flick;
+        vec3 c = mix(vec3(.75,.85,1.), vec3(1.,.55,.25), smoothstep(.0,.6,along)); gl_FragColor = vec4(c*a*1.4, a); }`,
+    });
+    const fg = new THREE.ConeGeometry(0.62, 6, 24, 1, true); fg.translate(0, -3 - 1.05, 0);
+    this.flame = new THREE.Mesh(fg, this.flameMat);
+    this.body.add(this.flame);
+    // Parachute: canopy plus lines.
+    this.chute = new THREE.Group();
+    const canopy = new THREE.Mesh(new THREE.SphereGeometry(9, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2.6),
+      new THREE.MeshStandardMaterial({ color: 0xe8783c, roughness: 0.8, side: THREE.DoubleSide }));
+    canopy.position.y = 22; canopy.castShadow = true;
+    const stripes = new THREE.Mesh(new THREE.SphereGeometry(9.05, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2.6),
+      new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.8, side: THREE.DoubleSide, transparent: true, alphaTest: 0.5,
+        alphaMap: (() => { const cv = document.createElement('canvas'); cv.width = 64; cv.height = 4; const g = cv.getContext('2d')!; for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#fff' : '#000'; g.fillRect(i * 8, 0, 8, 4); } return new THREE.CanvasTexture(cv); })() }));
+    stripes.position.y = 22;
+    this.chute.add(canopy, stripes);
+    const lineMat = new THREE.LineBasicMaterial({ color: 0xd8d8d0, transparent: true, opacity: 0.7 });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2, rr = 9 * Math.sin(Math.PI / 2.6);
+      const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 7, 0), new THREE.Vector3(Math.cos(a) * rr, 22 + 9 * Math.cos(Math.PI / 2.6), Math.sin(a) * rr)]);
+      this.chute.add(new THREE.Line(g, lineMat));
+    }
+    this.chute.visible = false;
+    this.ship.add(this.chute);
+    // Dust.
+    const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(1500 * 3), 3)); dg.setDrawRange(0, 0);
+    this.dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: new THREE.Color(look.ground[0]).lerp(new THREE.Color('#ffffff'), 0.25), size: 0.9, transparent: true, opacity: 0.55, depthWrite: false }));
+    this.dust.frustumCulled = false;
+    this.scene.add(this.dust);
+
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.5, 0.88));
+    this.composer.addPass(new OutputPass());
+    this.resizeObs = new ResizeObserver(() => this.resize());
+    this.resizeObs.observe(host);
+    this.resize();
+  }
+  private sunLight: THREE.DirectionalLight;
+
+  private placeholder() {
+    const pts: THREE.Vector2[] = [];
+    for (let i = 0; i <= 24; i++) { const z = (i / 24) * 6.7; const t = Math.max(0, (z - 0.95) / 6.25); pts.push(new THREE.Vector2(1.85 * Math.pow(Math.max(0, 1 - Math.pow(t, 1.75)), 0.7), z)); }
+    const g = new THREE.Group(); g.name = 'placeholder';
+    const m = new THREE.Mesh(new THREE.LatheGeometry(pts, 48), new THREE.MeshStandardMaterial({ color: 0xc8cbcd, roughness: 0.5 }));
+    m.castShadow = true; g.add(m); return g;
+  }
+  private loadModel() {
+    new GLTFLoader().load(`${BASE}models/kestrel.glb`, (gltf) => {
+      if (this.disposed) return;
+      const m = gltf.scene;
+      m.getObjectByName('HeatShield')?.removeFromParent();
+      this.legsDeployed = m.getObjectByName('LegsDeployed') ?? null;
+      this.legsStowed = m.getObjectByName('LegsStowed') ?? null;
+      m.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) { mesh.castShadow = true; mesh.receiveShadow = true; } });
+      this.body.getObjectByName('placeholder')?.removeFromParent();
+      this.body.add(m);
+    }, undefined, () => {});
+  }
+
+  private resize() {
+    const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
+    this.renderer.setSize(w, h, false); this.composer.setSize(w, h);
+    this.camera.aspect = w / h; this.camera.fov = w / h < 0.8 ? 58 : 42; this.camera.updateProjectionMatrix();
+  }
+
+  /** Height of the decorative ground at (x, z); exactly the flight's ground on z = 0. */
+  private groundAt(x: number, z: number) {
+    const h0 = this.look.height(x);
+    if (z > 0) return h0 - z * 0.12 - Math.max(0, z - 60) * 0.25; // falls gently away toward the camera
+    const back = -z;
+    const near = Math.min(1, back / 40); // small relief right behind the flight line
+    const far = Math.max(0, Math.min(1, (back - 250) / 1400)); // big hills only well behind it
+    const ramp = far * far * (3 - 2 * far);
+    const hills = Math.max(0, fbm2(x / 1400, back / 1400, this.look.seed) * 420 + 60) + fbm2(x / 220, back / 220, this.look.seed + 5) * 30;
+    return h0 + ramp * hills + near * fbm2(x / 35, back / 35, this.look.seed + 9) * 2.2 + near * (1 - ramp) * fbm2(x / 260, back / 260, this.look.seed + 2) * 12;
+  }
+
+  private build(cx: number, span: number) {
+    const pos = this.terrainGeo.getAttribute('position') as THREE.BufferAttribute;
+    const col = this.terrainGeo.getAttribute('color') as THREE.BufferAttribute;
+    const lit = new THREE.Color(this.look.ground[0]), dark = new THREE.Color(this.look.ground[1]);
+    const ice = new THREE.Color('#d7ecf7'), flat = lit.clone().lerp(new THREE.Color('#ffffff'), 0.08);
+    const tmp = new THREE.Color();
+    const depth = span * 3, front = Math.min(span * 0.25, 400);
+    for (let r = 0; r <= ROWS; r++) {
+      // Rows packed near z = 0 so the flight line is finely sampled.
+      const t = r / ROWS;
+      const z = t < 0.12 ? front * (1 - t / 0.12) : -depth * Math.pow((t - 0.12) / 0.88, 1.8);
+      for (let c = 0; c <= COLS; c++) {
+        const x = cx - span + (2 * span * c) / COLS;
+        const y = this.groundAt(x, z);
+        const i = r * (COLS + 1) + c;
+        pos.setXYZ(i, x, y, z);
+        const k = 0.5 + 0.5 * fbm2(x / 70, z / 70, this.look.seed + 3);
+        const big = 0.5 + 0.5 * fbm2(x / 600, z / 600, this.look.seed + 7);
+        tmp.copy(dark).lerp(lit, 0.35 + 0.45 * k + 0.2 * big);
+        const rise = Math.max(0, Math.min(1, (y - this.look.height(x)) / 300));
+        tmp.lerp(dark, rise * 0.35);
+        if (Math.abs(z) < 60) for (const f of this.look.features) {
+          if (x >= f.x0 && x <= f.x1) { if (f.kind === 'ice') tmp.lerp(ice, 0.75); else if (f.kind === 'flat') tmp.lerp(flat, 0.3); }
+        }
+        col.setXYZ(i, tmp.r, tmp.g, tmp.b);
+      }
+    }
+    pos.needsUpdate = true; col.needsUpdate = true;
+    this.terrainGeo.computeVertexNormals();
+    this.built = { x: cx, span };
+  }
+
+  /** Renders one frame and returns a projector from flight-plane (x, y) to screen (0..1). */
+  frame(f: DescentIn, dt: number) {
+    const t = f.now / 1000;
+    const ground = this.look.height(f.x);
+    const h = Math.max(0, f.y - ground);
+    // Camera distance grows with height; low down it closes in on the landing site.
+    const dist = Math.max(22, Math.min(9000, (h + 18) * 1.9));
+    const span = Math.max(260, dist * 2.4);
+    if (Number.isNaN(this.built.x) || Math.abs(f.x - this.built.x) > this.built.span * 0.35 || span > this.built.span * 1.6 || span < this.built.span * 0.45) this.build(f.x, span);
+
+    this.ship.position.set(f.x, f.y, 0);
+    this.ship.rotation.set(0, 0, -f.th);
+    // Like the 2D view, the craft is drawn larger high up so it stays readable; true size near the ground.
+    this.ship.scale.setScalar(Math.max(1, dist / 75));
+    this.body.rotation.y = 0.9;
+    this.body.position.y = 1.35 * Math.min(1, f.legs);
+    this.flameMat.uniforms.uI.value = f.thrust; this.flameMat.uniforms.uT.value = t;
+    this.flame.visible = f.thrust > 0.02;
+    this.flame.scale.set(1, 0.4 + 0.9 * f.thrust, 1);
+    this.chute.visible = f.chute === 'open';
+    if (this.chute.visible) this.chute.rotation.set(Math.sin(t * 0.7) * 0.05, 0, f.th + Math.sin(t * 0.9) * 0.06);
+    if (this.legsDeployed) this.legsDeployed.visible = f.legs > 0.5;
+    if (this.legsStowed) this.legsStowed.visible = f.legs <= 0.5;
+
+    // Dust near the ground under thrust, and a burst on touchdown.
+    if (f.thrust > 0.05 && h < 40) this.puff(f.x, ground, 6 + f.thrust * 14 * (1 - h / 40), 1);
+    this.stepDust(dt);
+
+    // Aim between the ship and the ground below it, so the landing site stays in view as we come down.
+    const aimY = f.y - Math.min(h * 0.4, dist * 0.16);
+    const want = new THREE.Vector3(f.x - dist * 0.1, aimY + dist * 0.2, dist * 0.98);
+    this.camera.position.lerp(want, this.camAt.lengthSq() === 0 ? 1 : Math.min(1, dt * 3));
+    const look = new THREE.Vector3(f.x, aimY, 0);
+    if (this.camAt.lengthSq() === 0) this.camAt.copy(look); else this.camAt.lerp(look, Math.min(1, dt * 4));
+    const k = this.look.reducedMotion ? 0 : f.shake * 0.4;
+    this.camera.position.x += k * Math.sin(t * 41); this.camera.position.y += k * Math.sin(t * 57);
+    this.camera.lookAt(this.camAt);
+    // Shadow camera follows the ship.
+    this.sunLight.position.copy(this.ship.position).addScaledVector(this.sunDir, 200);
+    this.sunLight.target.position.copy(this.ship.position);
+    (this.scene.fog as THREE.FogExp2).density = 0.5 / Math.max(3000, dist * 12);
+    this.composer.render(dt);
+    const cam = this.camera;
+    return (x: number, y: number, z = 0) => { const v = new THREE.Vector3(x, y, z).project(cam); return { x: (v.x + 1) / 2, y: (1 - v.y) / 2, visible: v.z < 1 }; };
+  }
+
+  puff(x: number, y: number, n: number, power: number) {
+    for (let i = 0; i < n && this.dustData.length < 1500; i++) {
+      const a = Math.random() * Math.PI * 2, s = (4 + Math.random() * 16) * power;
+      this.dustData.push({ p: new THREE.Vector3(x + (Math.random() - 0.5) * 3, y + 0.3, (Math.random() - 0.5) * 3), v: new THREE.Vector3(Math.cos(a) * s, Math.random() * 3 * power, Math.sin(a) * s), life: 1.4 + Math.random() * 1.6 });
+    }
+  }
+  private stepDust(dt: number) {
+    for (const d of this.dustData) { d.p.addScaledVector(d.v, dt); d.v.multiplyScalar(1 - 1.4 * dt); d.v.y -= 0.6 * dt; d.life -= dt; }
+    let w = 0; for (const d of this.dustData) if (d.life > 0) this.dustData[w++] = d; this.dustData.length = w;
+    const a = this.dust.geometry.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < w; i++) a.setXYZ(i, this.dustData[i].p.x, this.dustData[i].p.y, this.dustData[i].p.z);
+    a.needsUpdate = true; this.dust.geometry.setDrawRange(0, w);
+  }
+
+  dispose() {
+    this.disposed = true; this.resizeObs.disconnect(); this.composer.dispose(); this.renderer.dispose();
+    this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const mat = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose()); });
+    this.renderer.domElement.remove();
+  }
+}
