@@ -146,14 +146,14 @@
 .screen.prologue.opening .prologue-alert { z-index: 5; }
 /* Short landscape phones: compact choice card, no captions, smaller HUD. */
 @media (max-height: 450px) and (orientation: landscape) {
-  .power-choice { top: calc(52px + var(--safe-top, 0px)); padding: 6px 10px; width: min(520px, 70vw); }
+  .power-choice { top: calc(88px + var(--safe-top, 0px)); padding: 6px 10px; width: min(520px, 70vw); }
   .power-options { margin-top: 4px; }
   .power-options .btn { min-height: 0; padding: 6px 10px; }
   .power-options .btn span { display: none; }
   .screen.prologue.flight-screen.opening .flight-caption-slot { display: none; }
-  .screen.prologue.flight-screen.opening .prologue-echo { top: calc(48px + var(--safe-top, 0px)); padding: 4px 10px; font-size: 12.5px; }
+  .screen.prologue.flight-screen.opening .prologue-echo { top: calc(58px + var(--safe-top, 0px)); padding: 4px 10px; font-size: 12.5px; }
   .opening-hud { padding: 5px 10px; gap: 10px; }
   .oh-cell.big .oh-value { font-size: 18px; }
-  .pod-monitor { top: 34%; }
-  .timelapse { top: calc(84px + var(--safe-top, 0px)); }
+  .pod-monitor { top: 46%; }
+  .timelapse { top: calc(92px + var(--safe-top, 0px)); }
 }

@@ -909,6 +909,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       if (S.d.chute === 'stowed' && chuteAvailable(params, S.d) && dynPressure(params, S.d) < params.chuteMaxQ * 0.8 && h > 1200)
         if (!opening || S.stageT > 4) say('chute', opening ? 'Pressure’s in the green. Chute now.' : mars ? 'Chute pressure is in range. Use it now, then brake with the engine while you still have altitude.'
           : 'We’re slow enough for the parachute now. It saves fuel — but it won’t land us on its own.');
+      if (opening && S.d.vy < -6 && h < brakingHeight(S.d.vy) * 1.8 + 60 && controls.throttle === 0 && !S.rescued) say('brakecall', 'Throttle up. Hold ↑ or press Full.');
       if (S.launched && S.d.vy < 0 && h < 1500 && v > 60 && !S.rescued) say('slow', opening ? 'Slow down. Burn.' : 'The ground is coming up fast — burn to slow down.');
       if (S.launched && S.d.vy < 0 && h < 120 && Math.abs(S.d.vy) < 8 && !S.rescued) say('steady', opening ? `Upright. Under ${assist ? 5 : 4} metres a second.` : `Steady… keep the descent under ${assist ? 5 : 4} m/s and the ship upright.`);
       if (!hop && S.d.fuel < 0.2 * mode.landingDv && S.d.fuel > 0) say('lowfuel', mars ? 'Descent tank under 20%. Keep the ship upright so more thrust can slow your fall.' : 'Descent tank under 20%. Use the parachute if you still have it.');
@@ -1335,7 +1336,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     const scene = readFlightScene(deck.current,w,h);
     const mpp = Math.max(0.085 / dpr,(hAlt+22)/(.48*scene.height))/zoom;
     // Near the ground the camera drops so the landing site fills the view.
-    const shipY = scene.y + scene.height * (0.4 + 0.18*(1-Math.min(1,hAlt/400)));
+    const shipY = scene.y + scene.height * (0.4 + 0.18*(1-Math.min(1,hAlt/400)) + (opening && d.chute === 'open' && S.stage === 'descent' ? 0.12 : 0));
     const shipX = scene.x + scene.width/2;
     const X = (wx: number) => shipX + (wx - d.x) / mpp;
     const Y = (wy: number) => shipY - (wy - d.y) / mpp;
@@ -1441,7 +1442,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     for (const f of terrain.features) {
       const x0 = X(f.x0);
       const x1 = X(f.x1);
-      if (x1 < 0 || x0 > w) continue;
+      if (x1 < 0 || x0 > w || (opening && S.stage === 'landed')) continue;
       if (f.kind === 'ice') {
         ctx.fillStyle = 'rgba(220,240,255,0.7)';
         for (let px = Math.max(0, x0); px < Math.min(w, x1); px += step) {

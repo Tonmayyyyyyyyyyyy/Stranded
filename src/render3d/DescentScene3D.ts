@@ -293,7 +293,7 @@ export class DescentScene3D {
     this.stepDust(dt);
 
     // Aim between the ship and the ground below it, so the landing site stays in view as we come down.
-    const lift = f.chute === 'open' && !f.landed ? 6 * this.ship.scale.x : 0;
+    const lift = f.chute === 'open' && !f.landed ? 10 * this.ship.scale.x : 0;
     const aimY = f.y + lift - Math.min(h * 0.4, dist * 0.16);
     const pull = this.narrowView ? 1.45 : 1;
     const want = new THREE.Vector3(f.x - dist * 0.1, aimY + dist * 0.2 * pull, dist * 0.98 * pull + lift * 1.5);
