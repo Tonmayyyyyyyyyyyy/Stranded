@@ -176,11 +176,11 @@ export function stopAmbient() {
   timer = null;
   if (ctx) musicGain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
 }
-export function setRumble(level: number, tone = 0.3) {
+export function setRumble(level: number, tone = 0.3, caption = true) {
   const l = Number.isFinite(level) ? Math.max(0, Math.min(1, level)) : 0;
   const t = Number.isFinite(tone) ? Math.max(0, Math.min(1, tone)) : 0.3;
-  if (l > .01 && !engineCaption) feedback('Engine firing · vibration through the hull');
-  engineCaption = l > .01;
+  if (caption && l > .01 && !engineCaption) feedback('Engine firing · vibration through the hull');
+  engineCaption = caption && l > .01;
   if (!ac()) return;
   if (!engine && l > 0.001) engine = effects.engine(effectsGain);
   engine?.set(l, t);
@@ -226,6 +226,8 @@ export function prologueCue(cue: ScoreCue, level?: number) {
   if (level !== undefined) score.level = level;
   score.set(cue);
 }
+/** Pause holds the score where it is; resume carries on with the same cue. */
+export function pausePrologueScore(paused: boolean) { score?.pause(paused); }
 export function stopPrologueScore() {
   if (!score) return;
   const s = score;

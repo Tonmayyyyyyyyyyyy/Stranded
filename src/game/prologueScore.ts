@@ -194,6 +194,13 @@ export class PrologueScore {
     }
   }
 
+  private held = false;
+  pause(on: boolean) {
+    if (on === this.held) return;
+    this.held = on;
+    if (on) { if (this.timer) clearInterval(this.timer); this.timer = null; this.out.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.15); }
+    else { this.out.gain.setTargetAtTime(this.cue === 'silence' || this.cue === 'off' ? 0.0001 : 0.9, this.ctx.currentTime, 0.2); this.start(); }
+  }
   start() {
     if (this.timer) return;
     this.timer = setInterval(() => this.pump(), 30);
