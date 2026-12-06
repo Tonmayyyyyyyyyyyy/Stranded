@@ -4,7 +4,7 @@
 // (z < 0) is decoration that rises into hills; terrain in front (z > 0)
 // falls away so it never hides the ship. Presentation only.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { dotTexture, loadKestrel } from './kestrelModel';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -19,6 +19,7 @@ export interface DescentLook {
   sunSide: number; // -1..1: sun to the left (-) or right (+) of the view
   seed: number;
   reducedMotion: boolean;
+  onLost?: () => void;
 }
 
 export interface DescentIn {
@@ -28,10 +29,11 @@ export interface DescentIn {
   legs: number; // 0..1
   shake: number;
   landed: boolean;
+  /** Seconds since the heat shield separated (shown falling away for a few seconds). */
+  sinceShield: number;
   now: number;
 }
 
-const BASE = import.meta.env.BASE_URL ?? './';
 const COLS = 220, ROWS = 90;
 
 function hash(x: number, z: number, s: number) {
@@ -62,6 +64,7 @@ export class DescentScene3D {
   private body = new THREE.Group();
   private legsDeployed: THREE.Object3D | null = null;
   private legsStowed: THREE.Object3D | null = null;
+  private shield: THREE.Object3D | null = null;
   private flame: THREE.Mesh;
   private flameMat: THREE.ShaderMaterial;
   private chute: THREE.Group;
@@ -72,6 +75,7 @@ export class DescentScene3D {
   private resizeObs: ResizeObserver;
   private camAt = new THREE.Vector3();
   private disposed = false;
+  private narrowView = false;
 
   constructor(private host: HTMLElement, private look: DescentLook) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
@@ -80,8 +84,9 @@ export class DescentScene3D {
     this.renderer.toneMappingExposure = 1.15;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.className = 'scene3d-canvas';
+    this.renderer.domElement.addEventListener('webglcontextlost', () => look.onLost?.());
     host.appendChild(this.renderer.domElement);
 
     const alt = Math.max(0.06, look.sunAltitude);
@@ -145,25 +150,25 @@ export class DescentScene3D {
     this.body.add(this.flame);
     // Parachute: canopy plus lines.
     this.chute = new THREE.Group();
-    const canopy = new THREE.Mesh(new THREE.SphereGeometry(9, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2.6),
+    const canopy = new THREE.Mesh(new THREE.SphereGeometry(6.5, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2.6),
       new THREE.MeshStandardMaterial({ color: 0xe8783c, roughness: 0.8, side: THREE.DoubleSide }));
-    canopy.position.y = 22; canopy.castShadow = true;
-    const stripes = new THREE.Mesh(new THREE.SphereGeometry(9.05, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2.6),
+    canopy.position.y = 15; canopy.castShadow = true;
+    const stripes = new THREE.Mesh(new THREE.SphereGeometry(6.55, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2.6),
       new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.8, side: THREE.DoubleSide, transparent: true, alphaTest: 0.5,
         alphaMap: (() => { const cv = document.createElement('canvas'); cv.width = 64; cv.height = 4; const g = cv.getContext('2d')!; for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#fff' : '#000'; g.fillRect(i * 8, 0, 8, 4); } return new THREE.CanvasTexture(cv); })() }));
-    stripes.position.y = 22;
+    stripes.position.y = 15;
     this.chute.add(canopy, stripes);
     const lineMat = new THREE.LineBasicMaterial({ color: 0xd8d8d0, transparent: true, opacity: 0.7 });
     for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2, rr = 9 * Math.sin(Math.PI / 2.6);
-      const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 7, 0), new THREE.Vector3(Math.cos(a) * rr, 22 + 9 * Math.cos(Math.PI / 2.6), Math.sin(a) * rr)]);
+      const a = (i / 12) * Math.PI * 2, rr = 6.5 * Math.sin(Math.PI / 2.6);
+      const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 7, 0), new THREE.Vector3(Math.cos(a) * rr, 15 + 6.5 * Math.cos(Math.PI / 2.6), Math.sin(a) * rr)]);
       this.chute.add(new THREE.Line(g, lineMat));
     }
     this.chute.visible = false;
     this.ship.add(this.chute);
     // Dust.
     const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(1500 * 3), 3)); dg.setDrawRange(0, 0);
-    this.dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: new THREE.Color(look.ground[0]).lerp(new THREE.Color('#ffffff'), 0.25), size: 0.9, transparent: true, opacity: 0.55, depthWrite: false }));
+    this.dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: new THREE.Color(look.ground[0]).lerp(new THREE.Color('#ffffff'), 0.25), size: 2.2, map: dotTexture(), transparent: true, opacity: 0.5, depthWrite: false }));
     this.dust.frustumCulled = false;
     this.scene.add(this.dust);
 
@@ -185,28 +190,29 @@ export class DescentScene3D {
     m.castShadow = true; g.add(m); return g;
   }
   private loadModel() {
-    new GLTFLoader().load(`${BASE}models/kestrel.glb`, (gltf) => {
+    void loadKestrel().then((m) => {
       if (this.disposed) return;
-      const m = gltf.scene;
-      m.getObjectByName('HeatShield')?.removeFromParent();
+      const sh = m.getObjectByName('HeatShield');
+      if (sh) { sh.removeFromParent(); sh.traverse((o) => { const mm = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (mm?.isMeshStandardMaterial) { mm.emissive = new THREE.Color(1, 0.4, 0.12); mm.emissiveIntensity = 1.5; } }); this.shield = sh; this.scene.add(sh); sh.visible = false; }
       this.legsDeployed = m.getObjectByName('LegsDeployed') ?? null;
       this.legsStowed = m.getObjectByName('LegsStowed') ?? null;
       m.traverse((o) => { const mesh = o as THREE.Mesh; if (mesh.isMesh) { mesh.castShadow = true; mesh.receiveShadow = true; } });
       this.body.getObjectByName('placeholder')?.removeFromParent();
       this.body.add(m);
-    }, undefined, () => {});
+    }).catch(() => {});
   }
 
   private resize() {
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
     this.renderer.setSize(w, h, false); this.composer.setSize(w, h);
     this.camera.aspect = w / h; this.camera.fov = w / h < 0.8 ? 58 : 42; this.camera.updateProjectionMatrix();
+    this.narrowView = w / h < 0.8;
   }
 
   /** Height of the decorative ground at (x, z); exactly the flight's ground on z = 0. */
   private groundAt(x: number, z: number) {
-    const h0 = this.look.height(x);
-    if (z > 0) return h0 - z * 0.12 - Math.max(0, z - 60) * 0.25; // falls gently away toward the camera
+    const h0 = this.look.height(x + (z < 0 ? fbm2(x / 400, z / 400, this.look.seed + 6) * Math.min(1, -z / 30) * 160 : 0));
+    if (z > 0) return this.look.height(x + fbm2(x / 400, z / 400, this.look.seed + 4) * Math.min(1, z / 30) * 120) - z * 0.05; // falls gently away toward the camera
     const back = -z;
     const near = Math.min(1, back / 40); // small relief right behind the flight line
     const far = Math.max(0, Math.min(1, (back - 250) / 1400)); // big hills only well behind it
@@ -221,7 +227,7 @@ export class DescentScene3D {
     const lit = new THREE.Color(this.look.ground[0]), dark = new THREE.Color(this.look.ground[1]);
     const ice = new THREE.Color('#d7ecf7'), flat = lit.clone().lerp(new THREE.Color('#ffffff'), 0.08);
     const tmp = new THREE.Color();
-    const depth = span * 3, front = Math.min(span * 0.25, 400);
+    const depth = span * 3, front = span * 1.1;
     for (let r = 0; r <= ROWS; r++) {
       // Rows packed near z = 0 so the flight line is finely sampled.
       const t = r / ROWS;
@@ -266,8 +272,19 @@ export class DescentScene3D {
     this.flameMat.uniforms.uI.value = f.thrust; this.flameMat.uniforms.uT.value = t;
     this.flame.visible = f.thrust > 0.02;
     this.flame.scale.set(1, 0.4 + 0.9 * f.thrust, 1);
-    this.chute.visible = f.chute === 'open';
+    this.chute.visible = f.chute === 'open' && !f.landed;
     if (this.chute.visible) this.chute.rotation.set(Math.sin(t * 0.7) * 0.05, 0, f.th + Math.sin(t * 0.9) * 0.06);
+    if (this.shield) {
+      const st = f.sinceShield;
+      this.shield.visible = st >= 0 && st < 7;
+      if (this.shield.visible) {
+        const s = this.ship.scale.x;
+        this.shield.scale.setScalar(s);
+        this.shield.position.set(f.x - 1.2 * st * s, f.y - (0.8 * st + 1.6 * st * st) * s, -0.6 * st * s);
+        this.shield.rotation.set(0.9 * st, 0.3 * st, -f.th + 0.5 * st);
+        this.shield.traverse((o) => { const mm = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (mm?.isMeshStandardMaterial) mm.emissiveIntensity = Math.max(0, 1.5 - st * 0.4); });
+      }
+    }
     if (this.legsDeployed) this.legsDeployed.visible = f.legs > 0.5;
     if (this.legsStowed) this.legsStowed.visible = f.legs <= 0.5;
 
@@ -276,8 +293,10 @@ export class DescentScene3D {
     this.stepDust(dt);
 
     // Aim between the ship and the ground below it, so the landing site stays in view as we come down.
-    const aimY = f.y - Math.min(h * 0.4, dist * 0.16);
-    const want = new THREE.Vector3(f.x - dist * 0.1, aimY + dist * 0.2, dist * 0.98);
+    const lift = f.chute === 'open' && !f.landed ? 6 * this.ship.scale.x : 0;
+    const aimY = f.y + lift - Math.min(h * 0.4, dist * 0.16);
+    const pull = this.narrowView ? 1.45 : 1;
+    const want = new THREE.Vector3(f.x - dist * 0.1, aimY + dist * 0.2 * pull, dist * 0.98 * pull + lift * 1.5);
     this.camera.position.lerp(want, this.camAt.lengthSq() === 0 ? 1 : Math.min(1, dt * 3));
     const look = new THREE.Vector3(f.x, aimY, 0);
     if (this.camAt.lengthSq() === 0) this.camAt.copy(look); else this.camAt.lerp(look, Math.min(1, dt * 4));

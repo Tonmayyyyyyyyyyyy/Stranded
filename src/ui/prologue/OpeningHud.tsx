@@ -24,6 +24,7 @@ export interface OpeningHudProps {
   chute: 'stowed' | 'open' | 'torn' | 'cut';
   chuteReady: boolean;
   limit: number; // safe touchdown speed
+  brakeNow?: boolean;
   hold?: ReactNode; // the attitude-hold picker, when the stage has one
 }
 
@@ -97,7 +98,8 @@ export function OpeningHud(p: OpeningHudProps) {
           <svg viewBox="0 0 24 24" aria-hidden="true"><g transform={`rotate(${p.tilt} 12 12)`}><path d="M12 3l4 9h-3v9h-2v-9H8z" /></g></svg>
         </div>
         <div className="oh-cell"><span className="oh-label">Fuel</span><Bar value={p.fuel} tone={p.fuel < 0.2 ? 'red' : 'blue'} /></div>
-        {p.chute === 'stowed' && <span className={`oh-chip ${p.chuteReady ? 'go' : ''}`}>{p.chuteReady ? 'Chute ready' : 'Chute: too fast'}</span>}
+        {p.chute === 'stowed' && !p.brakeNow && <span className={`oh-chip ${p.chuteReady ? 'go' : ''}`}>{p.chuteReady ? 'Chute ready' : 'Chute: too fast'}</span>}
+        {p.brakeNow && <span className="oh-chip brake">Brake now</span>}
         {p.hold}
       </div>
     );

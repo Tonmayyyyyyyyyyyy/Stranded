@@ -140,6 +140,8 @@ interface Sim {
   blackout?: boolean;
   /** Opening only: the descent is running as a time-lapse. */
   timelapse?: boolean;
+  /** Opening only: seconds the time-lapse has been running (the label waits so taps don't flicker it). */
+  tl?: number;
   /** Opening only: seconds without steering input (stabilize hints). */
   idle?: number;
   /** Opening only: the pre-touchdown silence is on. */
@@ -241,7 +243,9 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   const host3d = useRef<HTMLDivElement>(null);
   const scene3d = useRef<PrologueScene3D | null>(null);
   const descent3d = useRef<DescentScene3D | null>(null);
-  const use3D = useMemo(() => opening && want3D(), [opening]);
+  const [lost3d, setLost3d] = useState(false);
+  const use3D = useMemo(() => opening && want3D(), [opening]) && !lost3d;
+  const drop3D = () => { scene3d.current?.dispose(); scene3d.current = null; descent3d.current?.dispose(); descent3d.current = null; setLost3d(true); };
   useEffect(() => {
     if (!use3D || !host3d.current) return;
     let live = true;
@@ -250,7 +254,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       try {
         scene3d.current = new PrologueScene3D(host3d.current, {
           planet: scenery.planet, air: mars ? '#e39a72' : '#78b8ff', airStrength: mars ? 0.8 : 1.15,
-          stars: starCatalog(sys.seed, 1600), seed: sys.seed, reducedMotion,
+          stars: starCatalog(sys.seed, 1600), seed: sys.seed, reducedMotion, onLost: () => setTimeout(drop3D),
         });
       } catch { scene3d.current = null; }
     });
@@ -333,7 +337,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           height: (x: number) => terrain.height(x), features: terrain.features,
           ground: mars ? ['#b0623f', '#3a231b'] : ['#8b7451', '#2c241a'],
           sky: mars ? ['#2b2538', '#a76e55', '#e2ae81'] : ['#152550', '#7b8fb0', '#e6bd8e'],
-          sunAltitude: sceneLighting.sunAltitude, sunSide: sceneLighting.screenX || -0.5, seed: sys.seed, reducedMotion,
+          sunAltitude: sceneLighting.sunAltitude, sunSide: sceneLighting.screenX || -0.5, seed: sys.seed, reducedMotion, onLost: () => setTimeout(drop3D),
         });
       } catch { descent3d.current = null; }
     });
@@ -371,6 +375,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
 
   const closeScan = () => {
     setScan(null);
+    if (opening) controls.pause(false);
     scanToggle.current?.focus({ preventScroll: true });
   };
   const openScan = () => {
@@ -452,7 +457,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         cold: S.cold ?? -1,
         st: S.stageT,
         blackout: !!S.blackout,
-        timelapse: !!S.timelapse,
+        timelapse: !!S.timelapse && (S.tl ?? 0) > 0.8,
         asking: S.power && !S.power.picked ? S.stageT - S.power.askedAt : -1,
         power: S.power?.picked ?? '',
         shake: S.shake,
@@ -474,7 +479,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       if (S.d.chute === 'torn') setLine('Chute’s gone. Engine only. Start braking early.');
       else {
         setLine('Chute’s good.');
-        queueLines([[S.stageT + 2.4, 'Green ground is flat. Drift toward it before you brake.']]);
+        queueLines([[S.stageT + 2.4, 'Flat ground below us. Keep her upright and brake in time.']]);
       }
       return;
     }
@@ -790,6 +795,9 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       setRumble(0.35 + 0.4 * Math.min(1, S.heat / 80 + 0.4), 0.8, !opening);
       if (S.alt <= ENTRY_BOTTOM) {
         S.blackout = false;
+        // The opening comes down over the flat plain, so a hands-off landing is good camp ground.
+        const plain = opening ? terrain.features.find((q) => q.kind === 'flat') : undefined;
+        if (plain) S.d = { ...S.d, x: plain.x0 + 600 };
         goStage('descent');
         // The heat shield drops away under us.
         S.shieldDrop = { x: S.d.x, y: S.d.y - 3, vx: S.d.vx * 0.9, vy: S.d.vy - 6, rot: 0 };
@@ -857,8 +865,10 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       const quietGate=quietDescentRate({requested:opening||coastRequest.current,stage:S.stage,height:h,vx:S.d.vx,vy:S.d.vy,tilt:S.d.th,spin:S.d.om,thrust:params.thrust,gravity:g,fuel:S.d.fuel,chute:S.d.chute,throttle:controls.throttle,steering,autonomous});
       // Opening: the quiet part under the chute runs as a time-lapse on its own, up to 16×,
       // easing back to real time well above the braking height. Same physics steps throughout.
-      const quietRate=opening?(quietGate===4?Math.max(1,Math.min(16,(h-600)/45)):1):quietGate;
+      const calmChute=S.d.chute==='open'&&!steering&&controls.throttle===0&&!autonomous&&S.d.vy<0&&Math.abs(S.d.vx)<12&&Math.abs(S.d.th)<.14&&Math.abs(S.d.om)<.08&&S.d.fuel>0;
+      const quietRate=opening?(calmChute?Math.max(1,Math.min(16,(h-260)/35)):1):quietGate;
       S.timelapse=opening&&quietRate>=2;
+      S.tl=S.timelapse?(S.tl??0)+dt:0;
       if(!opening&&coastRequest.current&&quietRate===1)setCoastPlayback(false);
       const speedUp = hop && S.echoFly && !S.rescued ? (h > 60 ? 4 : 2) : quietRate;
       if (hop && uu.throttle > 0 && S.d.fuel > 0 && hopStartedAt.current === null) hopStartedAt.current = S.d.t;
@@ -886,7 +896,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           say('liftoff', 'Liftoff. Lean towards the flag — not too far, or we’ll lose height. Cut the engine once we’re on our way, and save fuel for the landing.');
         }
       }
-      setRumble(S.thr * 0.7 + Math.min(0.3, Math.hypot(S.d.vx, S.d.vy) / 600), S.thr > 0 ? 0.3 : 0.7);
+      setRumble(S.thr * 0.7 + Math.min(0.3, Math.hypot(S.d.vx, S.d.vy) / 600), S.thr > 0 ? 0.3 : 0.7, !opening || S.thr > 0);
       // Dust kicked up near the ground.
       if (S.thr > 0 && h < 40) {
         for (let i = 0; i < 3; i++) S.dust.push({ x: S.d.x + (Math.random() - 0.5) * 6, y: ground + 1, vx: (Math.random() - 0.5) * 30, vy: Math.random() * 6, life: 1.5 });
@@ -1010,7 +1020,8 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     const d = S.d, ground = terrain.height(d.x), hAlt = Math.max(0, d.y - ground);
     const thr = S.stage === 'descent' && !controls.paused && !assistDialog ? S.thr : 0;
     const P = descent3d.current!.frame({ x: d.x, y: d.y, vx: d.vx, vy: d.vy, th: d.th, thrust: thr, chute: d.chute,
-      legs: S.stage === 'landed' ? 1 : Math.max(0, Math.min(1, (450 - hAlt) / 250)), shake: S.shake, landed: S.stage === 'landed', now }, Math.min(0.05, dt));
+      legs: S.stage === 'landed' ? 1 : Math.max(0, Math.min(1, (450 - hAlt) / 250)), shake: S.shake, landed: S.stage === 'landed',
+      sinceShield: S.stage === 'descent' && S.shieldDrop ? S.stageT : -1, now }, Math.min(0.05, dt));
     ctx.clearRect(0, 0, w, h);
     if (S.stage === 'landed') return;
     ctx.font = `600 ${11.5 * dpr}px Inter, sans-serif`; ctx.textAlign = 'center';
@@ -1030,15 +1041,6 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       const a = P(waypoint.x, terrain.height(waypoint.x));
       if (a.visible) { ctx.strokeStyle = '#5be3a4'; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.moveTo(a.x * w, a.y * h); ctx.lineTo(a.x * w, a.y * h - 30 * dpr); ctx.stroke();
         ctx.fillStyle = '#5be3a4'; ctx.beginPath(); ctx.moveTo(a.x * w, a.y * h - 30 * dpr); ctx.lineTo(a.x * w + 14 * dpr, a.y * h - 25 * dpr); ctx.lineTo(a.x * w, a.y * h - 20 * dpr); ctx.fill(); }
-    }
-    if (assist && !hop && d.vy < -8) {
-      const bh = ground + brakingHeight(d.vy), l = P(d.x - 60, bh), r = P(d.x + 60, bh);
-      if (l.visible && l.y > 0.1 && l.y < 0.9) {
-        ctx.strokeStyle = '#a5ddff'; ctx.setLineDash([5 * dpr, 5 * dpr]); ctx.lineWidth = 1.2 * dpr;
-        ctx.beginPath(); ctx.moveTo(l.x * w, l.y * h); ctx.lineTo(r.x * w, r.y * h); ctx.stroke(); ctx.setLineDash([]);
-        ctx.fillStyle = '#d1ecff'; ctx.font = `${11 * dpr}px Inter, sans-serif`; ctx.textAlign = 'left';
-        ctx.fillText('Start braking', r.x * w + 6 * dpr, r.y * h + 4 * dpr);
-      }
     }
   }
 
@@ -1884,6 +1886,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         gamma={hud.gamma} corridor={CORRIDOR} heat={hud.heat} altKm={sim.current.alt / 1000}
         alt={hud.alt} vs={hud.vs} hs={hud.hs} tilt={hud.tilt} fuel={hud.fuel} chute={hud.chute}
         chuteReady={chuteAvailable(params, sim.current.d)} limit={assist ? 5 : 4}
+        brakeNow={stage === 'descent' && hud.vs < -6 && hud.alt < brakingHeight(hud.vs) * 1.35 + 40}
         hold={(stage === 'deorbit' || stage === 'descent') && attitudePolicy.available && !assistedSteering ? (
           <label className="oh-hold"><span className="oh-label">Nose hold</span>
             <select aria-label="Attitude hold" value={attitude.hold} onChange={e => selectHold(e.currentTarget.value as AttitudeHold)}>

@@ -2,7 +2,7 @@
 // entry plasma. Presentation only. Every input comes from the 2D flight sim
 // (attitude angle, heat, altitude fraction, thrust); nothing here feeds back.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { dotTexture, loadKestrel } from './kestrelModel';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -18,6 +18,8 @@ export interface SceneLook {
   stars: CatalogStar[];
   seed: number;
   reducedMotion: boolean;
+  /** Called if the GPU drops the WebGL context, so the game can fall back to 2D. */
+  onLost?: () => void;
 }
 
 export interface FrameIn {
@@ -39,7 +41,6 @@ export interface FrameIn {
   now: number;
 }
 
-const BASE = import.meta.env.BASE_URL ?? './';
 const R = 9000; // planet radius in scene units (the ship is ~7 units tall)
 
 const noiseGLSL = /* glsl */ `
@@ -99,6 +100,7 @@ export class PrologueScene3D {
   private sunDir = new THREE.Vector3(-0.42, 0.2, -0.88).normalize();
   private camPos = new THREE.Vector3(4, 3, 33);
   private roll = 0;
+  private narrow = 1;
 
   constructor(private host: HTMLElement, private look: SceneLook) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
@@ -107,6 +109,7 @@ export class PrologueScene3D {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.domElement.className = 'scene3d-canvas';
+    this.renderer.domElement.addEventListener('webglcontextlost', () => look.onLost?.());
     host.appendChild(this.renderer.domElement);
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 80000);
 
@@ -242,12 +245,13 @@ export class PrologueScene3D {
     }
 
     // Sparks shed from the shield, and debris for the fold exit.
+    const dot = dotTexture();
     const mkPoints = (count: number, color: number, px: number) => {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
       g.setDrawRange(0, 0);
-      return new THREE.Points(g, new THREE.PointsMaterial({ color, size: px, sizeAttenuation: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      return new THREE.Points(g, new THREE.PointsMaterial({ color, size: px, map: dot, sizeAttenuation: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     };
-    this.sparks = mkPoints(400, 0xff9a4a, 2.0 * this.renderer.getPixelRatio());
+    this.sparks = mkPoints(400, 0xffa055, 4.5 * this.renderer.getPixelRatio());
     this.scene.add(this.sparks);
     this.debris = mkPoints(160, 0xffd2a0, 2.2 * this.renderer.getPixelRatio());
     this.scene.add(this.debris);
@@ -285,9 +289,8 @@ export class PrologueScene3D {
   }
 
   private loadModel() {
-    new GLTFLoader().load(`${BASE}models/kestrel.glb`, (gltf) => {
+    void loadKestrel().then((m) => {
       if (this.disposed) return;
-      const m = gltf.scene;
       const find = (name: string) => m.getObjectByName(name) ?? null;
       find('LegsDeployed')?.removeFromParent();
       find('Bell')?.removeFromParent();
@@ -304,7 +307,7 @@ export class PrologueScene3D {
       this.body.getObjectByName('placeholder')?.removeFromParent();
       this.body.add(m);
       this.model = m;
-    }, undefined, () => { /* keep the placeholder if the model can't load */ });
+    }).catch(() => { /* keep the placeholder if the model can't load */ });
   }
 
   private resize() {
@@ -315,6 +318,7 @@ export class PrologueScene3D {
     this.camera.aspect = w / h;
     // Keep the ship a similar size on tall phones.
     this.camera.fov = w / h < 0.8 ? 52 : 38;
+    this.narrow = w / h < 0.8 ? 1.75 : 1;
     this.camera.updateProjectionMatrix();
   }
 
@@ -381,7 +385,7 @@ export class PrologueScene3D {
     const target = entry ? new THREE.Vector3(-6, 3, 30) : f.stage === 'tumble' ? new THREE.Vector3(4, 2, 30) : new THREE.Vector3(0, 2, 32);
     if (f.timelapse) target.set(0, 9, 70);
     this.camPos.lerp(target, Math.min(1, dt * 1.6));
-    this.camera.position.set(this.camPos.x + k * Math.sin(t * 37), this.camPos.y + k * Math.sin(t * 53 + 1), this.camPos.z);
+    this.camera.position.set(this.camPos.x * this.narrow + k * Math.sin(t * 37), this.camPos.y + k * Math.sin(t * 53 + 1), this.camPos.z * this.narrow);
     this.camera.lookAt(0, entry ? 1.5 : 0.8, 0);
     this.bloom.strength = 0.5 + I * 0.5;
     this.composer.render(dt);
