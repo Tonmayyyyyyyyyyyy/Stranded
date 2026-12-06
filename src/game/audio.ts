@@ -6,6 +6,7 @@ import { isPresentationPaused } from './presentationPause';
 import { useGame, type Settings } from './store';
 import { sceneFor, scoreStep, STEP_SECONDS } from './score';
 import { Synth, type Cue, type Texture } from './synth';
+import { PrologueScore, type ScoreCue } from './prologueScore';
 
 export type Sfx = Cue;
 export const AUDIO_DEFAULTS = { musicVolume: 0.65, effectsVolume: 0.8 };
@@ -25,6 +26,7 @@ let unlocked = false;
 let engineCaption = false;
 let engine: ReturnType<Synth['engine']> | null = null;
 let unsubscribe: (() => void) | null = null;
+let score: PrologueScore | null = null;
 const lastCue = new Map<Cue, number>();
 let instrument: { kind: Texture; voice: ReturnType<Synth['texture']>; touched: number } | null = null;
 let instrumentTimer: ReturnType<typeof setInterval> | null = null;
@@ -118,7 +120,7 @@ function schedule() {
     const s = useGame.getState();
     const story = audibleStory();
     const scene = sceneFor(story ? s : { ...s, storyQueue: [] });
-    music.out.gain.setTargetAtTime(1.8 * (speechActive() ? 0.22 : story ? 0.38 : scene === 'focus' ? 0.7 : 1), ctx.currentTime, 0.25);
+    music.out.gain.setTargetAtTime(score ? 0 : 1.8 * (speechActive() ? 0.22 : story ? 0.38 : scene === 'focus' ? 0.7 : 1), ctx.currentTime, score ? 0.4 : 0.25);
     while (next < ctx.currentTime + 0.15) {
       scoreStep(scene, step++).forEach((n) => music.note(n, next));
       next += STEP_SECONDS;
@@ -210,3 +212,24 @@ export function disposeAudio() {
   lastCue.clear();
 }
 if (import.meta.hot) import.meta.hot.dispose(disposeAudio);
+
+/** The opening's dramatic score. It takes over the music bus until stopped. */
+export function startPrologueScore() {
+  const a = ac();
+  if (!a || score) return;
+  score = new PrologueScore(a, musicGain);
+  score.start();
+}
+export function prologueCue(cue: ScoreCue, level?: number) {
+  if (!score && cue !== 'off') startPrologueScore();
+  if (!score) return;
+  if (level !== undefined) score.level = level;
+  score.set(cue);
+}
+export function stopPrologueScore() {
+  if (!score) return;
+  const s = score;
+  score = null;
+  s.stop();
+  setTimeout(() => s.out.disconnect(), 1500);
+}
