@@ -41,6 +41,23 @@ const NAV: { screen: Screen; label: string; ico: IconName }[] = [
 ];
 
 export function Game() {
+  const [sceneHost,setSceneHost]=useState<HTMLDivElement|null>(null);
+  const gameRoot=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const root=gameRoot.current!;
+    const measure=()=>{
+      const height=Array.from(root.children).filter(el=>el.matches('.game-guide-slot,.echo,.game-feedback-slot,.nav')).reduce((sum,el)=>{
+        const style=getComputedStyle(el);
+        return sum+(style.display==='none'?0:el.getBoundingClientRect().height+parseFloat(style.marginTop||'0')+parseFloat(style.marginBottom||'0'));
+      },0);
+      root.style.setProperty('--game-underlay-h',`${height}px`);
+      root.style.setProperty('--game-overhead-h',`${root.querySelector('.game-hud-slot')?.getBoundingClientRect().height??0}px`);
+    };
+    const resize=new ResizeObserver(measure);
+    const observe=()=>{Array.from(root.children).forEach(el=>resize.observe(el));measure();};
+    const mutation=new MutationObserver(observe);mutation.observe(root,{childList:true});observe();
+    return()=>{resize.disconnect();mutation.disconnect();};
+  },[]);
   const firstDiscovery = useGame(s => s.firstDiscovery);
   const journeyDiscovery = useGame(s => s.journeyDiscovery);
   const screen = useGame((s) => s.screen);
@@ -90,11 +107,12 @@ export function Game() {
   }, []);
 
   return (
-    <div className={`screen game-screen${firstDiscovery ? " first-discovery-screen" : ""}${journeyDiscovery?' first-journey-screen':''}${tutorial?' has-school-guide':''}`}>
+    <div ref={gameRoot} className={`screen game-screen${firstDiscovery ? " first-discovery-screen" : ""}${journeyDiscovery?' first-journey-screen':''}${tutorial?' has-school-guide':''}`}>
+      <div className="game-scene-backdrop" ref={setSceneHost} aria-hidden={screen!=='hub'}/>
       <div className="game-hud-slot"><Hud onLaunchWindow={(at) => { setLaunchWindow(at); go('launch'); }} /></div>
       <div className="game-workspace" ref={workspace}>
       <Suspense fallback={<div className="panel panel-pad" role="status">Opening instrument…</div>}>
-      {screen === 'hub' && <Hub />}
+      {screen === 'hub' && <Hub sceneHost={sceneHost}/>}
       {screen === 'crew' && <Crew />}
       {screen === 'pendulum' && <Pendulum />}
       {screen === 'hill' && <Hill />}

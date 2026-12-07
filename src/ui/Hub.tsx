@@ -1,4 +1,5 @@
 import { Icon, type IconName } from './common/Icon';
+import { createPortal } from 'react-dom';
 import { CrewPresence } from './Crew';
 import { useMemo, useRef, useState } from 'react';
 import { Modal } from './common/widgets';
@@ -24,7 +25,7 @@ interface HubStation extends Station {
   screen: Screen;
 }
 
-export function Hub() {
+export function Hub({sceneHost}:{sceneHost?:HTMLDivElement|null}) {
   const [stationList,setStationList]=useState(false);
   const [labelMode, setLabelMode] = useState<'all' | 'contextual' | 'off'>('all');
   const sceneRef=useRef<HTMLDivElement>(null);
@@ -59,7 +60,7 @@ export function Hub() {
 
   return (
     <div className="screen camp-scene" ref={sceneRef}>
-      <CanvasView cullWhenOffscreen photoSource="Camp landscape" photoLocation={`Camp · ${(photoSite.lat / DEG).toFixed(3)}° latitude, ${(photoSite.lon / DEG).toFixed(3)}° longitude`}
+      {sceneHost&&createPortal(<CanvasView cullWhenOffscreen photoSource="Camp landscape" photoLocation={`Camp · ${(photoSite.lat / DEG).toFixed(3)}° latitude, ${(photoSite.lon / DEG).toFixed(3)}° longitude`}
         tabIndex={0} role="img" aria-label="Camp panorama. Left and right arrows turn the view; Tab selects a station."
         onKeyDown={e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); cam.current.az += (e.key === "ArrowLeft" ? -5 : 5) * DEG; } }}
         onPointerDown={(e) => {
@@ -81,16 +82,19 @@ export function Hub() {
           const ground = colors.ground;
           drawRocks(ctx, P, sys.seed, ground, scene.sunAltDeg, lighting);
           drawCampLight(ctx, P, 166 * DEG, scene.sunAltDeg);
-          const anchors=stations.map((st) => {
+          const rawAnchors=stations.map((st) => {
             const e = state.surface.economy;
             const station = st.kind === 'solar' && e ? { ...st, panelAngle: e.panelAngle ?? undefined, dust: e.dust } : st;
             const top = drawStation(ctx, P, station, ground, scene.sunAltDeg, now, lighting);
             return top && top.x>=-30*dpr && top.x<=w+30*dpr ? top : null;
           });
+          const origin=sceneRef.current?.getBoundingClientRect(),canvasOrigin=sceneHost.getBoundingClientRect();
+          const offsetX=(origin?.left??0)-canvasOrigin.left,offsetY=(origin?.top??0)-canvasOrigin.top;
+          const anchors=rawAnchors.map(p=>p?{...p,x:p.x-offsetX*dpr,y:p.y-offsetY*dpr}:null);
           // The label preference changes annotations only, never station access or scene geometry.
           const visible = anchors.map((anchor, i) => labelMode === 'all' || labelMode === 'contextual' && !!anchor && (stations[i].screen === next?.screen || stations[i].screen === 'sheet' || Math.abs(anchor.x - w / 2) < w * .17));
           const labeledAnchors = anchors.map((anchor, i) => visible[i] ? anchor : null);
-          const root=sceneRef.current, origin=root?.getBoundingClientRect();
+          const root=sceneRef.current;
           const obstacles=origin?Array.from(root?.parentElement?.querySelectorAll<HTMLElement>('.missions,.camp-controls')??[]).map(el=>{const r=el.getBoundingClientRect();return {x:r.x-origin.x,y:r.y-origin.y,width:r.width,height:r.height};}):[];
           const sizes=tagRefs.current.map(el=>({width:el?.offsetWidth??150,height:el?.offsetHeight??40}));
           const hud=root?.parentElement?.querySelector('.hud')?.getBoundingClientRect();
@@ -99,7 +103,7 @@ export function Hub() {
           placements.forEach((box,i)=>{
             const el=tagRefs.current[i],anchor=labeledAnchors[i];if(!el)return;
             el.style.visibility=box&&anchor?'visible':'hidden';el.style.pointerEvents=box&&anchor?'auto':'none';
-            if(box&&anchor){el.style.transform=`translate(${box.x}px,${box.y}px)`;ctx.strokeStyle='#a7c5db85';ctx.lineWidth=dpr;ctx.beginPath();ctx.moveTo((box.x+box.width/2)*dpr,(box.y+box.height)*dpr);ctx.lineTo(anchor.x,anchor.y);ctx.stroke();}
+            if(box&&anchor){el.style.transform=`translate(${box.x}px,${box.y}px)`;ctx.strokeStyle='#a7c5db85';ctx.lineWidth=dpr;ctx.beginPath();ctx.moveTo((box.x+box.width/2+offsetX)*dpr,(box.y+box.height+offsetY)*dpr);ctx.lineTo(anchor.x+offsetX*dpr,anchor.y+offsetY*dpr);ctx.stroke();}
           });
           // Ground fog at the bottom for depth.
           const fog = ctx.createLinearGradient(0, h * 0.75, 0, h);
@@ -108,7 +112,7 @@ export function Hub() {
           ctx.fillStyle = fog;
           ctx.fillRect(0, h * 0.75, w, h * 0.25);
         }}
-      />
+      />,sceneHost)}
       <div className="camp-controls" role="group" aria-label="Camp controls" tabIndex={0}>
       <div className="camp-toolbar panel"><label className="camp-label-choice"><Icon name="layers" size={16}/><span>Labels</span><select aria-label="Camp labels" value={labelMode} onChange={e=>setLabelMode(e.target.value as typeof labelMode)}><option value="all">All</option><option value="contextual">Nearby & next</option><option value="off">Off</option></select></label><button className="btn ghost camp-stations-open" onClick={()=>setStationList(true)}><Icon name="map" size={16}/>Camp stations · {stations.length}</button></div>
       <CrewPresence />

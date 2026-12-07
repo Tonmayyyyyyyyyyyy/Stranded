@@ -35,6 +35,7 @@ const challengeIcon: Record<ChallengeId, IconName> = { stopwatch:'clock', seeing
 export function Title() {
   const s = useGame();
   const [adventures,setAdventures]=useState(false);
+  const [more,setMore]=useState(false);
   const [setup, setSetup] = useState(false);
   const [how, setHow] = useState(false);
   const [atlas, setAtlas] = useState(false);
@@ -78,15 +79,18 @@ export function Title() {
           Your ship fell into an unknown star system. Measure it with your own hands, meet the crew, and plot a course home before the air runs out.
         </p>
         </header>
-        <nav className="menu title-menu" aria-label="Choose how to play">
-          <section className="title-menu-group title-journey" aria-labelledby="title-journey-heading">
-          <h2 id="title-journey-heading">Your journey</h2>
-          {canContinue && (
-            <ResumeButton className="btn primary big" label={inTutorial ? 'Continue Flight School' : 'Continue'} onResume={() => useGame.setState({ phase: s.resumePhase ?? 'play' })} />
-          )}
-          <button className={`btn big menu-primary-route ${canContinue ? '' : 'primary'}`} onClick={() => { setStartingJourney(true); setCampaign(true); }}>Start journey <Icon name="right" size={18}/></button>
-          <p className="title-route-note">Landing → camp → your first discovery.<br/>Meet the crew and begin the journey home.</p>
-          <button className="btn title-campaign" onClick={() => { setStartingJourney(false); setCampaign(true); }}>Campaign</button>
+        <nav className="title-primary-actions" aria-label="Begin your journey">
+          {canContinue ? <ResumeButton className="btn primary big" label={inTutorial ? 'Continue Flight School' : 'Continue'} onResume={() => useGame.setState({ phase: s.resumePhase ?? 'play' })} /> :
+            <button className="btn primary big" onClick={() => { setStartingJourney(true); setCampaign(true); }}>Start journey <Icon name="right" size={18}/></button>}
+          <button className="btn title-more-button" aria-haspopup="dialog" aria-expanded={more} onClick={()=>setMore(true)}>More <Icon name="menu" size={16}/></button>
+          <p className="title-route-note">Landing · camp · your first discovery</p>
+        </nav>
+        {more&&<Modal label="More ways to explore" className="title-more-modal" onClose={()=>setMore(false)}>
+          <h2>Choose your next horizon</h2><p className="muted">A journey home, a short adventure, or time to explore.</p>
+          <nav className="menu title-menu" aria-label="Choose how to play">
+          <section className="title-menu-group" aria-label="Your journey"><h2>Your journey</h2>
+          {canContinue&&<button className="btn" onClick={()=>{setStartingJourney(true);setCampaign(true);}}>Start journey</button>}
+          <button className="btn" onClick={()=>{setStartingJourney(false);setCampaign(true);}}>Campaign</button>
           </section>
           <section className="title-menu-group title-adventures" aria-labelledby="title-adventures-heading">
             <h2 id="title-adventures-heading"><Icon name="crew" size={17}/>Quick adventures</h2>
@@ -124,6 +128,7 @@ export function Title() {
           </div>
           </section>
         </nav>
+        </Modal>}
         <footer className="title-credits">
           Made by <span>Ibteeker Mahir Ishum</span> and <span>Tasdik Ahmed Tonmay</span>
         </footer>

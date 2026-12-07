@@ -576,8 +576,12 @@ export function Pendulum() {
 
 let hudPx = 0;
 export function hudHeight() {
-  // The game HUD now has its own row outside the instrument viewport.
-  if(document.querySelector('.game-hud-slot'))return 0;
+  // Reserve only the HUD area overlapping this instrument's actual viewport.
+  if(document.querySelector('.game-hud-slot')) {
+    const stage=document.querySelector('.pendulum-tool .tool-stage')?.getBoundingClientRect();
+    const hud=document.querySelector('.hud')?.getBoundingClientRect();
+    return stage&&hud&&hud.height>0?Math.max(0,hud.bottom+8-stage.top):0;
+  }
   if (!hudPx) hudPx = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hud-h')) || 70;
   return hudPx;
 }
