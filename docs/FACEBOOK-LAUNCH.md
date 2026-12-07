@@ -1,5 +1,28 @@
 # Facebook launch preparation
 
+## Homepage direction updated — 7 December 2026
+
+The user superseded the earlier point-7 decision to display every choice on
+the starting page. The quiet homepage now presents Start journey (Continue
+for an unfinished save) and More. All secondary choices remain in a grouped,
+scrollable More dialog, including starting another journey for returning
+players, Campaign, adventures, Flight School, instrument practice, single/Daily
+expeditions, Free Roam, records, notes and help. Saves, Access and both creator
+credits remain available. Nested dialogs use the existing focus/close behavior.
+
+The camp's real renderer now fills the viewport behind the HUD, guidance and
+navigation, with label coordinates translated back into their reserved control
+pane. Other active instruments extend behind the top HUD and lower dock with measured
+control insets. Flight School retains its reserved hands-on pane and Focus rig.
+No instrument readings, physics or save formats change.
+
+Repeatable checks: `scripts/check_home_redesign.py` covers compact-title
+choices, nested dialogs, focus restoration, full camp canvas bounds, station
+access and instrument/dock geometry at desktop, tablet, phone, enlarged-text
+phone and landscape sizes. `scripts/check_title_mobile.py` now checks the
+updated More flow, returning saves, conditional records and the actual assisted
+opening. These are responsive Chromium checks, not native-device evidence.
+
 ## Point 1 — link previews
 
 Agreed and implemented on 5 December 2026: camp at dusk, the current game's
