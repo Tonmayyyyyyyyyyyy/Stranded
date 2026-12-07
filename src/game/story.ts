@@ -7,7 +7,7 @@ export interface StoryLog { title: string; chapter: number; kind: 'scene' | 'jou
 export const SPEAKER: Record<Speaker, { name: string; cls: string }> = {
  echo: { name: 'ECHO', cls: 'blue' }, vale: { name: 'Commander Ira Vale', cls: 'amber' },
  ada: { name: 'Ada Okoye', cls: 'green' }, june: { name: 'June Halverson', cls: 'green' },
- tomas: { name: 'Tomas Rhee', cls: 'amber' }, mira: { name: 'Mira Sato · archived journal', cls: 'violet' },
+ tomas: { name: 'Saquibus Chariarius', cls: 'amber' }, mira: { name: 'Mira Sato · archived journal', cls: 'violet' },
  navigator: { name: 'You', cls: '' }, note: { name: '', cls: 'faint' },
 };
 export const STORY_CHOICES: Record<string, { prompt: string; options: { id: string; text: string; reply: string }[] }> = {
@@ -21,7 +21,7 @@ export const STORY_CHOICES: Record<string, { prompt: string; options: { id: stri
   { id: 'quiet', text: 'Somewhere I can stop keeping watch.', reply: 'I’ll take the first watch on Earth. You can sleep through it.' }] },
  echo: { prompt: 'What do you ask of ECHO?', options: [
   { id: 'audit', text: 'Keep the full record. We verify the next jump together.', reply: 'Originals, corrections, independent checks. I will keep all three.' },
-  { id: 'explain', text: 'Explain what changed before we continue.', reply: 'Automatic frame adoption is disconnected. Your measured origin is required. Tomas has checked the isolation.' },
+  { id: 'explain', text: 'Explain what changed before we continue.', reply: 'Automatic frame adoption is disconnected. Your measured origin is required. Saquibus has checked the isolation.' },
   { id: 'time', text: 'I need time. Keep working with the crew.', reply: 'Understood. You do not owe me an immediate answer.' }] },
  arrival: { prompt: 'Vale asks if that is Earth.', options: [
   { id: 'errorbars', text: 'Within my error bars.', reply: 'Good enough for me.' },
@@ -97,7 +97,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Tomas joins the engineering watch. He lays a cloth over the grit before opening the service panel."
+        "text": "Saquibus joins the engineering watch. He lays a cloth over the grit before opening the service panel."
       },
       {
         "who": "tomas",
@@ -163,7 +163,7 @@ export const LOGS: Record<string, StoryLog> = {
       },
       {
         "who": "vale",
-        "text": "Ada, Tomas, June, you. I keep checking the names. Tell me what you know, Navigator. A range is an answer."
+        "text": "Ada, Saquibus, June, you. I keep checking the names. Tell me what you know, Navigator. A range is an answer."
       },
       {
         "who": "tomas",
@@ -186,7 +186,7 @@ export const LOGS: Record<string, StoryLog> = {
       },
       {
         "who": "june",
-        "text": "There is a substance Tomas has agreed to label coffee."
+        "text": "There is a substance Saquibus has agreed to label coffee."
       }
     ]
   },
@@ -259,7 +259,7 @@ export const LOGS: Record<string, StoryLog> = {
       },
       {
         "who": "vale",
-        "text": "Tomas, I want a reserve after the clever bit."
+        "text": "Saquibus, I want a reserve after the clever bit."
       },
       {
         "who": "tomas",
@@ -278,7 +278,7 @@ export const LOGS: Record<string, StoryLog> = {
       },
       {
         "who": "vale",
-        "text": "ECHO can show us the records. Tomas can isolate the controller. You decide when the evidence is enough."
+        "text": "ECHO can show us the records. Saquibus can isolate the controller. You decide when the evidence is enough."
       },
       {
         "who": "ada",
@@ -1133,7 +1133,7 @@ export function resolveStory(id: string, s: GameState): StoryLog | null {
    if (fraction !== undefined && fraction < 100) lines.splice(1,0,{ who:'tomas',text:'The reserve gauge is nearly empty. The flight record can wait. Take a breath of home first.' });
    if (n?.choices.home === 'people') lines.push({ who:'vale',text:'You said home was the people waiting. There are people coming across the landing ground. I think some of them are running.' });
    if (n?.choices.home === 'quiet') lines.push({ who:'vale',text:'I promised you the first watch on Earth. Go to sleep. I’ve got it.' });
-   if (n?.pod === 'braced') lines.push({ who:'ada',text:'Last pod watch closed. Tomas, you can take the brace off now. Slowly. I’m keeping the label.' });
+   if (n?.pod === 'braced') lines.push({ who:'ada',text:'Last pod watch closed. Saquibus, you can take the brace off now. Slowly. I’m keeping the label.' });
    if (n?.pod === 'sealed') lines.push({ who:'vale',text:'That little repaired seal brought me a long way. Put it beside Mira’s bird.' });
    if (n?.objects.includes('sample-tray')) lines.push({ who:'june',text:'I labelled the Earth pebble after all. Under “collected by” I put all five names.' });
  }

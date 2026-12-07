@@ -132,7 +132,7 @@ export function archiveFailure(s: GameState, kind: string) {
     inference:'The attempt is retained. A rewind restores the earlier crew and resource state.', question:'Review the actual flight record before changing the plan.' }));
 }
 export const crewGoal = (s: GameState) => s.chapter === 9 ? 'Finish Mira’s transfer table with your measurements. Bring five people and her journal home.' : s.chapter === 8 ? 'Find an independent stellar origin. Verify the frame. Aim for the sky that leads home.' : 'Reach the next Halcyon cache. Restore the route and bring everyone home together.';
-export const objectLabel: Record<string,string> = { 'pod-board':'Ada’s pod telemetry', 'sample-tray':'June’s labelled core tray', 'coil-bench':'Tomas’s open coil housing', 'return-manifest':'Five names · return together', 'quiet-lamp':'Vale’s steady pod lamp', 'pod-brace':'The brace with Ada’s watch label', 'coil-restored':'Power coil restored' };
+export const objectLabel: Record<string,string> = { 'pod-board':'Ada’s pod telemetry', 'sample-tray':'June’s labelled core tray', 'coil-bench':'Saquibus’s open coil housing', 'return-manifest':'Five names · return together', 'quiet-lamp':'Vale’s steady pod lamp', 'pod-brace':'The brace with Ada’s watch label', 'coil-restored':'Power coil restored' };
 export function dutyNote(s: GameState, duty: Duty) {
   const person = s.narrative?.duties[duty];
   return person && crewAwake(s,person) ? `${CREW[person].name} supervises this repeat procedure. The same route, resource limits and stopping conditions apply.` : 'Automatic controller available. A crew watch can supervise repeats after your first field procedure.';

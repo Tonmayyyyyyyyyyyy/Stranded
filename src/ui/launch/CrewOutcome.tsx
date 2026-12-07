@@ -48,7 +48,7 @@ export function Homecoming({onDebrief}:{onDebrief:()=>void}) {
     </div>
     {s.outcome&&s.outcome.result.path?.length>1&&<RetainedFlightPath points={s.outcome.result.path}/>}
     <h2>Halcyon journal · delivered</h2><p>The original pages, Mira’s corrections and your annotations travel together. Her final camp record confirms that she died on Mars. The journey she left unfinished has reached home.</p>
-    {onFumes&&<p className="crew-note">Tomas reads the remaining reserve twice, closes the display, and puts both hands against the cabin wall. “Enough,” he says. “We brought enough.”</p>}
+    {onFumes&&<p className="crew-note">Saquibus reads the remaining reserve twice, closes the display, and puts both hands against the cabin wall. “Enough,” he says. “We brought enough.”</p>}
     <p>{s.narrative.choices.home==='people'?'Vale points out the approaching ground crew. “The people waiting under it. You were right.”':s.narrative.choices.home==='quiet'?'Vale takes the next watch. “You said you wanted somewhere you could stop. I’ve got this.”':'Vale looks toward the bright horizon. “When you’re ready, show me morning. I think we have time now.”'}</p>
     <div className="row surface-wrap"><button className="btn primary" onClick={()=>playLog('cache9')}>Sit with the crew</button>
       {s.arrival?.coordinate&&s.arrival.at!==undefined&&<button className="btn" onClick={()=>showLook(true)}>Look outside and take a photograph</button>}
