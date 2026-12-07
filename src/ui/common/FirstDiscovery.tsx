@@ -27,7 +27,7 @@ export function FirstDiscovery() {
     reflect: ['You have evidence to think about', 'Read the comparison below. Agreement supports this prediction under these conditions; disagreement is a reason to inspect the length, timing or model. You can revise and try again.'],
   }[p.stage];
   return <section className="panel panel-pad stack first-discovery" aria-label="Your first discovery">
-    <div className="row"><CrewPortrait who={p.stage === 'measure' ? 'tomas' : 'june'} size={48} /><span className="meter-label">{p.stage === 'measure' ? 'Tomas' : 'June'} · first discovery · {s.firstDiscovery ? 'unscored practice' : 'your expedition'}</span></div>
+    <div className="row"><CrewPortrait who={p.stage === 'measure' ? 'tomas' : 'june'} size={48} /><span className="meter-label">{p.stage === 'measure' ? 'Saquibus' : 'June'} · first discovery · {s.firstDiscovery ? 'unscored practice' : 'your expedition'}</span></div>
     <h2 ref={heading} tabIndex={-1}>{words[0]}</h2><p>{words[1]}</p>
     <button className="btn primary" onClick={() => focusAndReveal(document.querySelector(p.stage === 'predict' || p.stage === 'reflect' ? '[aria-label="Pendulum field trial"]' : '[aria-label="Length scale hairline in metres"]'))}>{p.stage === 'predict' ? 'Open the swing trial' : p.stage === 'reflect' ? 'Review my comparison' : 'Find the ruler'}</button>
     {p.baseline && <p className="callout tip">From your first kept baseline reading, a 1 kg payload would weigh approximately {p.baseline.value.toFixed(2)} N here. Its mass remains 1 kg. This uses your estimate of gravity; it is not an independent accuracy check. Gravity helps us understand the thrust needed to leave.</p>}

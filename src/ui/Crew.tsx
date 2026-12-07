@@ -117,7 +117,7 @@ function CabinKeepsakes() {
       <div className="row surface-wrap">{n.objects.map(o=><span key={o} className="cabin-label">{objectLabel[o]??o}</span>)}</div>
       <p className="muted">Pod coupling · {n.pod==='monitored'?'Ada is monitoring the original joint':n.pod==='sealed'?'replacement seal fitted':'brace fitted; closer medical watch'}.</p>
       {n.objects.includes('sample-tray')&&<p className="muted">June’s labelled samples are aboard.</p>}
-      {n.objects.includes('coil-bench')&&<p className="muted">Tomas’s coil housing · {n.objects.includes('coil-restored')?'restored':'open for inspection'}.</p>}
+      {n.objects.includes('coil-bench')&&<p className="muted">Saquibus’s coil housing · {n.objects.includes('coil-restored')?'restored':'open for inspection'}.</p>}
     </div>
   </section>;
 }
