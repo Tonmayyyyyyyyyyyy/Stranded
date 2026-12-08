@@ -6,7 +6,7 @@ export interface StoryLine { who: Speaker; text: string }
 export interface StoryLog { title: string; chapter: number; kind: 'scene' | 'journal' | 'discovery'; lines: StoryLine[]; choice?: string; recordedDay?: number }
 export const SPEAKER: Record<Speaker, { name: string; cls: string }> = {
  echo: { name: 'ECHO', cls: 'blue' }, vale: { name: 'Commander Toma Tabakova', cls: 'amber' },
- ada: { name: 'Ada Okoye', cls: 'green' }, june: { name: 'Freyr Hammer', cls: 'green' },
+ ada: { name: 'Akeem Salifu', cls: 'green' }, june: { name: 'Freyr Hammer', cls: 'green' },
  tomas: { name: 'Saquibus Chariarius', cls: 'amber' }, mira: { name: 'Mira Sato · archived journal', cls: 'violet' },
  navigator: { name: 'You', cls: '' }, note: { name: '', cls: 'faint' },
 };
@@ -78,7 +78,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "The first instrument record triggers the scheduled medical watch. Ada wakes, reads the pod telemetry, and checks the sensor against a second channel."
+        "text": "The first instrument record triggers the scheduled medical watch. Akeem wakes, reads the pod telemetry, and checks the sensor against a second channel."
       },
       {
         "who": "ada",
@@ -139,7 +139,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Tabakova joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",
@@ -159,11 +159,11 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Tabakova joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",
-        "text": "Ada, Saquibus, Freyr, you. I keep checking the names. Tell me what you know, Navigator. A range is an answer."
+        "text": "Akeem, Saquibus, Freyr, you. I keep checking the names. Tell me what you know, Navigator. A range is an answer."
       },
       {
         "who": "tomas",
@@ -178,7 +178,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Tabakova joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",
@@ -197,11 +197,11 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Tabakova joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",
-        "text": "I can wait for another observation. I would rather wait for the right one. Ada, keep the medical estimate separate from the launch estimate."
+        "text": "I can wait for another observation. I would rather wait for the right one. Akeem, keep the medical estimate separate from the launch estimate."
       },
       {
         "who": "ada",
@@ -216,7 +216,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Tabakova joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",
@@ -236,7 +236,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Tabakova joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",
@@ -255,7 +255,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Tabakova joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",
@@ -274,7 +274,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Tabakova joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",
@@ -293,7 +293,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Tabakova joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",

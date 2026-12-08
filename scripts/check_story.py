@@ -30,7 +30,7 @@ with sync_playwright() as p:
     page.wait_for_function('window.__game !== undefined')
     page.evaluate(START,4)
     expect(page.get_by_role('heading',name='The cabin',exact=True)).to_be_visible()
-    expect(page.get_by_role('img',name='Ada Okoye portrait',exact=True).first).to_be_visible()
+    expect(page.get_by_role('img',name='Akeem Salifu portrait',exact=True).first).to_be_visible()
     page.screenshot(path=str(OUT/'cabin-desktop.png'),full_page=True)
     before=page.evaluate('__game.getState().survival.parts')
     slider(page,'Pod thermal coupling',.68)

@@ -107,7 +107,7 @@ it('uses only local voices, keeps speech volume separate, and supports pause/sto
   const synth = { getVoices: () => [{ name: 'Cloud', voiceURI: 'remote', lang: 'en-US', localService: false }, { name: 'Local', voiceURI: 'local', lang: 'en-US', localService: true }], cancel: vi.fn(), pause: vi.fn(), resume: vi.fn(), speak: (u: typeof utterances[number]) => utterances.push(u) };
   vi.stubGlobal('speechSynthesis', synth); vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(public text: string) {} }); vi.stubGlobal('document', { hidden: false });
   useGame.setState({ settings: { ...original.settings, sound: true }, accessibility: { ...freshAccessibility(), speech: true, speechVoice: 'remote', speechVolume: .3 } });
-  expect(localVoices()).toHaveLength(1); speak('Ada. Our air reserve is steady.');
+  expect(localVoices()).toHaveLength(1); speak('Akeem. Our air reserve is steady.');
   expect(utterances[0].voice.localService).toBe(true); expect(utterances[0].volume).toBe(.3);
   pauseSpeech(); expect(synth.pause).toHaveBeenCalledOnce(); pauseSpeech(); expect(synth.resume).toHaveBeenCalledOnce();
   stopSpeech(); expect(speechState().active).toBe(false);

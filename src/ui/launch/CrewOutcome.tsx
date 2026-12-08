@@ -43,7 +43,7 @@ export function Homecoming({onDebrief}:{onDebrief:()=>void}) {
     <p className="muted">The Navigator and all four crewmates are accounted for. {s.arrival?.landing==='skipped'?'Arrival descent was skipped; no touchdown is reconstructed here.':s.arrival?`Arrival record · ${s.arrival.landing} landing.`:'The orbital arrival record is retained.'}</p>
     <div className="homecoming-keepsakes">
       {route&&<article><b>Your dispatched route</b><p>{s.foldJump?'Stellar fold':route.flyby?'Giant assist':'Direct transfer'} · {s.outcome?.cruise?`recorded cruise ${(s.outcome.cruise.elapsed/86400).toFixed(1)} Earth days`:`planned coast ${(route.tof/86400).toFixed(1)} Earth days`}. Your arrival record, observations and assistance remain together.</p></article>}
-      {s.narrative.pod!=='monitored'&&<article><b>Ada’s final pod watch</b><p>{s.narrative.pod==='sealed'?'The replacement seal is still fitted. Tabakova’s longer command watches are part of this journey.':'The fitted brace and closer medical watches brought Tabakova home. Ada keeps the repair label.'}</p></article>}
+      {s.narrative.pod!=='monitored'&&<article><b>Akeem’s final pod watch</b><p>{s.narrative.pod==='sealed'?'The replacement seal is still fitted. Tabakova’s longer command watches are part of this journey.':'The fitted brace and closer medical watches brought Tabakova home. Akeem keeps the repair label.'}</p></article>}
       {s.narrative.objects.includes('sample-tray')&&<article><b>Freyr’s sample tray</b><p>The labelled samples came home with their places and observations. All five names belong on the return manifest.</p></article>}
     </div>
     {s.outcome&&s.outcome.result.path?.length>1&&<RetainedFlightPath points={s.outcome.result.path}/>}
