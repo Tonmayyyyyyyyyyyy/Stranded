@@ -235,7 +235,7 @@ export function Rover() {
       </div>
 
       <div className="tool-side">
-        <ToolHeader title="Rover & parallax" sub={`Two sites, one instant: the ${what} shifts against the distant stars. The shift gives the distance.`} />
+        <ToolHeader practice="distance" practiceKey="dPar" title="Rover & parallax" sub={`Two sites, one instant: the ${what} shifts against the distant stars. The shift gives the distance.`} />
         <ScienceTask step={cap ? '3 · Compare the recorded pair' : driving ? '1 · Establish the baseline' : '2 · Capture a common instant'} action={cap ? 'Mark the same image centre in A and B' : driving ? 'Let the rover reach its station' : 'Choose a baseline, then take both images'} detail={cap ? 'Magnification changes the view, not the measured angular separation. Your manual marks determine the result.' : 'Both sites must have a usable view. The transverse component of your baseline sets the useful parallax scale.'} state={cap ? 'recorded' : undefined} />
         <SavedOuting useSite={setTarget} target={target} driving={driving} />
         <div className="panel panel-pad stack" data-tut="rover-drive">

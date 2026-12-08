@@ -878,7 +878,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
           <button className="btn small" onClick={() => {const live=useGame.getState();useGame.setState({screen:'map',surface:{...live.surface,outpost:live.surface.outpost && {...live.surface.outpost,active:false}}});}}>Return to surface map</button>
         </section>}
         <div className="science-optical-status"><ViewLabel kind="live">{clock.paused ? 'Held sky · expedition paused' : 'Live sky'}</ViewLabel><span>Ecliptic north ↑ · east ← in telescope</span></div>
-        <ToolHeader title="Observatory" sub={fieldSite || s.camp?.coordinate
+        <ToolHeader practice="sky" title="Observatory" sub={fieldSite || s.camp?.coordinate
           ? `Sky from ${fieldSite ? 'the outpost' : 'camp'} · ${fmt(Math.abs(sys.site.lat / DEG), 2)}° ${sys.site.lat < 0 ? 'S' : 'N'} · ${fmt(Math.abs(sys.site.lon / DEG), 2)}° ${sys.site.lon < 0 ? 'W' : 'E'}`
           : 'Tracker + telescope. Positions are measured against the background stars.'} />
         {tab === 'moon' && <button className="btn small" onClick={() => setMoonChartFocus(!moonChartFocus)}>{moonChartFocus ? 'Show sky beside the chart' : 'Focus on the moon chart'}</button>}
