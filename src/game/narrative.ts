@@ -113,7 +113,7 @@ export function echoMemory(s: GameState): string[] {
   const reviews = s.verificationHistory.filter(r => r.kind === 'evidence');
   if (reviews.length) lines.push(`We have ${reviews.length} saved evidence review${reviews.length === 1 ? '' : 's'}. They describe the observations that existed when you requested them.`);
   if (s.rewindsUsed) lines.push(`The archive retains ${s.rewindsUsed} earlier flight attempt${s.rewindsUsed === 1 ? '' : 's'}. The current crew and repair state belong to this checkpoint.`);
-  if (s.narrative.choices.report === 'quiet') lines.push('You sat quietly with Vale and left the written report within reach. I kept the report too.');
+  if (s.narrative.choices.report === 'quiet') lines.push('You sat quietly with Tabakova and left the written report within reach. I kept the report too.');
   if (s.narrative.findings.length) lines.push(`${s.narrative.findings.length} findings have observations and limits attached. I have kept the open questions.`);
   if (!lines.length) lines.push('I can keep your observations, decisions and corrections. I will not invent a memory to fill a gap.');
   return lines;
@@ -132,7 +132,7 @@ export function archiveFailure(s: GameState, kind: string) {
     inference:'The attempt is retained. A rewind restores the earlier crew and resource state.', question:'Review the actual flight record before changing the plan.' }));
 }
 export const crewGoal = (s: GameState) => s.chapter === 9 ? 'Finish Mira’s transfer table with your measurements. Bring five people and her journal home.' : s.chapter === 8 ? 'Find an independent stellar origin. Verify the frame. Aim for the sky that leads home.' : 'Reach the next Halcyon cache. Restore the route and bring everyone home together.';
-export const objectLabel: Record<string,string> = { 'pod-board':'Ada’s pod telemetry', 'sample-tray':'Freyr’s labelled core tray', 'coil-bench':'Saquibus’s open coil housing', 'return-manifest':'Five names · return together', 'quiet-lamp':'Vale’s steady pod lamp', 'pod-brace':'The brace with Ada’s watch label', 'coil-restored':'Power coil restored' };
+export const objectLabel: Record<string,string> = { 'pod-board':'Ada’s pod telemetry', 'sample-tray':'Freyr’s labelled core tray', 'coil-bench':'Saquibus’s open coil housing', 'return-manifest':'Five names · return together', 'quiet-lamp':'Tabakova’s steady pod lamp', 'pod-brace':'The brace with Ada’s watch label', 'coil-restored':'Power coil restored' };
 export function dutyNote(s: GameState, duty: Duty) {
   const person = s.narrative?.duties[duty];
   return person && crewAwake(s,person) ? `${CREW[person].name} supervises this repeat procedure. The same route, resource limits and stopping conditions apply.` : 'Automatic controller available. A crew watch can supervise repeats after your first field procedure.';

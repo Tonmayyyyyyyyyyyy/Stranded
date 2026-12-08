@@ -18,11 +18,11 @@ with sync_playwright() as p:
  page.get_by_role('button',name='Close',exact=True).last.click();page.reload();page.get_by_role('button',name='Crew adventures · nine short journeys').click();page.locator('.adventure-card').filter(has=page.get_by_role('heading',name='Last Light',exact=True)).click()
  assert page.evaluate("__game.getState().adventures.saves['last-light'].x")==stored['x']
  page.get_by_role('button',name='Save & return',exact=True).click()
- names=['The Ghost Signal','A Dawn for Vale','The Glass Garden','The Lantern Landing','The Quiet Grid','Under the Moving Shadow','The Drifting Recorder','The Blue Crossing']
+ names=['The Ghost Signal','A Dawn for Tabakova','The Glass Garden','The Lantern Landing','The Quiet Grid','Under the Moving Shadow','The Drifting Recorder','The Blue Crossing']
  for name in names:
   page.locator('.adventure-card').filter(has=page.get_by_role('heading',name=name,exact=True)).click()
   assert page.locator('.adventure-field').is_visible()
-  if name in ['A Dawn for Vale','The Lantern Landing']:page.screenshot(animations="disabled",path=str(root/(name.replace(' ','-')+'.png')))
+  if name in ['A Dawn for Tabakova','The Lantern Landing']:page.screenshot(animations="disabled",path=str(root/(name.replace(' ','-')+'.png')))
   page.get_by_role('button',name='Save & return',exact=True).click()
  page.set_viewport_size({'width':390,'height':844});page.screenshot(animations="disabled",path=str(root/'field-book-mobile.png'))
  page.locator('.adventure-card').filter(has=page.get_by_role('heading',name='The Ghost Signal',exact=True)).click()
