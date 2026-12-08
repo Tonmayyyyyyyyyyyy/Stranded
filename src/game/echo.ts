@@ -40,6 +40,10 @@ export const ECHO: Record<string, EchoLine> = {
     id: 'welcomeQuiet',
     text: 'Hello again, Navigator. ECHO online — arithmetic only, as you asked. The tools are around the camp; the plan is yours. I’ll speak up if the air runs low.',
   },
+  openSheet: {
+    id: 'openSheet',
+    text: 'Before we measure anything, open the Sheet. It shows every number we need to get home.',
+  },
   welcome: {
     id: 'welcome',
     text: 'Hello again, Navigator. I’m ECHO — what is left of me. Your missions are listed under Missions. Start with the pendulum rig next to the ship: let’s find out how heavy things are here.',

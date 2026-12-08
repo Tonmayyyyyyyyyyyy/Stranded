@@ -30,6 +30,7 @@ const Gnomon = lazy(() => import('./tools/Gnomon').then(module => ({ default: mo
 import { isCadetExpedition } from '../game/cadetGuidance';
 import { dialogOpen } from './common/dialogFocus';
 import { focusAndReveal } from './common/focus';
+import { sheetStepActive } from '../game/journeyGuide';
 
 const NAV: { screen: Screen; label: string; ico: IconName }[] = [
   { screen: 'hub', label: 'Camp', ico: 'camp' },
@@ -52,6 +53,7 @@ export function Game() {
   const economyReady = useGame(s => !!s.surface.economy);
   const legacyTask = useGame(s => s.surface.task);
   const stellar = useGame(s => s.chapter === 8);
+  const sheetStep = useGame(sheetStepActive);
   const [openStars, setOpenStars] = useState(false);
   const [launchWindow, setLaunchWindow] = useState<number | null>(null);
   const workspace=useRef<HTMLDivElement>(null);
@@ -89,6 +91,21 @@ export function Game() {
     checkMissions();
   }, []);
 
+  // Leaving the Sheet by any route counts as having seen its explanation.
+  const lastScreen = useRef(screen);
+  useEffect(() => {
+    const g = useGame.getState();
+    if (lastScreen.current === 'sheet' && screen !== 'sheet' && g.journeyDiscovery && !g.journeySheetSeen) g.set({ journeySheetSeen: true });
+    lastScreen.current = screen;
+  }, [screen]);
+  // First journey: ECHO points at the Sheet once; the prompt clears when it opens.
+  useEffect(() => {
+    if (!sheetStep) return;
+    const g = useGame.getState();
+    if (screen === 'sheet') { if (g.echo.some(l => l.id === ECHO.openSheet.id)) g.set({ echo: g.echo.filter(l => l.id !== ECHO.openSheet.id) }); }
+    else g.say(ECHO.openSheet);
+  }, [sheetStep, screen]);
+
   return (
     <div className={`screen game-screen${firstDiscovery ? " first-discovery-screen" : ""}${journeyDiscovery?' first-journey-screen':''}${tutorial?' has-school-guide':''}`}>
       <div className="game-hud-slot"><Hud onLaunchWindow={(at) => { setLaunchWindow(at); go('launch'); }} /></div>
@@ -119,7 +136,7 @@ export function Game() {
       <div className="game-feedback-slot" data-feedback-slot />
       {(!firstDiscovery || screen !== 'pendulum') && <nav className="nav panel" data-tut="nav" aria-label="Expedition stations">
         {NAV.filter(n => n.screen !== 'crew' || !tutorial && !freeRoam).map((n) => (
-          <button key={n.screen} data-tut={`nav-${n.label.toLowerCase()}`} aria-current={screen === n.screen ? 'page' : undefined} className={`btn ghost ${screen === n.screen ? 'active' : ''}`} onClick={() => { if (n.screen === 'observatory') setOpenStars(stellar); go(n.screen); }}>
+          <button key={n.screen} data-tut={`nav-${n.label.toLowerCase()}`} aria-current={screen === n.screen ? 'page' : undefined} className={`btn ghost ${screen === n.screen ? 'active' : ''}${sheetStep && n.screen === 'sheet' && screen !== 'sheet' ? ' quest' : ''}`} onClick={() => { if (n.screen === 'observatory') setOpenStars(stellar); go(n.screen); }}>
             <Icon className="ico" name={n.ico} size={21}/>
             {stellar && n.screen === 'launch' ? 'Fold' : n.label}
           </button>
