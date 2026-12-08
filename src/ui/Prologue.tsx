@@ -1084,7 +1084,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     const thr = S.stage === 'descent' && !controls.paused && !assistDialog ? S.thr : 0;
     const P = descent3d.current!.frame({ x: d.x, y: d.y, vx: d.vx, vy: d.vy, th: d.th, thrust: thr, chute: d.chute,
       legs: S.stage === 'landed' || opening ? 1 : Math.max(0, Math.min(1, (450 - hAlt) / 250)), shake: S.shake, landed: S.stage === 'landed',
-      sinceShield: S.stage === 'descent' && S.shieldDrop && !opening ? S.stageT : -1, cinematic: opening, cineT: S.stage === 'descent' ? S.stageT : 99, now }, Math.min(0.05, dt));
+      sinceShield: S.stage === 'descent' && S.shieldDrop && !opening ? S.stageT : -1, cinematic: opening, cineT: S.stage === 'descent' ? S.stageT : 99, storm: opening ? 0.8 : 0, now }, Math.min(0.05, dt));
     ctx.clearRect(0, 0, w, h);
     // The haze entry faded into clears over the first second, on the game clock.
     if (opening && S.stage === 'descent' && S.stageT < 1.5) drawCloud(ctx, w, h, 1 - smooth(S.stageT / 1.4), now / 1000 + 3 + S.stageT * 2.2);
