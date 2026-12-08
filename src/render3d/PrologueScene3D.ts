@@ -416,7 +416,10 @@ export class PrologueScene3D {
     // --- RCS: burn = nose pods forward; turning = side pods.
     // The burn's flames flicker per pod; the scale stays small (they are thrusters, not the main engine).
     this.burnJets.forEach((jet, i) => {
-      const on = f.stage === 'deorbit' && f.thrust > 0 ? 0.75 + 0.2 * Math.sin(t * 33 + i * 1.7) : 0;
+      // On while the burn is held, and kept lit through entry until the main engine takes over.
+      const keep = f.stage === 'entry' ? 1 - Math.max(0, Math.min(1, ((f.outro ?? 0) - 0.5) / 0.1)) : 0;
+      const level = f.stage === 'deorbit' && f.thrust > 0 ? 1 : keep;
+      const on = level > 0 ? level * (0.75 + 0.2 * Math.sin(t * 33 + i * 1.7)) : 0;
       jet.set(on, t + i);
     });
     this.rcsGlows.forEach((g, i) => {

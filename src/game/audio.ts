@@ -213,7 +213,20 @@ export function setRumble(level: number, tone = 0.3, caption = true) {
   if (!engine && l > 0.001) engine = effects.engine(effectsGain);
   engine?.set(l, t);
 }
+let thrusterVoice: ReturnType<Synth['thruster']> | null = null;
+/** Thruster hiss for the deorbit burn and attitude jets; 0 silences it. */
+export function setThrusters(level: number) {
+  const l = Number.isFinite(level) ? Math.max(0, Math.min(1, level)) : 0;
+  if (!ac()) return;
+  if (!thrusterVoice && l > 0.001) thrusterVoice = effects.thruster(effectsGain);
+  thrusterVoice?.set(l);
+}
+export function stopThrusters() {
+  thrusterVoice?.stop();
+  thrusterVoice = null;
+}
 export function stopRumble() {
+  stopThrusters();
   engineCaption = false;
   engine?.stop();
   engine = null;

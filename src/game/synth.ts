@@ -334,6 +334,45 @@ export class Synth {
       },
     };
   }
+  /** Cold-gas thrusters: a hissing jet with a fast, ragged flutter. */
+  thruster(destination: AudioNode) {
+    const c = this.ctx,
+      body = c.createBufferSource(),
+      band = c.createBiquadFilter(),
+      high = c.createBiquadFilter(),
+      flutter = c.createGain(),
+      gain = c.createGain(),
+      lfo = c.createOscillator(),
+      lfoGain = c.createGain();
+    body.buffer = this.noise;
+    body.loop = true;
+    band.type = 'bandpass'; band.frequency.value = 1400; band.Q.value = 0.7;
+    high.type = 'highpass'; high.frequency.value = 380;
+    flutter.gain.value = 0.75;
+    lfo.type = 'square'; lfo.frequency.value = 23; lfoGain.gain.value = 0.25;
+    lfo.connect(lfoGain).connect(flutter.gain);
+    gain.gain.value = 0;
+    body.connect(high).connect(band).connect(flutter).connect(gain).connect(destination);
+    body.start(); lfo.start();
+    let stopped = false;
+    return {
+      set: (level: number) => {
+        if (stopped) return;
+        const t = c.currentTime;
+        gain.gain.setTargetAtTime(level * 0.2, t, level > 0 ? 0.03 : 0.08);
+        band.frequency.setTargetAtTime(1100 + level * 900, t, 0.1);
+        lfo.frequency.setTargetAtTime(17 + level * 12, t, 0.1);
+      },
+      stop: () => {
+        if (stopped) return;
+        stopped = true;
+        gain.gain.setTargetAtTime(0, c.currentTime, 0.02);
+        const end = c.currentTime + 0.12;
+        lfo.stop(end); body.stop(end);
+        body.onended = () => [body, lfo, lfoGain, band, high, flutter, gain].forEach((n) => n.disconnect());
+      },
+    };
+  }
   stop() {
     this.active.forEach((s) => {
       s.stop();
