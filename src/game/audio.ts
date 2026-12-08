@@ -110,6 +110,17 @@ function ac() {
   return ctx;
 }
 
+/** The game tells the music whether it is night and how full the Sheet is. */
+let musicContext: () => { night: boolean; intensity: number } = () => ({ night: false, intensity: 0 });
+export function setMusicContext(probe: typeof musicContext) { musicContext = probe; }
+/** An instrument can ask for near-silence while a timing is running. */
+let hushProbe: (() => boolean) | null = null;
+export function setMusicHush(probe: (() => boolean) | null) { hushProbe = probe; }
+let lastScene = '';
+/** Evens out loudness between arrangements (the quieter moods have fewer voices). */
+const SCENE_LEVEL: Partial<Record<string, number>> = { field: 1.7, stargaze: 1.8, calm: 1.8, sheet: 1.7, focus: 1.6, planning: 1.35 };
+let fadeFrom = -Infinity;
+
 function schedule() {
   if (timer || !ctx) return;
   next = Math.max(next, ctx.currentTime + 0.03);
@@ -119,10 +130,17 @@ function schedule() {
     if (next < ctx.currentTime) next = ctx.currentTime + 0.02;
     const s = useGame.getState();
     const story = audibleStory();
-    const scene = sceneFor(story ? s : { ...s, storyQueue: [] });
-    music.out.gain.setTargetAtTime(score ? 0 : 1.8 * (speechActive() ? 0.22 : story ? 0.38 : scene === 'focus' ? 0.7 : 1), ctx.currentTime, score ? 0.4 : 0.25);
+    let context = { night: false, intensity: 0 };
+    try { context = musicContext(); } catch { /* keep the day arrangement */ }
+    const scene = sceneFor({ ...(story ? s : { ...s, storyQueue: [] }), night: context.night });
+    // Changing place: dip and rise over about two seconds instead of a hard cut.
+    if (scene !== lastScene) { if (lastScene) fadeFrom = ctx.currentTime; lastScene = scene; }
+    const fade = Math.min(1, Math.max(0.15, (ctx.currentTime - fadeFrom) / 2));
+    const hushed = !!hushProbe?.();
+    const base = speechActive() ? 0.22 : story ? 0.38 : hushed ? 0.06 : SCENE_LEVEL[scene] ?? 1;
+    music.out.gain.setTargetAtTime(score ? 0 : 1.8 * base * fade, ctx.currentTime, score ? 0.4 : hushed ? 0.5 : 0.25);
     while (next < ctx.currentTime + 0.15) {
-      scoreStep(scene, step++).forEach((n) => music.note(n, next));
+      scoreStep(scene, step++, context.intensity).forEach((n) => music.note(n, next));
       next += STEP_SECONDS;
     }
   };
