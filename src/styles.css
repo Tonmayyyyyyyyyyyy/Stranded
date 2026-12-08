@@ -2024,3 +2024,16 @@ canvas.adventure-field { max-width:720px; max-height:none; margin-inline:auto; }
 /* With the camp guide card at the bottom, ECHO speaks from the top instead. */
 .game-screen.full-bleed.full-bleed:has(.camp-guide-slot>.missions)>.echo { top:calc(var(--hud-h) + var(--safe-top) + 4px); bottom:auto; }
 .game-screen.full-bleed.full-bleed:has(.camp-guide-slot>.missions)>.game-feedback-slot { bottom:calc(var(--nav-h,76px) + var(--guide-h,0px) + 12px); }
+
+/* Crew briefing after landing */
+.crew-briefing { background:#04070f; cursor:pointer; }
+.crew-briefing-canvas { position:absolute; inset:0; }
+.crew-briefing-top { position:absolute; top:calc(10px + var(--safe-top)); left:12px; right:12px; display:flex; justify-content:space-between; align-items:center; gap:10px; z-index:2; }
+.crew-briefing-top .meter-label { color:#9fb2c6; }
+.crew-briefing-line { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(14px + var(--safe-bottom)); width:min(720px,calc(100% - 20px)); display:flex; gap:14px; align-items:flex-start; padding:14px 16px; z-index:2; cursor:default; }
+.crew-briefing-words { flex:1; min-width:0; }
+.crew-briefing-name { font-family:var(--display); font-weight:700; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--blue); }
+.crew-briefing-words p { margin:4px 0 10px; font-size:16px; line-height:1.5; display:grid; }
+.crew-briefing-words p>span { grid-area:1/1; }
+.crew-briefing-words p>.message-size { visibility:hidden; }
+@media (max-width:600px) { .crew-briefing-line { gap:10px; padding:12px; } .crew-briefing-words p { font-size:15px; } .crew-briefing-line .crew-portrait { width:52px; height:52px; } }

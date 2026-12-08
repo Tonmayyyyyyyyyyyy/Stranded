@@ -620,6 +620,8 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     if (s.settings.freeRoam) { useGame.setState({ camp: campAt(x, 'skipped'), phase: 'play', screen: 'hub', storyQueue: [], echo: [] }); return; }
     if (!later) unlockLog('fall', false);
     useGame.setState({ camp: campAt(x, 'skipped') });
+    // Skipping the flight still keeps the crew's briefing: the plan is the story's starting point.
+    if (!later && s.chapter === 1) { useGame.setState({ phase: 'intro' }); return; }
     beginPlay();
     const b = later ? chapterOf(s.chapter).briefing : null;
     if (b) unlockLog(b);
