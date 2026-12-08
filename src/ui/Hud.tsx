@@ -31,6 +31,7 @@ import { flareAt } from '../engine/flares';
 import { AudioSettings } from './common/AudioSettings';
 import { EventMenu } from './common/EventMenu';
 import { isCadetExpedition } from '../game/cadetGuidance';
+import { ScreenInfoButton } from './common/ScreenInfo';
 
 export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }) {
   const t = useGameTime(6);
@@ -191,6 +192,7 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
             </div>
           </div>
         </div>
+        {!s.tutorial.active && <ScreenInfoButton />}
         <button className="panel hud-block btn" onClick={() => setMenu(true)} aria-label="Menu">
           <Icon name="menu"/>
         </button>

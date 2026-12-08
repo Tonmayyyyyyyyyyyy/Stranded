@@ -1927,3 +1927,74 @@ canvas.adventure-field { max-width:720px; max-height:none; margin-inline:auto; }
   .obs-fov .sky-pan { display:none; }
   .obs-fov .obs-identify { min-height:40px; padding-block:6px; }
 }
+
+/* Full-bleed game screen: the workspace fills the window; HUD, nav, ECHO, notices
+   and the camp guide float above it. Tool layouts get the real HUD and nav sizes. */
+.game-screen.full-bleed.full-bleed { display:block; }
+.game-screen.full-bleed.full-bleed>.game-workspace { position:absolute; inset:0; --hud-h:inherit; --safe-top:inherit; z-index:1; }
+.game-screen.full-bleed.full-bleed>.game-hud-slot { position:absolute; left:0; right:0; top:0; z-index:20; pointer-events:none; }
+.game-screen.full-bleed.full-bleed>.game-hud-slot .hud>* { pointer-events:auto; }
+.game-screen.full-bleed.full-bleed>.nav { position:absolute; margin:0; left:50%; transform:translateX(-50%); bottom:calc(8px + var(--safe-bottom)); z-index:20; }
+.game-screen.full-bleed.full-bleed>.echo { position:absolute; margin:0; left:50%; transform:translateX(-50%); top:auto; bottom:calc(var(--nav-h,76px) + 4px); z-index:30; }
+.game-screen.full-bleed.full-bleed>.game-feedback-slot { position:absolute; left:8px; right:8px; bottom:calc(var(--nav-h,76px) + 4px); z-index:29; pointer-events:none; }
+.game-screen.full-bleed.full-bleed>.game-feedback-slot>* { pointer-events:auto; }
+.game-screen.full-bleed.full-bleed>.game-guide-slot { position:absolute; z-index:19; right:12px; width:min(360px,calc(100% - 24px)); bottom:calc(var(--nav-h,76px) + 6px); max-height:min(40dvh,300px); overflow:auto; }
+.game-screen.full-bleed.full-bleed>.game-guide-slot>.missions { margin:0; }
+@media (max-width:860px) {
+  .game-screen.full-bleed.full-bleed>.nav { left:6px; right:6px; transform:none; }
+  .game-screen.full-bleed.full-bleed>.game-guide-slot { left:8px; right:8px; width:auto; }
+}
+/* Tools inside the full-bleed workspace: sides clear the nav; bottom overlays too. */
+.full-bleed .game-workspace .tool-side { padding-bottom:calc(var(--nav-h,76px) + 8px); scroll-padding-bottom:calc(var(--nav-h,76px) + 8px); }
+@media (min-width:861px),(max-height:520px) { .full-bleed .game-workspace .stage-bottom { bottom:calc(var(--nav-h,76px) + 8px); } }
+.full-bleed .camp-controls { top:calc(var(--hud-h) + var(--safe-top) + 4px); }
+@media (min-width:861px),(max-height:520px) {
+  .full-bleed :is(.worksheet-diagram-region,.worksheet-quantity-list,.planner-empty-state,.probe-chart-region,.surface-survey-stage) { bottom:calc(var(--nav-h,76px) + 8px); }
+}
+.full-bleed .shadow-screen { padding-bottom:calc(var(--nav-h,76px) + 12px); }
+.full-bleed .game-workspace .screen.scroll,.full-bleed .game-workspace .pendulum-tool { padding-bottom:calc(var(--nav-h,76px) + 12px); }
+
+/* The "i" button and its panel. */
+.screen-info { position:relative; display:flex; }
+.screen-info-button { width:42px; justify-content:center; padding:0!important; font-family:Georgia,serif; font-style:italic; font-weight:700; font-size:19px; color:#dfe8ee; }
+.screen-info-button.on { background:#244865!important; border-color:#8eb6cf; }
+.screen-info-panel { position:absolute; top:calc(100% + 6px); right:0; width:min(360px,calc(100vw - 16px)); z-index:60; display:flex; flex-direction:column; gap:10px; text-align:left; }
+.screen-info-head { align-items:center; gap:10px; }
+.screen-info-head>div { flex:1; min-width:0; }
+.screen-info-head h2 { font-size:17px; margin:0; }
+.screen-info-panel ul { margin:0; padding-left:18px; display:grid; gap:5px; font-size:14px; line-height:1.45; }
+.screen-info-next { border-top:1px solid var(--panel-border); padding-top:8px; display:grid; gap:6px; }
+.screen-info-next p { margin:0; font-size:14px; }
+.screen-info-next .btn { justify-self:start; }
+@media (max-width:600px) { .screen-info-button { width:36px; font-size:17px; } .screen-info-panel { position:fixed; left:8px; right:8px; width:auto; top:calc(var(--hud-h) + var(--safe-top)); } }
+@media (pointer:coarse) { .screen-info-button { min-width:40px; } }
+@media (max-width:600px) {
+  .hud .hud-life { display:none; }
+  .hud .hud-time .compact-life { display:block!important; font-size:10px; color:#bdcddc; white-space:nowrap; }
+  .hud .warp { margin-right:auto; }
+}
+@media (max-width:600px) {
+  .hud .warp .btn.icon { min-width:34px; width:34px; }
+  .hud .warp .rate { min-width:46px; }
+  .hud .hud-ready { min-width:38px; }
+}
+/* Guide glow: one yellow cue for "go here next", wherever guidance is on. */
+@keyframes guide-glow { 0%,100% { box-shadow:0 0 6px rgba(255,196,107,.35); } 50% { box-shadow:0 0 22px rgba(255,196,107,.9); } }
+.nav .btn.quest,.camp-discovery-go,.sheet-intro .btn.primary,.quest-pulse,.guide-glow,.hotspot .tag.next { border-color:var(--amber)!important; animation:guide-glow 1.6s ease-in-out infinite; }
+.hotspot .tag.next { background:rgba(40,30,10,.88); color:#fff3dd; }
+.nav .btn.quest { background:rgba(255,196,107,.14); }
+@media (prefers-reduced-motion:reduce) { .nav .btn.quest,.camp-discovery-go,.sheet-intro .btn.primary,.quest-pulse,.guide-glow,.hotspot .tag.next { animation:none; box-shadow:0 0 14px rgba(255,196,107,.75); } }
+/* Shared tool cleanup: one-line headers, short task cards on small screens. */
+.tool-header { padding:8px 12px; }
+.tool-header h2 { font-size:16px; margin:0; }
+.tool-header>.muted { font-size:12px!important; margin-top:2px; }
+@media (max-width:860px) { .tool-header>.muted { display:none; } .science-task p { display:none; } .science-task { padding:8px 12px; } }
+@media (max-width:860px) and (min-height:521px) {
+  .full-bleed .game-workspace .pendulum-tool { grid-template-rows:minmax(calc(380px + var(--hud-h) + var(--safe-top)),66dvh) auto; }
+}
+@media (max-height:520px) and (min-width:600px) {
+  .game-screen.full-bleed.full-bleed>.nav { left:50%; right:auto; transform:translateX(-50%); padding:3px; gap:2px; bottom:calc(4px + var(--safe-bottom)); }
+  .game-screen.full-bleed.full-bleed>.nav .btn { min-height:40px; min-width:58px; padding:2px 6px; font-size:10px; flex:none; }
+  .game-screen.full-bleed.full-bleed>.game-guide-slot { left:auto; right:8px; width:min(340px,45%); }
+}
+@media (max-height:520px) and (min-width:600px) { .game-screen.full-bleed.full-bleed>.game-guide-slot { left:8px; right:auto; } }

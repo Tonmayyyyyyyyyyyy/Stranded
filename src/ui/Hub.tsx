@@ -8,15 +8,13 @@ import { auroraStorm } from '../engine/aurora';
 import { auroraView } from '../game/auroraWatch';
 import { clock } from '../game/clock';
 import { activeMission } from '../game/missions';
-import { useMode } from '../game/modes';
-import { isCadetExpedition } from '../game/cadetGuidance';
 import { currentWorld } from '../game/sim';
 import { useGame, type Screen } from '../game/store';
 import { paintSky } from '../render/paint';
 import { drawCampLight, drawRocks, drawStation, type Station, type StationKind } from '../render/stations';
 import { makeLandscape } from '../render/terrain';
 import { CanvasView } from './common/CanvasView';
-import { sheetStepActive } from '../game/journeyGuide';
+import { glowScreen } from '../game/screenInfo';
 
 interface HubStation extends Station {
   label: string;
@@ -29,7 +27,7 @@ export function Hub() {
   // Small screens start with only nearby and next labels so the camp stays readable.
   const [labelMode, setLabelMode] = useState<'all' | 'contextual' | 'off'>(() => window.innerWidth < 700 ? 'contextual' : 'all');
   const [labelsOpen, setLabelsOpen] = useState(false);
-  const sheetStep = useGame(sheetStepActive);
+  const glow = useGame(glowScreen);
   const crewBubble = useGame(s => !s.settings.freeRoam && !s.tutorial.active);
   const unread = useGame(s => s.logs.filter(id => !s.narrativeArchive.read.includes(id)).length);
   const sceneRef=useRef<HTMLDivElement>(null);
@@ -40,8 +38,6 @@ export function Hub() {
   const freeRoam = useGame((s) => !!s.settings.freeRoam);
   const go = useGame((s) => s.go);
   const next = useGame((s) => activeMission(s));
-  const cadetQuiet = useGame((s) => isCadetExpedition(s) && s.settings.cadetGuidance === false);
-  const guidance = useMode().missions !== 'off' && !cadetQuiet;
   const land = useMemo(() => makeLandscape(sys.seed, sys.hillHeight), [sys]);
   const reduceMotion = useGame((s) => (s.accessibility.reducedFlicker || s.accessibility.reducedMotion || !!s.settings.skyReducedFlicker)) || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const stations = useMemo<HubStation[]>(() => {
@@ -93,12 +89,12 @@ export function Hub() {
             return top && top.x>=-30*dpr && top.x<=w+30*dpr ? top : null;
           });
           // The label preference changes annotations only, never station access or scene geometry.
-          const visible = anchors.map((anchor, i) => labelMode === 'all' || labelMode === 'contextual' && !!anchor && (stations[i].screen === next?.screen || stations[i].screen === 'sheet' || stations[i].screen === 'pendulum' || Math.abs(anchor.x - w / 2) < w * .17));
+          const visible = anchors.map((anchor, i) => labelMode === 'all' || labelMode === 'contextual' && !!anchor && (stations[i].screen === glow || stations[i].screen === next?.screen || stations[i].screen === 'sheet' || stations[i].screen === 'pendulum' || Math.abs(anchor.x - w / 2) < w * .17));
           const labeledAnchors = anchors.map((anchor, i) => visible[i] ? anchor : null);
           const root=sceneRef.current, origin=root?.getBoundingClientRect();
-          const obstacles=origin?Array.from(root?.parentElement?.querySelectorAll<HTMLElement>('.missions,.camp-controls,.camp-bubble-menu')??[]).map(el=>{const r=el.getBoundingClientRect();return {x:r.x-origin.x,y:r.y-origin.y,width:r.width,height:r.height};}):[];
+          const obstacles=origin?Array.from(root?.closest('.game-screen')?.querySelectorAll<HTMLElement>('.missions,.camp-controls,.camp-bubble-menu,.game-screen>.nav,.game-screen>.echo')??[]).map(el=>{const r=el.getBoundingClientRect();return {x:r.x-origin.x,y:r.y-origin.y,width:r.width,height:r.height};}):[];
           const sizes=tagRefs.current.map(el=>({width:el?.offsetWidth??150,height:el?.offsetHeight??40}));
-          const hud=root?.parentElement?.querySelector('.hud')?.getBoundingClientRect();
+          const hud=root?.closest('.game-screen')?.querySelector('.hud')?.getBoundingClientRect();
           const topEdge=hud?Math.max(12,hud.bottom-(origin?.top??0)+8):12;
           const placements=placeStationLabels(labeledAnchors.map((p,i)=>({x:p?p.x/dpr:-9999,y:p?p.y/dpr:-9999,...(p?sizes[i]:{width:0,height:0})})),{x:12,y:topEdge,width:Math.max(0,Math.min(w/dpr,origin?.width??w/dpr)-24),height:Math.max(0,Math.min(h/dpr,origin?.height??h/dpr)-topEdge-12)},obstacles);
           placements.forEach((box,i)=>{
@@ -130,7 +126,7 @@ export function Hub() {
           style={{ transform: 'translate(-9999px,0)' }}
           onClick={() => go(st.screen)}
         >
-          <span className={`tag ${sheetStep ? (st.screen === 'sheet' ? 'next' : '') : guidance && next?.screen === st.screen ? 'next' : ''}`}>
+          <span className={`tag ${glow === st.screen ? 'next' : ''}`}>
             <Icon name={st.icon} size={18}/>{st.label}
           </span>
           <span className="stem" />

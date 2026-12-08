@@ -10,6 +10,8 @@ export function CadetGoal({ inTool = false }: { inTool?: boolean }) {
   const s = useGame();
   const m = activeMission(s);
   if (!isCadetExpedition(s)) return null;
+  // The first-journey guide already covers this inside the tools.
+  if (inTool && s.journeyDiscovery) return null;
   if (!cadetGuidanceEnabled(s)) return inTool ? null : (
     <div className="missions panel panel-pad">
       <button className="btn small" onClick={() => s.set({ settings: { ...s.settings, cadetGuidance: true } })}>Show next goal</button>
@@ -36,20 +38,25 @@ function GoalCard({ mission: m, inTool }: { mission: Mission | null; inTool: boo
   const [method, setMethod] = useState(false);
   const [step, setStep] = useState<number | null>(null);
   const [all, setAll] = useState(false);
+  const [more, setMore] = useState(inTool);
   const help = s.cadetHelp ?? { warnings: {}, offered: [] };
   const offer = !!m && (help.warnings[m.id] ?? 0) >= 3 && !help.offered.includes(m.id);
   const steps = m ? walkthroughFor(m) : [];
   return (
     <section className={`${inTool ? '' : 'missions '}panel panel-pad stack cadet-goal`} aria-label="Cadet guidance">
       <div className="row between">
-        <span className="meter-label">Next goal · optional guidance</span>
-        <button className="btn small ghost" onClick={() => s.set({ settings: { ...s.settings, cadetGuidance: false }, echo: s.echo.filter((l) => !l.coach) })}>Hide guidance</button>
+        <span className="meter-label">Next goal</span>
+        <button className="btn small ghost" onClick={() => s.set({ settings: { ...s.settings, cadetGuidance: false }, echo: s.echo.filter((l) => !l.coach) })}>Hide</button>
       </div>
       <div style={{ fontSize: 15 }}>{m?.short ?? 'Choose your departure in the launch planner.'}</div>
-      <div className="row">
+      {!inTool && <div className="row cadet-goal-actions">
+        <button className="btn small primary guide-glow" onClick={() => s.go(m?.screen ?? 'launch')}>Open the tool</button>
+        <button className="btn small ghost" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Less' : 'More'}</button>
+      </div>}
+      {more && <div className="row">
         <button className="btn small" aria-expanded={why} onClick={() => setWhy(!why)}>Why this matters</button>
         <button className="btn small" aria-expanded={method} onClick={() => setMethod(!method)}>How do I do this?</button>
-      </div>
+      </div>}
       {why && <div className="hint"><Equation text={m?.why ?? 'Your flight plan turns the model built from your measurements into a journey.'} /></div>}
       {method && <div className="stack">
         <div className="hint">{m?.goal ?? 'Open the launch planner and compare the predicted routes, fuel and departure dates.'}</div>
@@ -71,8 +78,7 @@ function GoalCard({ mission: m, inTool }: { mission: Mission | null; inTool: boo
           <button className="btn small ghost" onClick={() => setStep(null)}>Close walkthrough</button>
         </div>
       </div>}
-      {!inTool && <button className="btn small primary" onClick={() => s.go(m?.screen ?? 'launch')}>Open the tool</button>}
-      {!inTool && <>
+      {!inTool && more && <>
         <button className="btn small ghost" aria-expanded={all} onClick={() => setAll(!all)}>Expedition overview</button>
         {all && <div className="stack">
           <div className="faint" style={{ fontSize: 12 }}>Explore in any order. The highlighted goal is a suggestion.</div>
@@ -81,7 +87,7 @@ function GoalCard({ mission: m, inTool }: { mission: Mission | null; inTool: boo
           </button>)}
         </div>}
       </>}
-      {!inTool && <JourneyOptions />}
+      {!inTool && more && <JourneyOptions />}
     </section>
   );
 }
