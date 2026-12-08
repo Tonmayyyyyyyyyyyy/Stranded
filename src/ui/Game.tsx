@@ -78,8 +78,8 @@ export function Game() {
   const screenRef=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
     const root=screenRef.current;if(!root)return;
-    const measure=()=>{const nav=root.querySelector<HTMLElement>(':scope>.nav');const h=nav?nav.getBoundingClientRect().height+parseFloat(getComputedStyle(nav).marginBottom||'0')+14:12;root.style.setProperty('--nav-h',`${Math.round(h)}px`);};
-    const observer=new ResizeObserver(measure);observer.observe(root);const nav=root.querySelector(':scope>.nav');if(nav)observer.observe(nav);measure();
+    const measure=()=>{const nav=root.querySelector<HTMLElement>(':scope>.nav');const h=nav?nav.getBoundingClientRect().height+parseFloat(getComputedStyle(nav).marginBottom||'0')+14:12;root.style.setProperty('--nav-h',`${Math.round(h)}px`);const guide=root.querySelector<HTMLElement>(':scope>.game-guide-slot');root.style.setProperty('--guide-h',`${Math.round(guide?.getBoundingClientRect().height??0)}px`);};
+    const observer=new ResizeObserver(measure);observer.observe(root);const nav=root.querySelector(':scope>.nav');if(nav)observer.observe(nav);const guide=root.querySelector(':scope>.game-guide-slot');if(guide)observer.observe(guide);measure();
     return()=>observer.disconnect();
   },[screen,firstDiscovery]);
   useEffect(()=>{

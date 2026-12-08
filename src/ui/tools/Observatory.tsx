@@ -501,7 +501,6 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
     if (sel?.kind === 'target') {
       useGame.setState({ identified: true });
       useGame.getState().unlock('codex', 'twinkle');
-      toast('Identified: the blue planet!');
       sfx('unlock');
       checkMissions();
       useGame.getState().say(ECHO.track);

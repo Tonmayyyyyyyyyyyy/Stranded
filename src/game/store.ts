@@ -191,6 +191,8 @@ export interface GameState {
   journeyDiscovery: boolean;
   /** First journey: the player has been shown what the Sheet's constellation is for. */
   journeySheetSeen: boolean;
+  /** Discovery moments already celebrated in this expedition. */
+  momentsSeen: string[];
   crewWelcome: { offered: boolean; cursor: number; completed: boolean };
   firstDiscovery: boolean;
   workshopOperation: WorkshopOperation | null;
@@ -359,6 +361,7 @@ const initial = {
   firstDiscovery: false,
   journeyDiscovery: false,
   journeySheetSeen: false,
+  momentsSeen: [],
   crewWelcome: { offered: false, cursor: 0, completed: false },
   resumePhase: undefined as Phase | undefined,
   screen: 'hub' as Screen,
