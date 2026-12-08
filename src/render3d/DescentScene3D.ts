@@ -33,6 +33,8 @@ export interface DescentIn {
   sinceShield: number;
   /** Opening: a fixed low camera at true scale for the short powered touchdown. */
   cinematic?: boolean;
+  /** Cinematic: seconds since the landing began. Early on the camera keeps the entry's framing. */
+  cineT?: number;
   now: number;
 }
 
@@ -284,7 +286,8 @@ export class DescentScene3D {
     const h = Math.max(0, f.y - ground);
     // Camera distance grows with height; low down it closes in on the landing site.
     const dist = Math.max(22, Math.min(9000, (h + 18) * 1.9));
-    const span = Math.max(260, dist * 2.4);
+    // The cinematic keeps one terrain patch from 300 m to touchdown, so it never rebuilds mid-shot.
+    const span = f.cinematic ? 900 : Math.max(260, dist * 2.4);
     if (Number.isNaN(this.built.x) || Math.abs(f.x - this.built.x) > this.built.span * 0.35 || span > this.built.span * 1.6 || span < this.built.span * 0.45) this.build(f.x, span);
 
     this.ship.position.set(f.x, f.y, 0);
@@ -332,10 +335,28 @@ export class DescentScene3D {
     this.camera.position.x += k * Math.sin(t * 41); this.camera.position.y += k * Math.sin(t * 57);
     if (f.cinematic) {
       this.cineCam ??= new THREE.Vector3(f.x - 32, ground + 7, 50);
-      this.camera.position.copy(this.cineCam);
+      // First the entry scene's chase framing (same offset and lens), then settle to the low touchdown view.
+      const ct = f.cineT ?? 99, n = this.narrowView ? 1.75 : 1;
+      const mid = f.y + this.body.position.y + 3.3;
+      // Settle by height, not time, so the ship never leaves the frame: chase above 120 m, low view by 30 m.
+      const s0 = ct > 50 ? 1 : Math.max(0, Math.min(1, (120 - h) / 90)), blend = s0 * s0 * (3 - 2 * s0);
+      const chase = new THREE.Vector3(f.x - 6 * n, mid + 3, 30 * n);
+      this.camera.position.copy(chase).lerp(this.cineCam, blend);
+      // Ride down with the ship: never more than ~12° below it, so the horizon stays in view.
+      const flatC = Math.hypot(f.x - this.camera.position.x, this.camera.position.z);
+      this.camera.position.y = Math.max(this.camera.position.y, mid - flatC * 0.21);
       this.camera.position.x += k * Math.sin(t * 41); this.camera.position.y += k * Math.sin(t * 57);
-      this.camAt.set(f.x, ground + 21, 0);
-    }
+      // The aim lags the camera move, so the ship stays inside the frame while the camera drops.
+      this.camAt.set(f.x, mid + 1.5, 0).lerp(new THREE.Vector3(f.x, ground + 21, 0), Math.pow(blend, 2.5));
+      const fov0 = this.narrowView ? 52 : 38, fov1 = this.narrowView ? 62 : 50;
+      const fov = fov0 + (fov1 - fov0) * blend;
+      if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+      // Guarantee: the ship never sits higher than half-way up the top half of the frame.
+      const cam = this.camera.position, flat = Math.hypot(f.x - cam.x, cam.z);
+      const lim = 0.5 * (fov / 2) * Math.PI / 180;
+      const shipUp = Math.atan2(mid - cam.y, flat), aimUp = Math.atan2(this.camAt.y - cam.y, flat);
+      if (shipUp - aimUp > lim) this.camAt.y = cam.y + flat * Math.tan(shipUp - lim);
+    } else if (Math.abs(this.camera.fov - (this.narrowView ? 62 : 50)) > 0.01) { this.camera.fov = this.narrowView ? 62 : 50; this.camera.updateProjectionMatrix(); }
     this.camera.lookAt(this.camAt);
     // Shadow camera follows the ship.
     this.sunLight.position.copy(this.ship.position).addScaledVector(this.sunDir, 200);
@@ -348,8 +369,8 @@ export class DescentScene3D {
 
   /** Build the ground and compile shaders ahead of time, off screen, so the first visible frame doesn't hitch. */
   warm(x: number) {
-    const y = this.look.height(x) + 62;
-    this.frame({ x, y, vx: 0, vy: -30, th: 0, thrust: 1, chute: 'stowed', legs: 1, shake: 0, landed: false, sinceShield: -1, cinematic: true, now: 0 }, 0.016);
+    const y = this.look.height(x) + 300;
+    this.frame({ x, y, vx: 0, vy: -170, th: 0, thrust: 1, chute: 'stowed', legs: 1, shake: 0, landed: false, sinceShield: -1, cinematic: true, cineT: 0, now: 0 }, 0.016);
     this.dustData.length = 0;
   }
 

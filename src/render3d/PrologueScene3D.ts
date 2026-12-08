@@ -2,7 +2,7 @@
 // entry plasma. Presentation only. Every input comes from the 2D flight sim
 // (attitude angle, heat, altitude fraction, thrust); nothing here feeds back.
 import * as THREE from 'three';
-import { dotTexture, loadKestrel } from './kestrelModel';
+import { dotTexture, loadKestrel, makeEngineFlame } from './kestrelModel';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -38,6 +38,8 @@ export interface FrameIn {
   timelapse: boolean;
   /** Seconds since this stage began. */
   stageT: number;
+  /** Opening only, 0..1 over the last stretch of entry: shield away, turn upright, engine on. */
+  outro?: number;
   now: number;
 }
 
@@ -85,6 +87,10 @@ export class PrologueScene3D {
   private body = new THREE.Group(); // the model, offset so its middle sits on the pivot
   private model: THREE.Object3D | null = null;
   private shieldMats: THREE.MeshStandardMaterial[] = [];
+  private shieldObj: THREE.Object3D | null = null;
+  private bell: THREE.Object3D | null = null;
+  private shieldFall: { t0: number; p: THREE.Vector3 } | null = null;
+  private engine = makeEngineFlame();
   private navRed: THREE.Object3D | null = null;
   private navGreen: THREE.Object3D | null = null;
   private bow: THREE.Mesh;
@@ -210,6 +216,8 @@ export class PrologueScene3D {
     this.pivot.add(this.body);
     this.body.position.y = -3.3;
     this.body.add(this.placeholder());
+    this.body.add(this.engine.group);
+    this.engine.set(0, 0);
     this.loadModel();
 
     // Entry plasma: a bow glow at the shield and a trailing sheath.
@@ -293,9 +301,11 @@ export class PrologueScene3D {
       if (this.disposed) return;
       const find = (name: string) => m.getObjectByName(name) ?? null;
       find('LegsDeployed')?.removeFromParent();
-      find('Bell')?.removeFromParent();
+      // The bell sits under the heat shield; it shows once the shield drops away.
+      this.bell = find('Bell'); if (this.bell) this.bell.visible = false;
       this.navRed = find('NavRed'); this.navGreen = find('NavGreen');
       const shield = find('HeatShield');
+      this.shieldObj = shield;
       shield?.traverse((o) => {
         const mesh = o as THREE.Mesh;
         if (mesh.isMesh) {
@@ -338,13 +348,20 @@ export class PrologueScene3D {
     const entry = f.stage === 'entry';
     let roll = -f.ang;
     if (entry) { const gr = (f.gamma * Math.PI) / 180, vx = Math.cos(gr), vy = -Math.sin(gr); roll = -Math.atan2(-vx, vy); }
+    // Outro: shield away at 0.25, turn upright 0.3–0.65, engine on 0.5–0.7.
+    const u = entry ? Math.max(0, Math.min(1, f.outro ?? 0)) : 0;
+    const ease = (a: number, b: number) => { const x = Math.max(0, Math.min(1, (u - a) / (b - a))); return x * x * (3 - 2 * x); };
+    const flip = ease(0.3, 0.65);
+    const lerpAngle = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+    roll = lerpAngle(roll, 0, flip);
     // Ease the attitude so the switch from space to entry framing is a turn, not a cut.
     let dr = roll - this.roll; dr = Math.atan2(Math.sin(dr), Math.cos(dr));
     this.roll += f.stage === 'entry' && f.stageT < 3 ? dr * Math.min(1, dt * 2.5) : dr;
     this.ship.rotation.set(0, 0, this.roll);
     // A fixed three-quarter view so the hull reads as 3D, plus a wobble while tumbling.
     const wob = f.stage === 'tumble' && !rm ? 0.5 : 0;
-    this.pivot.rotation.set(0.32 + wob * Math.sin(t * 1.7), 0.75 + t * (f.stage === 'tumble' ? 0.6 : 0.05), wob * 0.4 * Math.sin(t * 1.1));
+    // Ends in the landing scene's pose (upright, turned 0.9 rad), so the cut matches.
+    this.pivot.rotation.set((0.32 + wob * Math.sin(t * 1.7)) * (1 - flip), lerpAngle(0.75 + t * (f.stage === 'tumble' ? 0.6 : 0.05), 0.9, flip), wob * 0.4 * Math.sin(t * 1.1) * (1 - flip));
     // Nav lights blink.
     const blink = Math.sin(t * 6) > 0.6;
     if (this.navRed) this.navRed.visible = blink; if (this.navGreen) this.navGreen.visible = !blink || Math.sin(t * 6 + 1) > 0.2;
@@ -362,13 +379,27 @@ export class PrologueScene3D {
     (this.starPoints.material as THREE.ShaderMaterial).uniforms.uFade.value = 1 - airAmt * 0.95;
 
     // --- entry plasma, shield glow, sparks.
-    const I = entry ? Math.min(1, f.heat) : 0;
+    const I = entry ? Math.min(1, f.heat) * (1 - ease(0, 0.3)) : 0;
+    // Shield separation: it detaches in place, then drops and tumbles away below us.
+    if (u >= 0.25 && this.shieldObj && !this.shieldFall) {
+      this.scene.attach(this.shieldObj);
+      this.shieldFall = { t0: t, p: this.shieldObj.position.clone() };
+    }
+    if (this.shieldFall && this.shieldObj) {
+      const e = t - this.shieldFall.t0;
+      this.shieldObj.visible = e < 4;
+      this.shieldObj.position.set(this.shieldFall.p.x - 3 * e, this.shieldFall.p.y - (2.5 * e + 7 * e * e), this.shieldFall.p.z - 2 * e);
+      this.shieldObj.rotation.x += dt * 1.3; this.shieldObj.rotation.z += dt * 0.7;
+      for (const m of this.shieldMats) m.emissiveIntensity = Math.max(0, 2 - e * 0.8);
+    }
+    if (this.bell) this.bell.visible = u >= 0.25;
+    this.engine.set(ease(0.5, 0.7), t);
     this.plasmaMat.uniforms.uI.value = I * 0.9;
     this.plasmaMat.uniforms.uT.value = t;
     this.trail.visible = I > 0.02; this.bow.visible = I > 0.02;
     (this.bow.material as THREE.MeshBasicMaterial).opacity = I * 0.55;
     this.trail.scale.set(1, 0.6 + 0.8 * I, 1);
-    for (const m of this.shieldMats) m.emissiveIntensity = I * 4.5;
+    if (!this.shieldFall) for (const m of this.shieldMats) m.emissiveIntensity = I * 4.5;
     this.emitSparks(I, dt, this.roll);
     this.stepPoints(this.sparks, this.sparkData, dt, 0.4);
     this.stepPoints(this.debris, this.debrisData, dt, 0.25);
