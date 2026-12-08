@@ -2097,3 +2097,24 @@ canvas.adventure-field { max-width:720px; max-height:none; margin-inline:auto; }
 .practice-nudge { flex-wrap: nowrap; }
 .practice-nudge .btn { width: auto; flex: none; margin: 0; }
 .practice-nudge .btn.ghost { padding: 4px 8px; }
+
+/* Crash course */
+.school-crash { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto auto; align-items: center; gap: 2px 12px; width: 100%; text-align: left; margin: 0 0 10px; padding: 14px 16px; border-radius: 12px; cursor: pointer; color: inherit; font: inherit;
+  background: linear-gradient(115deg, rgba(255,210,122,.14), rgba(255,210,122,.04)); border: 1px solid rgba(255,210,122,.45); }
+.school-crash b { font-size: 18px; }
+.school-crash svg { grid-row: 1 / 4; grid-column: 2; }
+.school-crash:hover { border-color: rgba(255,210,122,.8); }
+.crash { max-width: 620px; margin: 0 auto; }
+.crash-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.crash-dots { display: flex; gap: 5px; }
+.crash-dots span { width: 7px; height: 7px; border-radius: 50%; background: rgba(200,220,240,.2); }
+.crash-dots .seen { background: rgba(255,210,122,.45); }
+.crash-dots .on { background: #ffd27a; }
+.crash h2 { margin: 8px 0 10px; }
+.crash-art { border-radius: 12px; background: radial-gradient(circle at 50% 45%, #13243a, #08111c); border: 1px solid var(--panel-border); margin-bottom: 12px; }
+.crash-art svg { display: block; width: 100%; height: auto; max-height: 42vh; }
+.crash p { margin: 0 0 8px; line-height: 1.5; font-size: 15px; }
+.crash-sum { color: #ffd27a; font-weight: 600; }
+.crash-more { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 13px; margin: 4px 0 6px; }
+.crash-more .btn.link { background: none; border: 0; padding: 0; min-height: 0; color: #8dcbdf; text-decoration: underline; cursor: pointer; font-size: 13px; }
+.crash-nav { margin-top: 14px; }

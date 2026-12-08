@@ -8,6 +8,7 @@ import { MODES, MODE_ORDER } from '../game/modes';
 import { useGame } from '../game/store';
 import { EXERCISES, TRAINING_GROUPS, recommendedTraining, recordTraining, type TrainingGroup } from '../game/training';
 import { LESSONS, lessonNeedsPractice, type LessonId } from './tutorial/lessons';
+import { CrashCourse } from './CrashCourse';
 import { LessonModal } from './tutorial/Tutorial';
 import { startSchoolExercise } from './tutorial/schoolPractice';
 import { startFlightPractice } from './common/flightPractice';
@@ -18,7 +19,7 @@ import { EstimationWorkshop } from './tutorial/EstimationWorkshop';
 
 const SHORT_GROUP: Record<string, string> = { instruments: 'Instruments', predictions: 'Uncertainty', navigation: 'Navigation', ascent: 'Ascent', advanced: 'Advanced' };
 
-export function FlightSchool({ onClose, recommendedChapter }: { onClose: () => void; recommendedChapter?: number }) {
+export function FlightSchool({ onClose, recommendedChapter, initialCrash }: { onClose: () => void; recommendedChapter?: number; initialCrash?: boolean }) {
   const s = useGame();
   useEffect(() => {
     const runId = useGame.getState().runId;
@@ -31,6 +32,7 @@ export function FlightSchool({ onClose, recommendedChapter }: { onClose: () => v
   const [group, setGroup] = useState<TrainingGroup | 'all'>('all');
   const [search, setSearch] = useState('');
   const [lesson, setLesson] = useState<LessonId | null>(null);
+  const [crash, setCrash] = useState(!!initialCrash);
   const [estimation, setEstimation] = useState<EstimationId | null>(null);
   const recommended = recommendedChapter ? recommendedTraining(recommendedChapter) : [];
   const recommendedActivity = recommended.find(id => s.training?.[id]?.status !== 'completed') ?? recommended[0];
@@ -58,9 +60,10 @@ export function FlightSchool({ onClose, recommendedChapter }: { onClose: () => v
   return <>
     {adventures&&<Adventures onClose={()=>setAdventures(false)}/>}
     <Modal onClose={onClose} access={false} className="school-modal">
-      <div className="school-library" role="region" aria-label="Flight School library">
+      {crash ? <CrashCourse onClose={() => setCrash(false)} onLesson={setLesson} /> : <div className="school-library" role="region" aria-label="Flight School library">
         <h2>Flight School</h2>
         <p className="school-intro muted">Practise anything. No score. Your game stays saved.</p>
+        <button className="school-crash" onClick={() => setCrash(true)}><span className="eyebrow">New to astronomy?</span><b>Crash course</b><span className="muted">The whole game in 5 minutes, in plain words.</span><Icon name="right" size={18}/></button>
         <section className="school-start" aria-label="Start a hands-on activity">
           <div className="school-start-heading"><Icon name={featuredLesson || featured.group !== 'instruments' ? 'compass' : 'pendulum'} size={26}/><div><span className="eyebrow">Start here</span><h3>{featuredTitle}</h3>{!featuredLesson && <p>{featured.description}</p>}</div></div>
           <button className="btn primary" onClick={startFeatured}>Start <Icon name="right" size={16}/></button>
@@ -91,7 +94,7 @@ export function FlightSchool({ onClose, recommendedChapter }: { onClose: () => v
           <RadiusFieldNotes />
           <details className="school-fine"><summary>How records work</summary><p className="muted">Done means you finished it. Help you used is noted. Nothing here is scored or needed to play.</p></details>
         </div></details>
-      </div>
+      </div>}
     </Modal>
     {lesson && <LessonModal key={lesson} id={lesson} onClose={() => setLesson(null)} />}
     {estimation && <EstimationWorkshop key={estimation} id={estimation} onClose={() => setEstimation(null)} />}
