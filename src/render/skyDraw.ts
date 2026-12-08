@@ -112,9 +112,9 @@ export function drawSky(ctx: CanvasRenderingContext2D, cam: Camera, scene: Scene
 
   // Ecliptic guide line.
   if (o.showEcliptic && o.eclipticDirs) {
-    ctx.strokeStyle = 'rgba(255,214,140,0.28)';
+    ctx.strokeStyle = 'rgba(255,214,140,0.6)';
     ctx.setLineDash([4 * o.dpr, 6 * o.dpr]);
-    ctx.lineWidth = o.dpr;
+    ctx.lineWidth = 1.5 * o.dpr;
     ctx.beginPath();
     let pen = false;
     for (const d of o.eclipticDirs) {

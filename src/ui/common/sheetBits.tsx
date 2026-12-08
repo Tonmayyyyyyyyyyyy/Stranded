@@ -167,7 +167,7 @@ export function ToolHeader({ title, sub }: { title: string; sub: string }) {
   const go = useGame((s) => s.go);
   return (
     <>
-    <div className="panel panel-pad">
+    <div className="panel panel-pad tool-header">
       <div className="row between">
         <h2>{title}</h2>
         <button className="btn small" onClick={() => go('hub')}>
