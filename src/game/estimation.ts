@@ -1,13 +1,13 @@
 import { linearFit } from '../engine/solver';
 
 export const ESTIMATION_DRILLS = [
-  { id: 'line', title: 'Extend a trend', description: 'Predict a later position from scattered star observations.' },
-  { id: 'interpolate', title: 'Estimate between readings', description: 'Interpolate and compare its uncertainty with a longer forecast.' },
-  { id: 'ratio', title: 'Scale a swing time', description: 'Use a length ratio and the square-root rule.' },
-  { id: 'bracket', title: 'Bracket an event', description: 'Use before/after observations to bound an unknown event time.' },
-  { id: 'scale', title: 'Estimate a rover journey', description: 'Round sensibly, convert units and allow for uncertain speed.' },
-  { id: 'scatter', title: 'Estimate from repeated timings', description: 'Estimate a mean period and distinguish scatter from shared errors.' },
-  { id: 'parallax', title: 'Estimate a distance and its uncertainty', description: 'Use a small parallax angle and propagate measurement errors.' },
+  { id: 'line', title: 'Extend a trend', description: 'Predict where it goes next.' },
+  { id: 'interpolate', title: 'Estimate between readings', description: 'Fill a gap between two readings.' },
+  { id: 'ratio', title: 'Scale a swing time', description: 'Longer string, slower swing. How much?' },
+  { id: 'bracket', title: 'Bracket an event', description: 'Narrow down when something happened.' },
+  { id: 'scale', title: 'Estimate a rover journey', description: 'How long will the drive take?' },
+  { id: 'scatter', title: 'Estimate from repeated timings', description: 'Average several timings.' },
+  { id: 'parallax', title: 'Estimate a distance and its uncertainty', description: 'A tiny angle, a big distance.' },
 ] as const;
 export type EstimationId = typeof ESTIMATION_DRILLS[number]['id'];
 export interface EstimationScenario {

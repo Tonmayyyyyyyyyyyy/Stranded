@@ -248,7 +248,7 @@ export function Hill() {
         </section>
       </div>
       <div className="tool-side">
-        <ToolHeader title="The hill" sub="Measure how far the horizon dips below level. The dip depends on your height and the planet’s radius." />
+        <ToolHeader practice="radius" practiceKey="R1" title="The hill" sub="Measure how far the horizon dips below level. The dip depends on your height and the planet’s radius." />
         <ScienceTask step={moving ? 'Travel' : 'Aim · brace · read'} action={moving ? `Reach ${stations[moving.to].name}` : 'Align the reticle with the visible horizon'} detail="The field shows the apparent horizon. Bracing steadies your hand; it does not remove refraction." state="live" />
         <div className="science-hill-context"><svg viewBox="0 0 76 46" aria-hidden="true"><path d="M2 40 20 29 31 31 51 8 74 40" fill="#344550" stroke="#859ca5" /><path d="M50 7v13m-5-8h11M47 20l-5 18m10-18 7 18" stroke="#c9d3d6" fill="none" /></svg><span>{stations[at].name} · eye {fmt(h,1)} m above camp<br/>Elevation view · field {fmt(4/zoom,2)}° high</span></div>
         {shadowAvailable(sys) && <button className="btn small" onClick={() => s.go('gnomon')}>Alternative: two-site noon shadows</button>}
