@@ -30,7 +30,7 @@ with sync_playwright() as p:
     page.wait_for_function('window.__game !== undefined')
     page.evaluate(START,4)
     expect(page.get_by_role('heading',name='The cabin',exact=True)).to_be_visible()
-    expect(page.get_by_role('img',name='Ada Okoye portrait',exact=True).first).to_be_visible()
+    expect(page.get_by_role('img',name='Akeem Salifu portrait',exact=True).first).to_be_visible()
     page.screenshot(path=str(OUT/'cabin-desktop.png'),full_page=True)
     before=page.evaluate('__game.getState().survival.parts')
     slider(page,'Pod thermal coupling',.68)
@@ -98,7 +98,7 @@ with sync_playwright() as p:
     expect(page.get_by_role('heading',name='A sky with names')).to_be_visible()
     expect(page.get_by_role('heading',name='Halcyon journal · delivered')).to_be_visible()
     assert page.evaluate('__game.getState().debriefSeen')==False
-    expect(page.get_by_text('Vale takes the next watch.',exact=False)).to_be_visible()
+    expect(page.get_by_text('Tabakova takes the next watch.',exact=False)).to_be_visible()
     page.screenshot(path=str(OUT/'homecoming-mobile.png'),full_page=True)
     page.get_by_role('button',name='Open the mission debrief').click()
     page.wait_for_function('__game.getState().debriefSeen')

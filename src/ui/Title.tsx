@@ -35,13 +35,13 @@ const challengeIcon: Record<ChallengeId, IconName> = { stopwatch:'clock', seeing
 export function Title() {
   const s = useGame();
   const [adventures,setAdventures]=useState(false);
-  const [more,setMore]=useState(false);
   const [setup, setSetup] = useState(false);
   const [how, setHow] = useState(false);
   const [atlas, setAtlas] = useState(false);
   const [campaign, setCampaign] = useState(false);
   const [startingJourney, setStartingJourney] = useState(false);
   const [roam, setRoam] = useState(false);
+  const [more, setMore] = useState(false);
   const [settings, setSettings] = useState<Settings>({ ...s.settings, ...(!s.runId ? { difficulty: 'cadet', formulas: true, survival: false } as const : {}), pacingStudy: false });
   useEffect(() => setSettings(p => ({ ...p, sound: s.settings.sound, musicVolume: s.settings.musicVolume, effectsVolume: s.settings.effectsVolume })), [s.settings.sound, s.settings.musicVolume, s.settings.effectsVolume]);
   const [seedText, setSeedText] = useState('');
@@ -52,7 +52,7 @@ export function Title() {
   }, []);
   const tRef = useRef(0);
   // A run is over once its debrief has been seen (it shows the true values).
-  const canContinue = s.savedT > 0 && !s.debriefSeen;
+  const canContinue = (s.savedT > 0 || !!s.resumePhase) && !s.debriefSeen;
   const inTutorial = s.tutorial.active;
 
   const start = async (seed: number) => {
@@ -70,70 +70,71 @@ export function Title() {
           paintSky(ctx, { az: 250 * DEG, alt: 18 * DEG, fov: (w > h ? 95 : 70) * DEG, w, h }, demo.sys, demo.cat, demo.land, t, now, dpr);
         }}
       />
-      <div className="title-wrap">
-        <div className="title-access row" role="group" aria-label="Settings"><SaveButton/><AccessButton /></div>
-        <header className="title-intro">
-        <div className="title-eyebrow">An expedition in observation & discovery</div>
-        <h1 className="logo">STRANDED</h1>
-        <p className="tagline">
-          Your ship fell into an unknown star system. Measure it with your own hands, meet the crew, and plot a course home before the air runs out.
-        </p>
+      <div className="title-wrap home">
+        <div className="home-top" role="group" aria-label="Settings and help">
+          <button className="btn small" onClick={() => setHow(true)}>How to play</button>
+          <SaveButton/><AccessButton />
+        </div>
+        <header className="home-hero title-intro">
+          <div className="title-eyebrow">An expedition in observation & discovery</div>
+          <h1 className="logo">STRANDED</h1>
+          <p className="home-tagline">
+            Your ship fell into an unknown star system. Measure it with your own hands and plot a course home before the air runs out.
+          </p>
         </header>
-        <nav className="title-primary-actions" aria-label="Begin your journey">
-          {canContinue ? <ResumeButton className="btn primary big" label={inTutorial ? 'Continue Flight School' : 'Continue'} onResume={() => useGame.setState({ phase: s.resumePhase ?? 'play' })} /> :
-            <button className="btn primary big" onClick={() => { setStartingJourney(true); setCampaign(true); }}>Start journey <Icon name="right" size={18}/></button>}
-          <button className="btn title-more-button" aria-haspopup="dialog" aria-expanded={more} onClick={()=>setMore(true)}>More <Icon name="menu" size={16}/></button>
-          <p className="title-route-note">Landing · camp · your first discovery</p>
+        <div className="home-start">
+          {canContinue ? (
+            <>
+              <ResumeButton className="btn primary big home-cta" label={inTutorial ? 'Continue Flight School' : 'Continue'} onResume={() => useGame.setState({ phase: s.resumePhase ?? 'play' })} />
+              <button className="btn ghost home-new" onClick={() => { setStartingJourney(true); setCampaign(true); }}>Start a new journey</button>
+            </>
+          ) : (
+            <>
+              <button className="btn primary big home-cta" onClick={() => { setStartingJourney(true); setCampaign(true); }}>Start journey <Icon name="right" size={18}/></button>
+              <p className="home-note">Land, set up camp and make your first discovery.</p>
+            </>
+          )}
+        </div>
+        <nav className="home-tiles" aria-label="Other ways to play">
+          <button className="home-tile" onClick={() => { setStartingJourney(false); setCampaign(true); }}>
+            <Icon name="map" size={22}/><b>Chapters</b><span>The nine-chapter campaign</span>
+          </button>
+          <button className="home-tile" onClick={() => setAdventures(true)}>
+            <Icon name="crew" size={22}/><b>Crew adventures</b><span>Nine short side journeys</span>
+          </button>
+          <button className="home-tile" onClick={() => s.set({ schoolOpen: {} })}>
+            <Icon name="book" size={22}/><b>Flight School</b><span>Learn each instrument</span>
+          </button>
+          <button className="home-tile" onClick={() => setMore(true)}>
+            <Icon name="compass" size={22}/><b>Free play</b><span>Sandbox, custom systems</span>
+          </button>
         </nav>
-        {more&&<Modal label="More ways to explore" className="title-more-modal" onClose={()=>setMore(false)}>
-          <h2>Choose your next horizon</h2><p className="muted">A journey home, a short adventure, or time to explore.</p>
-          <nav className="menu title-menu" aria-label="Choose how to play">
-          <section className="title-menu-group" aria-label="Your journey"><h2>Your journey</h2>
-          {canContinue&&<button className="btn" onClick={()=>{setStartingJourney(true);setCampaign(true);}}>Start journey</button>}
-          <button className="btn" onClick={()=>{setStartingJourney(false);setCampaign(true);}}>Campaign</button>
-          </section>
-          <section className="title-menu-group title-adventures" aria-labelledby="title-adventures-heading">
-            <h2 id="title-adventures-heading"><Icon name="crew" size={17}/>Quick adventures</h2>
-            <p>Nine hands-on requests from the crew, separate from the campaign.</p>
-            <button className="btn" onClick={()=>setAdventures(true)}>Crew adventures · nine short journeys</button>
-          </section>
-          <section className="title-menu-group" aria-labelledby="title-practice-heading">
-          <h2 id="title-practice-heading"><Icon name="compass" size={17}/>Practice & exploration</h2>
-          <div className="title-choice-grid">
-          <button className="btn big school-primary-route" onClick={() => s.set({ schoolOpen: {} })}>
-            Flight School <span>· guided practice</span>
-          </button>
-          <button className="btn" onClick={startFirstDiscovery}>Try an instrument · unscored practice</button>
-          <button className="btn" onClick={() => setSetup(true)}>
-            Single expedition
-          </button>
-          <button className="btn" onClick={() => setRoam(true)}>
-            Free Roam
-          </button>
-          </div>
-          </section>
-          <section className="title-menu-group" aria-labelledby="title-records-heading">
-          <h2 id="title-records-heading"><Icon name="book" size={17}/>Records & help</h2>
-          <div className="title-record-actions">
-            <button className="btn" onClick={() => setHow(true)}>
-              How to play
-            </button>
-            <ArchiveButton className="btn" />
+        <footer className="home-foot">
+          <div className="home-links">
+            <ArchiveButton className="btn small ghost" />
+            {s.atlas.length > 0 && <button className="btn small ghost" onClick={() => setAtlas(true)}>Atlas</button>}
             <PacingReportButton top /><ExperienceNotes />
-            {s.atlas.length > 0 && (
-              <button className="btn" onClick={() => setAtlas(true)}>
-                <Icon name="map"/>Atlas
-              </button>
-            )}
           </div>
-          </section>
-        </nav>
-        </Modal>}
-        <footer className="title-credits">
-          Made by <span>Ibteeker Mahir Ishum</span> and <span>Tasdik Ahmed Tonmay</span>
+          <div className="title-credits">Made by <span>Ibteeker Mahir Ishum</span> and <span>Tasdik Ahmed Tonmay</span></div>
         </footer>
       </div>
 
+      {more && (
+        <Modal onClose={() => setMore(false)} label="Free play">
+          <h2>Free play</h2>
+          <div className="home-more">
+            <button className="home-tile wide" onClick={() => { setMore(false); setRoam(true); }}>
+              <b>Free Roam</b><span>No clock, no score. Pick any kind of system and explore. You can reveal the true values.</span>
+            </button>
+            <button className="home-tile wide" onClick={() => { setMore(false); setSetup(true); }}>
+              <b>Single expedition</b><span>One scored system. Random, the daily system, or a seed to share with friends.</span>
+            </button>
+            <button className="home-tile wide" onClick={() => { setMore(false); startFirstDiscovery(); }}>
+              <b>Try an instrument</b><span>A quick unscored session with one tool.</span>
+            </button>
+          </div>
+        </Modal>
+      )}
       {adventures&&<Adventures onClose={()=>setAdventures(false)}/>}
       {setup && (
         <Modal onClose={() => setSetup(false)}>

@@ -78,7 +78,7 @@ describe('crew, archive and choices',()=>{
     const sys=generateSystem(316,'navigator',1), g=useGame.getState();
     const operated={...g,surface:{...g.surface,economy:{...g.surface.economy!,water:10,order:{operator:'tomas' as const,target:'air' as const,amount:1,produced:0}}}};
     const after={...operated,...advanceEconomy(operated,sys,DAY,true)};
-    expect(after.surface.economy!.notice?.detail).toContain('Tomas Rhee');
+    expect(after.surface.economy!.notice?.detail).toContain('Saquibus Chariarius');
     expect(after.surface.economy!.water).toBeLessThan(10);
   });
   it('restores choices and repair costs on rewind while retaining the discovered archive',()=>{

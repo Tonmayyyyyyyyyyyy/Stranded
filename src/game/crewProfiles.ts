@@ -1,11 +1,27 @@
 import { CREW, crewAwake, type Voice } from './narrativeState';
 export const CREW_ORDER: Voice[] = ['vale','ada','tomas','june','echo'];
-export const CREW_PROFILES: Record<Voice,{ introduction:string; approach:string; collaboration:string; personal:string; voice:string }> = {
- vale:{introduction:'“Ira Vale. Commander. Bring me what you know, what you doubt, and what you need. We make the departure decision together.”',approach:'Vale turns a complicated situation into a decision the whole crew can understand. She keeps the uncertainty beside the plan and asks what remains possible if the first approach fails.',collaboration:'Bring her your working model and the alternatives you are considering. Her command watches help the crew prepare for departure; they do not substitute for your measurements or erase the consequences of assistance.',personal:'The paper roster is her way of keeping people inside every decision. The ordinary morning she wants to hear about from her daughter matters as much as the arrival coordinates.',voice:'“A plan can change. A person is not a line we cross off.”'},
- ada:{introduction:'“Ada Okoye. Medic. If a gauge worries you, tell me before it becomes an emergency. Looking after the crew is part of the expedition.”',approach:'Ada distinguishes a reading from a suspicion and a temporary improvement from a repaired system. Her calm language is deliberate: a frightened crew needs clear choices, not stronger alarms.',collaboration:'Consult her about cryo watches, living conditions and the pod repair. Medical monitoring does not refill oxygen or remove resource costs. She explains what a repair changes and what she will still need to watch.',personal:'Her promise to return to the garden she planted with her brother gives her a concrete picture of home. A warm cup and a careful question are her way of making room for another person.',voice:'“We can say what the gauge shows. Then we can decide what to do about it.”'},
- tomas:{introduction:'“Tomas Rhee. Engineer. Show me how you got it working once, and I can help keep it working. The interesting part is finding out why.”',approach:'Tomas understands a mechanism by handling it, testing it and listening for the change. His dry jokes usually arrive after the dangerous part is over. He gives collaborators credit for repairs.',collaboration:'Establish a plant procedure or a towing operation yourself before assigning repeat watches. He supervises that procedure within the same power, inventory, traction and route limits; assignment is not free production.',personal:'The half-built boat in his garage is a project with no launch window. He misses work that can be left overnight simply because it is time to go home.',voice:'“Show me the awkward bit. Machines are very good at remembering the bit we hoped would go away.”'},
- june:{introduction:'“June Halverson. Geologist. Keep the place and the conditions with the sample. A small detail can change the whole explanation.”',approach:'June notices the observation that does not fit the first story. She is curious without treating every anomaly as a revelation. A sample number and its location belong together.',collaboration:'Survey a deposit and understand its route before assigning a sampled-deposit watch. She can supervise repeat field work; she cannot establish an unseen deposit, guarantee a route, or certify a model from hidden answers.',personal:'The ordinary Earth pebble she wants to carry on another expedition is a reminder that familiar places are worth observing too. Her labels preserve the place as well as the material.',voice:'“Let us keep the odd result. We do not have to agree with our first explanation.”'},
- echo:{introduction:'“ECHO. Navigation intelligence. I can keep records, calculate from your inputs, and explain a procedure when asked. The observations and decisions remain yours.”',approach:'ECHO keeps original records beside later corrections. Arithmetic from your model is distinct from an explicitly labelled ship-sensor verification. It should say which kind of help it is giving.',collaboration:'Use explanations, evidence reviews, calculations or available flight assistance when they suit your mode. Paid checks and assisted-flight consequences remain visible. ECHO does not make an uncertain model correct by repeating it confidently.',personal:'ECHO keeps a place for unfinished observations as carefully as completed calculations. Its archive is the ship’s shared memory: ordinary voices and small discoveries belong beside navigation records.',voice:'“Recorded. Original retained. We can examine the difference whenever you are ready.”'},
+/** What each person does in the main game first; personality stays short and folded away. */
+export const CREW_PROFILES: Record<Voice,{ introduction:string; does:string[]; needs:string; about:string; voice:string }> = {
+ vale:{introduction:'“Toma Tabakova, commander. You measure, I plan the way home. When the numbers are ready, we choose the launch day together.”',
+  does:['Keeps the plan: what the Sheet still needs and what to do next.','Runs the launch planner and the launch window.','Checks the orbit timings you record.'],
+  needs:'Your Sheet values, and how sure you are of each one.',
+  about:'Keeps a paper list of everyone aboard. Crosses off tasks, never names.',voice:'“Poyekhali. When the numbers agree.”'},
+ ada:{introduction:'“Akeem Salifu, medic. I watch the air, the food and the crew in cryo. If life support drops, you hear it from me first.”',
+  does:['Watches life support: oxygen, food and days left.','Looks after the crew in cryo and the pod repair.','Warns you about star flares.'],
+  needs:'Keep an eye on the life support bar. Every day here costs supplies.',
+  about:'Calm on purpose. Says what the gauge shows before saying what it might mean.',voice:'“We say what the gauge shows. Then we decide.”'},
+ tomas:{introduction:'“Saquibus Chariarius, engineer. I built the pendulum rig. Time the swings well and you have this planet’s gravity.”',
+  does:['Looks after the pendulum rig for measuring gravity.','Helps track moving lights, moons and transits.','Runs the plant and towing after you do each once yourself.'],
+  needs:'Do a job once by hand. Then he can repeat it for you.',
+  about:'Talks with his hands. Names each repair after whoever helped. Festina lente.',voice:'“Show me the awkward bit. Machines remember it.”'},
+ june:{introduction:'“Freyr Hammer, geologist. Telescope, rover and rocks are mine. We find the blue planet, then we measure this one.”',
+  does:['Helps you find and identify planets in the Observatory.','Guides rover drives for parallax and surveys.','Helps measure this planet’s size and mass, and samples deposits.'],
+  needs:'Note where and when you measured. It changes the answer.',
+  about:'Notices the small thing everyone walked past. Labels every sample with a number and a place.',voice:'“Ei, keep the odd result. It may be the right one.”'},
+ echo:{introduction:'“ECHO, navigation computer. I keep the Sheet, do the maths from your measurements and explain any step. The measurements and choices are yours.”',
+  does:['Keeps the Sheet and works out what follows from your values.','Explains formulas and checks your work when you ask.','Keeps logs and records.'],
+  needs:'Measurements. It cannot calculate what nobody measured.',
+  about:'Keeps every original reading next to any correction.',voice:'“Recorded. Original kept.”'},
 };
 
 /** Introductions happen only after an actual chapter-one landing, never over flight controls. */
@@ -17,10 +33,10 @@ export function shouldIntroduceCrew(s: import('./store').GameState) {
 
 export function crewDutyReadiness(s: import('./store').GameState, duty: import('./narrativeState').Duty) {
  const id = duty==='geology'?'june':'tomas';
- if(s.phase!=='play'||s.surface.task) return {ready:false,reason:'Finish the current trip before changing the watch roster.'};
- if(!crewAwake(s,id)) return {ready:false,reason:`${CREW[id].name} is in cryo; a recorded introduction does not make a specialist available for a watch.`};
- if(duty==='plant'&&!(s.surface.economy?.processed??0)) return {ready:false,reason:'Tomas can supervise repeat batches after you operate the plant once.'};
- if(duty==='tow'&&!(s.surface.tows??0)) return {ready:false,reason:'Tomas can supervise an established tow after you complete one yourself.'};
- if(duty==='geology'&&!Object.keys(s.surface.surveyed??{}).length) return {ready:false,reason:'June needs your sampled deposit and field procedure before supervising repeat hauls.'};
- return {ready:true,reason:`${CREW[id].name} can supervise this established procedure using the same supplies, route and safety limits.`};
+ if(s.phase!=='play'||s.surface.task) return {ready:false,reason:'Finish the current trip first.'};
+ if(!crewAwake(s,id)) return {ready:false,reason:`${CREW[id].name.split(' ')[0]} is in cryo.`};
+ if(duty==='plant'&&!(s.surface.economy?.processed??0)) return {ready:false,reason:'Run the plant once yourself, then Saquibus can repeat it.'};
+ if(duty==='tow'&&!(s.surface.tows??0)) return {ready:false,reason:'Tow once yourself, then Saquibus can repeat it.'};
+ if(duty==='geology'&&!Object.keys(s.surface.surveyed??{}).length) return {ready:false,reason:'Sample a deposit once yourself, then Freyr can repeat the hauls.'};
+ return {ready:true,reason:`Ready. ${CREW[id].name.split(' ')[0]} repeats it with the same supplies and limits.`};
 }

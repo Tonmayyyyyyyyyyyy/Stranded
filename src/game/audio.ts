@@ -6,6 +6,7 @@ import { isPresentationPaused } from './presentationPause';
 import { useGame, type Settings } from './store';
 import { sceneFor, scoreStep, STEP_SECONDS } from './score';
 import { Synth, type Cue, type Texture } from './synth';
+import { PrologueScore, type ScoreCue } from './prologueScore';
 
 export type Sfx = Cue;
 export const AUDIO_DEFAULTS = { musicVolume: 0.65, effectsVolume: 0.8 };
@@ -25,6 +26,7 @@ let unlocked = false;
 let engineCaption = false;
 let engine: ReturnType<Synth['engine']> | null = null;
 let unsubscribe: (() => void) | null = null;
+let score: PrologueScore | null = null;
 const lastCue = new Map<Cue, number>();
 let instrument: { kind: Texture; voice: ReturnType<Synth['texture']>; touched: number } | null = null;
 let instrumentTimer: ReturnType<typeof setInterval> | null = null;
@@ -108,6 +110,17 @@ function ac() {
   return ctx;
 }
 
+/** The game tells the music whether it is night and how full the Sheet is. */
+let musicContext: () => { night: boolean; intensity: number } = () => ({ night: false, intensity: 0 });
+export function setMusicContext(probe: typeof musicContext) { musicContext = probe; }
+/** An instrument can ask for near-silence while a timing is running. */
+let hushProbe: (() => boolean) | null = null;
+export function setMusicHush(probe: (() => boolean) | null) { hushProbe = probe; }
+let lastScene = '';
+/** Evens out loudness between arrangements (the quieter moods have fewer voices). */
+const SCENE_LEVEL: Partial<Record<string, number>> = { field: 1.7, stargaze: 1.8, calm: 1.8, sheet: 1.7, focus: 2.0, planning: 1.35, camp: 1.4 };
+let fadeFrom = -Infinity;
+
 function schedule() {
   if (timer || !ctx) return;
   next = Math.max(next, ctx.currentTime + 0.03);
@@ -117,10 +130,17 @@ function schedule() {
     if (next < ctx.currentTime) next = ctx.currentTime + 0.02;
     const s = useGame.getState();
     const story = audibleStory();
-    const scene = sceneFor(story ? s : { ...s, storyQueue: [] });
-    music.out.gain.setTargetAtTime(1.8 * (speechActive() ? 0.22 : story ? 0.38 : scene === 'focus' ? 0.7 : 1), ctx.currentTime, 0.25);
+    let context = { night: false, intensity: 0 };
+    try { context = musicContext(); } catch { /* keep the day arrangement */ }
+    const scene = sceneFor({ ...(story ? s : { ...s, storyQueue: [] }), night: context.night });
+    // Changing place: dip and rise over about two seconds instead of a hard cut.
+    if (scene !== lastScene) { if (lastScene) fadeFrom = ctx.currentTime; lastScene = scene; }
+    const fade = Math.min(1, Math.max(0.15, (ctx.currentTime - fadeFrom) / 2));
+    const hushed = !!hushProbe?.();
+    const base = speechActive() ? 0.22 : story ? 0.38 : hushed ? 0.06 : SCENE_LEVEL[scene] ?? 1;
+    music.out.gain.setTargetAtTime(score ? 0 : 1.8 * base * fade, ctx.currentTime, score ? 0.4 : hushed ? 0.5 : 0.25);
     while (next < ctx.currentTime + 0.15) {
-      scoreStep(scene, step++).forEach((n) => music.note(n, next));
+      scoreStep(scene, step++, context.intensity).forEach((n) => music.note(n, next));
       next += STEP_SECONDS;
     }
   };
@@ -162,6 +182,16 @@ export function musicAccent(event: 'discovery' | 'return' | 'crew', voice = 'ech
   notes.forEach((midi, i) => music.note({ instrument: 'arp', midi, duration: .45, velocity: .16, pan: 0 }, ctx!.currentTime + i * .22));
 }
 
+/** A short rising swell for a discovery moment. Plays even at an instrument,
+ * because it only follows a finished measurement, never a running one. */
+export function discoverySwell() {
+  if (!ctx || !useGame.getState().settings.sound || document.hidden || hushProbe?.()) return;
+  const t = ctx.currentTime + 0.05;
+  [52, 59, 64, 71].forEach((midi, i) => music.note({ instrument: 'pad', midi, duration: 3.2, velocity: 0.3, pan: (i - 1.5) * 0.4 }, t));
+  [64, 71, 76, 83].forEach((midi, i) => music.note({ instrument: 'arp', midi, duration: 0.9, velocity: 0.22, pan: (i % 2 ? 0.4 : -0.4) }, t + 0.15 + i * 0.18));
+  fadeFrom = ctx.currentTime + 1.2;
+}
+
 /** Gesture-unlocked original music, arranged live for the current game scene. */
 export function startAmbient() {
   unlocked = true;
@@ -174,16 +204,29 @@ export function stopAmbient() {
   timer = null;
   if (ctx) musicGain.gain.setTargetAtTime(0, ctx.currentTime, 0.03);
 }
-export function setRumble(level: number, tone = 0.3) {
+export function setRumble(level: number, tone = 0.3, caption = true) {
   const l = Number.isFinite(level) ? Math.max(0, Math.min(1, level)) : 0;
   const t = Number.isFinite(tone) ? Math.max(0, Math.min(1, tone)) : 0.3;
-  if (l > .01 && !engineCaption) feedback('Engine firing · vibration through the hull');
-  engineCaption = l > .01;
+  if (caption && l > .01 && !engineCaption) feedback('Engine firing · vibration through the hull');
+  engineCaption = caption && l > .01;
   if (!ac()) return;
   if (!engine && l > 0.001) engine = effects.engine(effectsGain);
   engine?.set(l, t);
 }
+let thrusterVoice: ReturnType<Synth['thruster']> | null = null;
+/** Thruster hiss for the deorbit burn and attitude jets; 0 silences it. */
+export function setThrusters(level: number) {
+  const l = Number.isFinite(level) ? Math.max(0, Math.min(1, level)) : 0;
+  if (!ac()) return;
+  if (!thrusterVoice && l > 0.001) thrusterVoice = effects.thruster(effectsGain);
+  thrusterVoice?.set(l);
+}
+export function stopThrusters() {
+  thrusterVoice?.stop();
+  thrusterVoice = null;
+}
 export function stopRumble() {
+  stopThrusters();
   engineCaption = false;
   engine?.stop();
   engine = null;
@@ -210,3 +253,26 @@ export function disposeAudio() {
   lastCue.clear();
 }
 if (import.meta.hot) import.meta.hot.dispose(disposeAudio);
+
+/** The opening's dramatic score. It takes over the music bus until stopped. */
+export function startPrologueScore() {
+  const a = ac();
+  if (!a || score) return;
+  score = new PrologueScore(a, musicGain);
+  score.start();
+}
+export function prologueCue(cue: ScoreCue, level?: number) {
+  if (!score && cue !== 'off') startPrologueScore();
+  if (!score) return;
+  if (level !== undefined) score.level = level;
+  score.set(cue);
+}
+/** Pause holds the score where it is; resume carries on with the same cue. */
+export function pausePrologueScore(paused: boolean) { score?.pause(paused); }
+export function stopPrologueScore() {
+  if (!score) return;
+  const s = score;
+  score = null;
+  s.stop();
+  setTimeout(() => s.out.disconnect(), 1500);
+}

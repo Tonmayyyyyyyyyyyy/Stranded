@@ -77,6 +77,7 @@ import { auroraView } from '../../game/auroraWatch';
 import { MeteorWatch } from './MeteorWatch';
 import { meteorWatchStatus, visibleMeteorTrails } from '../../game/meteorWatch';
 import { SkyExplorer, SkyNotebook } from './SkyExplorer';
+import { Icon } from '../common/Icon';
 import { analyzeYear } from '../../game/yearObservations';
 import { YearPlot, YearFitDetails } from './YearAnalysis';
 import { YearInvestigation } from '../tutorial/YearInvestigation';
@@ -145,6 +146,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
   useEffect(() => () => { relayWait.current?.(); relayWait.current = null; }, [mode, tab, sel]);
   const [fovLog, setFovLog] = useState(Math.log10(2)); // degrees, log scale
   const [showEcl, setShowEcl] = useState(false);
+  const [watchMenu, setWatchMenu] = useState(false);
   const cam = useRef({ az: 180 * DEG, alt: 35 * DEG, fov: 90 * DEG, scale: 1 });
   const [stellarIndex, setStellarIndex] = useState(0);
   const nearby = nearStarsOf(sys);
@@ -499,7 +501,6 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
     if (sel?.kind === 'target') {
       useGame.setState({ identified: true });
       useGame.getState().unlock('codex', 'twinkle');
-      toast('Identified: the blue planet!');
       sfx('unlock');
       checkMissions();
       useGame.getState().say(ECHO.track);
@@ -807,21 +808,34 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
           />
         )}
         {tab !== 'micro' && !watching && !wideWatch && !phaseWatching && (
-        <div style={{ position: 'absolute', right: 10, top: 'calc(var(--hud-h) + var(--safe-top))', zIndex: 6 }} className="row">
-          <button className={`btn ${mode === 'sky' ? 'primary' : ''}`} onClick={() => setMode('sky')}>
-            Wide sky
-          </button>
-          <button
-            data-tut="obs-scope-btn"
-            className={`btn ${mode === 'scope' ? 'primary' : ''}`}
-            onClick={() => (sel ? setMode('scope') : toast('Tap a light in the sky first'))}
-          >
-            Telescope
-          </button>
+        <div className="obs-stage-controls">
+          <div className="row obs-mode-switch">
+            <button className={`btn small ${mode === 'sky' ? 'primary' : ''}`} onClick={() => setMode('sky')}>
+              Wide sky
+            </button>
+            <button
+              data-tut="obs-scope-btn"
+              className={`btn small ${mode === 'scope' ? 'primary' : ''}${mode === 'sky' && sel && sel.kind !== 'star' && !s.identified ? ' quest-pulse' : ''}`}
+              onClick={() => (sel ? setMode('scope') : toast('Tap a light in the sky first'))}
+            >
+              Telescope
+            </button>
+          </div>
+          <button className={`camp-bubble obs-bubble${showEcl ? ' on' : ''}`} aria-pressed={showEcl} aria-label="Show the ecliptic" title="Ecliptic: the path of the star across the sky. In the telescope, ecliptic north is up and east is left." onClick={() => setShowEcl(!showEcl)}><Icon name="sun" size={18}/><span className="obs-bubble-text">Ecliptic</span></button>
+          <button className={`camp-bubble obs-bubble${labels ? ' on' : ''}`} aria-pressed={labels} aria-label="Show light labels" title="Neutral labels on the visible lights" onClick={() => setLabels(!labels)}><Icon name="layers" size={18}/><span className="obs-bubble-text">Labels</span></button>
+          {tab === 'sky' && !fieldSite && !s.tutorial.active && <button className={`camp-bubble obs-bubble${watchMenu ? ' on' : ''}${auroraActive || meteorActive ? ' alert' : ''}`} aria-expanded={watchMenu} aria-label="Sky watches" title="Meteor, aurora and other watches" onClick={() => setWatchMenu(!watchMenu)}><Icon name="moon" size={18}/><span className="obs-bubble-text">Watches</span>{(auroraActive || meteorActive) && <span className="camp-bubble-dot" aria-hidden="true"/>}</button>}
+          {tab === 'sky' && watchMenu && !fieldSite && !s.tutorial.active && <div className="camp-bubble-menu obs-watch-menu panel">
+            {sys.features.locked && <button className="btn small ghost" ref={flareButton} onClick={() => { setWatchMenu(false); setMode('sky'); setWatchOpen('flare'); }}>Flare monitor</button>}
+            {sys.features.inner && s.identified && <button className="btn small ghost" ref={phaseButton} onClick={() => { setWatchMenu(false); centrePhase(); setWatchOpen('phase'); }}>Planet phase watch</button>}
+            <button className="btn small ghost" ref={meteorButton} onClick={() => { setWatchMenu(false); setMode('sky'); setWatchOpen('meteors'); }}>Meteor watch{meteorActive ? ' · active' : ''}</button>
+            {!sys.features.real && <button className="btn small ghost" ref={auroraButton} onClick={() => { setWatchMenu(false); setMode('sky'); setWatchOpen('aurora'); }}>Aurora watch{auroraActive ? ' · visible' : ''}</button>}
+            <ArchiveButton />
+          </div>}
         </div>
         )}
         {mode === 'scope' && tab !== 'micro' && !watching && !phaseWatching && (
-          <div className="panel panel-pad stage-bottom" data-tut="obs-fov" style={{ width: 'min(440px, calc(100% - 16px))', padding: '8px 12px' }}>
+          <div className="panel panel-pad stage-bottom obs-fov" data-tut="obs-fov" style={{ width: 'min(440px, calc(100% - 16px))', padding: '8px 12px' }}>
+            {sel && sel.kind !== 'star' && sel.kind !== 'relay' && !s.identified && <button className="btn primary obs-identify" disabled={!available} onClick={identify} data-tut="obs-identify">This is the blue planet</button>}
             <div className="row between">
               <span className="muted" style={{ fontSize: 13 }}>Field of view</span>
               <span className="mono">{fov > 0.1 * DEG ? `${fmt(fov / DEG, 2)}°` : `${fmt(fov / ARCSEC, 0)}″`}</span>
@@ -864,12 +878,12 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
           <button className="btn small" onClick={() => {const live=useGame.getState();useGame.setState({screen:'map',surface:{...live.surface,outpost:live.surface.outpost && {...live.surface.outpost,active:false}}});}}>Return to surface map</button>
         </section>}
         <div className="science-optical-status"><ViewLabel kind="live">{clock.paused ? 'Held sky · expedition paused' : 'Live sky'}</ViewLabel><span>Ecliptic north ↑ · east ← in telescope</span></div>
-        <ToolHeader title="Observatory" sub={fieldSite || s.camp?.coordinate
+        <ToolHeader practice="sky" title="Observatory" sub={fieldSite || s.camp?.coordinate
           ? `Sky from ${fieldSite ? 'the outpost' : 'camp'} · ${fmt(Math.abs(sys.site.lat / DEG), 2)}° ${sys.site.lat < 0 ? 'S' : 'N'} · ${fmt(Math.abs(sys.site.lon / DEG), 2)}° ${sys.site.lon < 0 ? 'W' : 'E'}`
           : 'Tracker + telescope. Positions are measured against the background stars.'} />
         {tab === 'moon' && <button className="btn small" onClick={() => setMoonChartFocus(!moonChartFocus)}>{moonChartFocus ? 'Show sky beside the chart' : 'Focus on the moon chart'}</button>}
         {mode === 'scope' && tab !== 'orbit' && <SeeingConditions />}
-        {!fieldSite && <div className="panel panel-pad" style={{ padding: 6 }}>
+        {!fieldSite && <div className="panel panel-pad obs-tabs" style={{ padding: 6 }}>
           <div className="row" style={{ gap: 4 }}>
             {TABS.filter((tb) => (tb.id !== 'transit' || sys.features.inner) && (tb.id !== 'orbit' || !!sys.target.e || !!sys.giant) && (tb.id !== 'giant' || !!sys.giant) && (tb.id !== 'stars' || !!sys.features.stars)).map((tb) => (
               <button
@@ -891,26 +905,13 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
 
         {tab === 'sky' && (
           <>
-          {!fieldSite && !s.tutorial.active && <div className="row moon-watch-controls">
-            {sys.features.locked && <button className="btn small" ref={flareButton} onClick={() => {
-              setMode('sky'); setWatchOpen('flare');
-            }}>Open flare monitor</button>}
-            {sys.features.inner && s.identified && <button className="btn small" ref={phaseButton} onClick={() => {
-              centrePhase(); setWatchOpen('phase');
-            }}>Open planet phase watch</button>}
-            <button className="btn small" ref={meteorButton} onClick={() => { setMode('sky'); setWatchOpen('meteors'); }}>Open meteor watch</button>
-            {!sys.features.real && <button className="btn small" ref={auroraButton} onClick={() => { setMode('sky'); setWatchOpen('aurora'); }}>Open aurora watch</button>}
-            {auroraActive && <span className="aurora-sky-cue">Aurora visible</span>}
-            {meteorActive && <span className="meteor-sky-cue">Meteor shower active</span>}
-            <ArchiveButton />
-          </div>}
           <SkyExplorer lights={skyLights} selected={sel} known={s.identified} wide={mode === 'sky'} az={cam.current.az} alt={cam.current.alt} field={cam.current.fov} labels={labels} onLabels={() => setLabels(!labels)} pan={panSky} zoom={zoomSky} select={selectLight} focus={focusWide} coaching={rules.coaching} />
           <div className="panel panel-pad stack" aria-label="Selected light observations">
             <b>{selLabel(sel)}</b>
             {sel && available && <div className="muted" style={{ fontSize: 13 }}>Altitude {fmt(altOf(sel) / DEG, 1)}°</div>}
             {sel && <div className="callout tip" role="status">{selectionCue()}</div>}
             <div className="muted" style={{ fontSize: 13 }}>
-              {watchRelay && mode === 'scope' ? 'The mount follows the selected light. Use the aim controls to centre it.' : 'Drag to look around, pinch or scroll to zoom, tap a light to select it. Then open the telescope.'}
+              {watchRelay && mode === 'scope' ? 'The mount follows the selected light. Use the aim controls to centre it.' : !sel ? 'Tap a light in the sky, or pick one from Lights in this view.' : mode === 'sky' ? 'Now press Telescope to look closer.' : !s.identified && sel.kind !== 'star' ? 'Does it look like the blue planet? If so, press This is the blue planet on the image.' : 'Drag to look around, pinch or scroll to zoom.'}
             </div>
             {watchRelay && <RelayWatch scope={mode === 'scope'} canKeep={notebookAllowed} canStep={relayCanWait(t)}
               canRead={relayEvidence.motion && !relayReadIssue}
@@ -919,11 +920,6 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
               coaching={rules.coaching && (s.settings.difficulty !== 'cadet' || s.settings.cadetGuidance !== false)}
               onScope={followRelay} onKeep={() => logSighting('')}
               onStep={stepRelayWatch} onZoom={() => pointAt('relay', 0.05)} onRead={readRelayTag} />}
-            {mode === 'scope' && sel && sel.kind !== 'star' && sel.kind !== 'relay' && !s.identified && (
-              <button className="btn primary" disabled={!available} onClick={identify} data-tut="obs-identify">
-                This is the blue planet
-              </button>
-            )}
             {s.identified && sel?.kind !== 'target' && (
               <button
                 className="btn"
@@ -935,11 +931,10 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
                 Select the blue planet
               </button>
             )}
-            <label className="row" style={{ fontSize: 13, cursor: 'pointer' }}>
-              <input type="checkbox" checked={showEcl} onChange={(e) => setShowEcl(e.target.checked)} /> Show the ecliptic (the path of the star)
-            </label>
           </div>
+          <details className="panel panel-pad obs-notebook"><summary><b>Observation notebook</b> <span className="faint">optional</span></summary>
           <SkyNotebook selectedKey={sel ? skyKey(sel) : undefined} code={sel ? skyCode(sys.seed, sel) : ''} canLog={notebookAllowed} reason={!sel ? 'Select a comparison light to begin.' : sel.kind === 'star' ? 'Use the Year tab for solar-filter star-position observations.' : relayReason || notebookStatus.reason} onLog={logSighting} />
+          </details>
           </>
         )}
 
@@ -987,7 +982,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
           />
         )}
 
-        {tab === 'track' && <TrackerPanel onWide={() => setMode('sky')} />}
+        {tab === 'track' && <TrackerPanel onWide={() => setMode('sky')} onFind={() => { setTab('sky'); if (!sel || sel.kind === 'star') setMode('sky'); }} />}
         {tab === 'transit' && <TransitPanel onPoint={() => pointAt('star', 1.2)} onTracker={() => { setTab('track'); setMode('sky'); }} />}
 
         {tab === 'micro' && (
@@ -1166,7 +1161,7 @@ function StarPrediction({ pts, fit, ready }: { pts: { x: number; y: number }[]; 
   </details>;
 }
 
-function TrackerPanel({ onWide }: { onWide: () => void }) {
+function TrackerPanel({ onWide, onFind }: { onWide: () => void; onFind: () => void }) {
   const s = useGame();
   const t = useGameTime(4);
   const [cursor, setCursor] = useState<number | null>(null);
@@ -1188,7 +1183,10 @@ function TrackerPanel({ onWide }: { onWide: () => void }) {
         </div>
       )}
       {!s.identified ? (
-        <div className="amber" style={{ fontSize: 13 }}>Identify the blue planet first (Sky tab).</div>
+        <div className="stack" style={{ gap: 8 }}>
+          <div className="amber" style={{ fontSize: 13 }}>The tracker needs to know which light is the blue planet. Find it first: tap a light, open the Telescope, then confirm it.</div>
+          <button className="btn primary" onClick={onFind}>Find the blue planet</button>
+        </div>
       ) : (
         <>
           <button data-tut="track-toggle" className={`btn ${s.trackOn ? '' : 'primary'}`} onClick={() => (s.set({ trackOn: !s.trackOn }), checkMissions())}>

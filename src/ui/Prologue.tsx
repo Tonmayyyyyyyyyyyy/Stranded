@@ -34,7 +34,8 @@ import {
 import { surfaceGravity } from '../engine/measure';
 import { G } from '../engine/constants';
 import { makeRng } from '../engine/rng';
-import { setRumble, sfx, stopRumble } from '../game/audio';
+import { pausePrologueScore, prologueCue, setRumble, setThrusters, sfx, stopPrologueScore, stopRumble } from '../game/audio';
+import type { ScoreCue } from '../game/prologueScore';
 import { modeOf } from '../game/modes';
 import { currentWorld } from '../game/sim';
 import { useGame, type CampInfo } from '../game/store';
@@ -60,6 +61,25 @@ import { chapterOf } from '../game/campaign';
 import { campDistances, STRIP, terrainFor } from '../game/surface';
 import { surveyLandingSites, type LandingSite } from '../engine/landingScan';
 import { LandingScan, landingSiteName } from './common/LandingScan';
+import { Blackout, COLD, ColdOpen, DayOne, drawFold } from './prologue/Cinematic';
+import { OpeningHud } from './prologue/OpeningHud';
+import type { PrologueScene3D } from '../render3d/PrologueScene3D';
+import type { DescentScene3D } from '../render3d/DescentScene3D';
+import { starCatalog } from '../engine/sky';
+
+/** 3D for the opening: WebGL2 on a capable device, or forced with ?3d=1 / disabled with ?3d=0. */
+function want3D() {
+  try {
+    const q = new URLSearchParams(location.search).get('3d');
+    if (q === '0') return false;
+    const c = document.createElement('canvas');
+    if (!c.getContext('webgl2')) return false;
+    if (q === '1') return true;
+    const mem = (navigator as unknown as { deviceMemory?: number }).deviceMemory ?? 4;
+    return (navigator.hardwareConcurrency ?? 4) >= 4 && mem >= 3;
+  } catch { return false; }
+}
+import './prologue/cinematic.css';
 
 type Stage = 'tumble' | 'stabilize' | 'deorbit' | 'entry' | 'descent' | 'landed';
 
@@ -71,6 +91,34 @@ const SITE_TEXT: Record<SiteKind, string> = {
 };
 
 const ENTRY_TOP = 120_000;
+/** Opening: the landing after entry plays by itself in this many seconds. */
+const AUTO_LAND = 4.6;
+/** Opening landing starts this high, just under the cloud base the entry ended in. */
+const AUTO_LAND_FROM = 300;
+/** 0..1 over the last tenth of entry (about 3 s): shield away, turn upright, engine on, into cloud. */
+const outroOf = (alt: number) => Math.max(0, Math.min(1, (0.1 - (alt - ENTRY_BOTTOM) / (ENTRY_TOP - ENTRY_BOTTOM)) / 0.1));
+const smooth = (x: number) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
+/** A cloud layer drawn over the 3D view. Density 1 fills the screen; scroll moves it up as we descend. */
+function drawCloud(ctx: CanvasRenderingContext2D, w: number, h: number, density: number, scroll: number) {
+  if (density <= 0.002) return;
+  const m = Math.max(w, h);
+  ctx.fillStyle = `rgba(230,189,142,${(0.96 * Math.pow(density, 1.6)).toFixed(3)})`;
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 26; i++) {
+    const r1 = Math.sin(i * 12.9898) * 43758.5453, r2 = Math.sin(i * 78.233) * 12345.678, r3 = Math.sin(i * 39.425) * 24634.6345;
+    const fx = r1 - Math.floor(r1), fy = r2 - Math.floor(r2), fr = r3 - Math.floor(r3);
+    const speed = 0.6 + fr * 0.9;
+    const y = ((fy - scroll * 0.35 * speed) % 1.6 + 1.6) % 1.6 - 0.3;
+    const x = ((fx - scroll * 0.05 * speed) % 1.2 + 1.2) % 1.2 - 0.1;
+    const r = m * (0.18 + fr * 0.32);
+    const g = ctx.createRadialGradient(x * w, y * h, 0, x * w, y * h, r);
+    const tone = i % 3 === 0 ? '205,160,118' : '246,220,186';
+    g.addColorStop(0, `rgba(${tone},${(0.55 * density).toFixed(3)})`);
+    g.addColorStop(1, `rgba(${tone},0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(x * w - r, y * h - r, 2 * r, 2 * r);
+  }
+}
 const ENTRY_BOTTOM = 11_000;
 const CORRIDOR: [number, number] = [-7.5, -3]; // flight-path angle, degrees
 const RETROGRADE_ISSUE: Record<RetrogradeIssue, string> = {
@@ -100,7 +148,7 @@ interface Sim {
   said: Set<string>;
   dust: { x: number; y: number; vx: number; vy: number; life: number }[];
   /** Entry sparks (screen space), the dropped heat shield (world), and a camera jolt 0..1. */
-  sparks: { x: number; y: number; vx: number; vy: number; life: number }[];
+  sparks: { x: number; y: number; vx: number; vy: number; life: number; rel?: boolean }[];
   shieldDrop: { x: number; y: number; vx: number; vy: number; rot: number } | null;
   shake: number;
   /** A hop has left the ground (until then, touching it isn't a landing). */
@@ -112,6 +160,22 @@ interface Sim {
   /** Emergency fuel ECHO added during a rescue (m/s). */
   reserve: number;
   result: { touch: 'clean' | 'rough' | 'rescued'; site: SiteKind } | null;
+  /** Opening only: seconds into the cold open (absent once it has played). */
+  cold?: number;
+  /** Opening only: ECHO lines waiting for their moment, timed in stage seconds. */
+  queue?: { at: number; text: string }[];
+  /** Opening only: radio blackout during entry. */
+  blackout?: boolean;
+  /** Opening only: the descent is running as a time-lapse. */
+  timelapse?: boolean;
+  /** Opening only: seconds the time-lapse has been running (the label waits so taps don't flicker it). */
+  tl?: number;
+  /** Opening only: seconds without steering input (stabilize hints). */
+  idle?: number;
+  /** Opening only: the pre-touchdown silence is on. */
+  hush?: boolean;
+  /** Opening only: the blackout power choice (asked at `askedAt` stage seconds). */
+  power?: { askedAt: number; picked?: 'computer' | 'pods'; pickedAt?: number };
 }
 
 export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; hop?: boolean }) {
@@ -126,6 +190,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   const attitudePolicy = flightAttitudePolicy(s);
   const reducedMotion = s.accessibility.reducedMotion || s.accessibility.reducedFlicker || (s.settings.flightReducedMotion ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [assistDialog, setAssistDialog] = useState(false);
+  const [skipArm, setSkipArm] = useState(false);
   const [viewOptions, setViewOptions] = useState(false);
   const [holdHelp, setHoldHelp] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -203,6 +268,26 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   // Later chapters arrive by a (mostly) controlled fold: no tumble.
   const later = s.chapter > 1 && !arrival && !hop;
   const opening = !later && !arrival && !hop && !s.settings.flightPractice;
+  const host3d = useRef<HTMLDivElement>(null);
+  const scene3d = useRef<PrologueScene3D | null>(null);
+  const descent3d = useRef<DescentScene3D | null>(null);
+  const [lost3d, setLost3d] = useState(false);
+  const use3D = useMemo(() => opening && want3D(), [opening]) && !lost3d;
+  const drop3D = () => { scene3d.current?.dispose(); scene3d.current = null; descent3d.current?.dispose(); descent3d.current = null; setLost3d(true); };
+  useEffect(() => {
+    if (!use3D || !host3d.current) return;
+    let live = true;
+    void import('../render3d/PrologueScene3D').then(({ PrologueScene3D }) => {
+      if (!live || !host3d.current) return;
+      try {
+        scene3d.current = new PrologueScene3D(host3d.current, {
+          planet: scenery.planet, air: mars ? '#e39a72' : '#78b8ff', airStrength: mars ? 0.8 : 1.15,
+          stars: starCatalog(sys.seed, 1600), seed: sys.seed, reducedMotion, onLost: () => setTimeout(drop3D),
+        });
+      } catch { scene3d.current = null; }
+    });
+    return () => { live = false; scene3d.current?.dispose(); scene3d.current = null; };
+  }, [use3D]); // eslint-disable-line react-hooks/exhaustive-deps
   const recoveredControls = !hop ? s.runtimeSnapshots?.[s.phase] as { risk?: number; gaveControl?: boolean; scan?: { fromX: number; sites: LandingSite[] } | null; waypoint?: LandingSite | null; line?: string } | undefined : undefined;
   const [scan, setScan] = useState<{ fromX: number; sites: LandingSite[] } | null>(recoveredControls?.scan ?? null);
   const [waypoint, setWaypoint] = useState<LandingSite | null>(recoveredControls?.waypoint ?? null);
@@ -251,8 +336,9 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     reserve: restoredHop?.reserve ?? 0,
     pilot: restoredHop?.pilot ?? { phase: 'lift', n: 0 },
     result: restoredHop?.result ?? null,
+    ...(!later && !arrival && !hop && !s.settings.flightPractice && { cold: 0 }),
   });
-  const recoveredUi = useRef({ scan, waypoint }); recoveredUi.current = { scan, waypoint };
+  const recoveredUi = useRef<{ scan: typeof scan; waypoint: typeof waypoint; line?: string }>({ scan, waypoint }); recoveredUi.current = { ...recoveredUi.current, scan, waypoint };
   useEffect(() => {
     if (hop) return;
     const phase = useGame.getState().phase;
@@ -267,6 +353,31 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     return () => { clearInterval(timer); window.removeEventListener('pagehide', save); document.removeEventListener('visibilitychange', save); };
   }, [hop]);
   const [stage, setStage] = useState<Stage>(sim.current.stage);
+  // The opening builds its landing scene during entry, off screen, so the cut is instant.
+  const ground3d = stage === 'descent' || stage === 'landed' || (opening && stage === 'entry');
+  useEffect(() => {
+    if (!use3D || !ground3d || !host3d.current || descent3d.current) return;
+    let live = true;
+    void import('../render3d/DescentScene3D').then(({ DescentScene3D }) => {
+      if (!live || !host3d.current || descent3d.current) return;
+      if (sim.current.stage !== 'entry') { scene3d.current?.dispose(); scene3d.current = null; }
+      try {
+        descent3d.current = new DescentScene3D(host3d.current, {
+          height: (x: number) => terrain.height(x), features: terrain.features,
+          ground: mars ? ['#b0623f', '#3a231b'] : ['#8b7451', '#2c241a'],
+          sky: mars ? ['#2b2538', '#a76e55', '#e2ae81'] : ['#152550', '#7b8fb0', '#e6bd8e'],
+          sunAltitude: sceneLighting.sunAltitude, sunSide: sceneLighting.screenX || -0.5, seed: sys.seed, reducedMotion, onLost: () => setTimeout(drop3D),
+        });
+        if (sim.current.stage === 'entry') {
+          descent3d.current.renderer.domElement.style.display = 'none';
+          const plain = terrain.features.find((q) => q.kind === 'flat');
+          descent3d.current.warm(plain ? plain.x0 + 600 : sim.current.d.x);
+        }
+      } catch { descent3d.current = null; }
+    });
+    return () => { live = false; };
+  }, [use3D, ground3d]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { descent3d.current?.dispose(); descent3d.current = null; }, []);
   const coastRequest=useRef(false);
   const [coast,setCoast]=useState(false);
   const setCoastPlayback=(value:boolean)=>{coastRequest.current=value;setCoast(value);};
@@ -291,16 +402,19 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       ? 'That’s Mars below us. Line up with the green retrograde marker and burn. The thin air will help slow us, then we finish on the engine.'
       : later
       ? 'Fold exit — controlled, this time. Mostly. New star, new planets, and we’re falling toward the nearest one. Turn the nose to the green retrograde marker and burn.'
-      : 'Fold exit — irregular. Attitude thrusters are restarting. I can scan the ground below.',
+      : recoveredControls?.line ?? 'Attitude control is down. Restarting it. Hold on.',
   );
-  const [hud, setHud] = useState({ alt: 0, vs: 0, hs: 0, tilt: 0, fuel: 1, chute: 'stowed' as DescentState['chute'], site: 'rough' as SiteKind, q: 0, x: 1, heat: 0, gamma: 0 });
+  recoveredUi.current.line = line;
+  const [hud, setHud] = useState({ alt: 0, vs: 0, hs: 0, tilt: 0, fuel: 1, chute: 'stowed' as DescentState['chute'], site: 'rough' as SiteKind, q: 0, x: 1, heat: 0, gamma: 0, cold: sim.current.cold ?? -1, st: 0, blackout: false, timelapse: false, shake: 0, asking: -1, power: '' as '' | 'computer' | 'pods' });
 
   const closeScan = () => {
     setScan(null);
+    if (opening) controls.pause(false);
     scanToggle.current?.focus({ preventScroll: true });
   };
   const openScan = () => {
     const ship = sim.current.d;
+    if (opening) controls.pause(true);
     setScan({ fromX: ship.x, sites: surveyLandingSites(params, ship, terrain, flightSensitivity(s.settings.flightSensitivity)) });
   };
   useEffect(() => {
@@ -311,6 +425,32 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     if (sim.current.said.has(id)) return;
     sim.current.said.add(id);
     setLine(text);
+  };
+  /** Opening: line up ECHO's next few sentences, timed from the current stage start. */
+  const queueLines = (lines: [number, string][]) => {
+    sim.current.queue = lines.map(([at, text]) => ({ at, text }));
+  };
+  const endCold = () => {
+    const S = sim.current;
+    if (S.cold === undefined) return;
+    S.cold = undefined;
+    S.said.add('cold-flash');
+    S.stageT = 0;
+    S.shake = Math.max(S.shake, 0.3);
+    setLine('Attitude control is down. Restarting it. Hold on.');
+    setHud((h) => ({ ...h, cold: -1 }));
+  };
+  /** Blackout power choice: changes how entry flies; saved as a shared choice, no budget effect. */
+  const choosePower = (picked: 'computer' | 'pods', timedOut = false) => {
+    const S = sim.current;
+    if (!S.power || S.power.picked) return;
+    S.power.picked = picked;
+    S.power.pickedAt = S.stageT;
+    sfx('click');
+    setLine(timedOut ? 'No answer. Keeping the computer. Done.' : 'Done.');
+    const n = useGame.getState().narrative;
+    useGame.setState({ narrative: { ...n, choices: { ...n.choices, blackoutPower: picked } } });
+    setHud((h) => ({ ...h, asking: -1, power: picked }));
   };
   const applyAttitudeHold = (hold: AttitudeHold, retrogradeDrop: RetrogradeIssue | null = null) => {
     sim.current.hold = hold;
@@ -327,7 +467,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
 
   // Test hook (dev server only).
   useEffect(() => {
-    if (import.meta.env.DEV) Object.assign(window, { __prologue: { sim, input, controls, terrain, params, runId: s.runId } });
+    if (import.meta.env.DEV) Object.assign(window, { __prologue: { sim, input, controls, terrain, params, runId: s.runId, goStage } });
   });
 
   // Keyboard controls.
@@ -348,11 +488,19 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         x: S.burn,
         heat: entry ? entry.heat / ENTRY_HEAT_LIMIT * 100 : S.heat,
         gamma: S.gamma,
+        cold: S.cold ?? -1,
+        st: S.stageT,
+        blackout: !!S.blackout,
+        timelapse: !!S.timelapse && (S.tl ?? 0) > 0.8,
+        asking: S.power && !S.power.picked ? S.stageT - S.power.askedAt : -1,
+        power: S.power?.picked ?? '',
+        shake: S.shake,
       });
     }, 100);
     return () => {
       clearInterval(id);
       stopRumble();
+      stopPrologueScore();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -361,6 +509,14 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     if (S.stage !== 'descent' || S.d.chute !== 'stowed') return;
     S.d = deployChute(params, S.d);
     sfx(S.d.chute === 'open' ? 'chute' : 'bad');
+    if (opening) {
+      if (S.d.chute === 'torn') setLine('Chute’s gone. Engine only. Start braking early.');
+      else {
+        setLine('Chute’s good.');
+        queueLines([[S.stageT + 2.4, 'Flat ground below us. Keep her upright and brake in time.']]);
+      }
+      return;
+    }
     if (S.d.chute === 'torn') setLine('The chute tore — we were going too fast for it. Engines only now.');
     else setLine(mars ? 'Chute open. Watch your fall speed. Start braking early and use the engine to settle.'
       : 'Chute open. Compare falling speed with braking height. Keep margin for your reaction and a partial-throttle burn.');
@@ -398,6 +554,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
 
   const finish = (camp: CampInfo) => {
     stopRumble();
+    stopPrologueScore();
     if (s.settings.flightPractice) { leaveFlightPractice(); return; }
     if (!hop && camp.landing !== 'skipped') {
       const d=sim.current.d, miss=arrival&&s.outcome?.approach?.pad?Math.abs(camp.x-s.outcome.approach.pad.x):undefined;
@@ -445,6 +602,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     const f = terrain.features.find((q) => q.kind === 'flat')!;
     const x = (f.x0 + f.x1) / 2;
     stopRumble();
+    stopPrologueScore();
     if (arrival) {
       markFlightAssisted('landing');
       const current=useGame.getState().outcome, entry=sim.current.entry;
@@ -462,6 +620,8 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     if (s.settings.freeRoam) { useGame.setState({ camp: campAt(x, 'skipped'), phase: 'play', screen: 'hub', storyQueue: [], echo: [] }); return; }
     if (!later) unlockLog('fall', false);
     useGame.setState({ camp: campAt(x, 'skipped') });
+    // Skipping the flight still keeps the crew's briefing: the plan is the story's starting point.
+    if (!later && s.chapter === 1) { useGame.setState({ phase: 'intro' }); return; }
     beginPlay();
     const b = later ? chapterOf(s.chapter).briefing : null;
     if (b) unlockLog(b);
@@ -506,6 +666,26 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     }
     S.dust = S.dust.filter((p) => p.life > 0);
     S.shake = Math.max(0, S.shake - dt * 1.8);
+    while (S.queue?.length && S.stageT >= S.queue[0].at) setLine(S.queue.shift()!.text);
+    if (S.cold !== undefined) {
+      S.cold += dt;
+      if (S.cold < COLD.flash) { setRumble(0.04 + 0.12 * Math.max(0, (S.cold - COLD.log2) / 4), 0.1, false); return; }
+      if (!S.said.has('cold-flash')) {
+        S.said.add('cold-flash');
+        scene3d.current?.burst();
+        S.shake = 1;
+        sfx('bad');
+        for (let i = 0; i < 70; i++) {
+          const a = Math.random() * Math.PI * 2, v = 120 + Math.random() * 380;
+          S.sparks.push({ x: 0, y: 0, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.6 + Math.random() * 0.9, rel: true });
+        }
+      }
+      S.ang += S.spin * 1.4 * dt;
+      setRumble(S.cold < COLD.title ? 0.8 : 0.35, 0.15, false);
+      if (S.cold < COLD.title) S.shake = Math.max(S.shake, 0.45);
+      if (S.cold >= COLD.end) endCold();
+      return;
+    }
     if (S.shieldDrop) {
       const q = S.shieldDrop;
       q.vy -= g * dt;
@@ -518,12 +698,11 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
 
     if (S.stage === 'tumble') {
       S.ang += S.spin * dt;
-      setRumble(0.15, 0.1);
-      if (S.stageT > 4.5) say('noctl', 'Controls are not responding. Don’t fight it. Not yet.');
-      if (S.stageT > 9) {
+      setRumble(0.15, 0.1, !opening);
+      if (S.stageT > 6) {
         goStage('stabilize');
         sfx('unlock');
-        setLine('Attitude thrusters online. Navigator — stop the spin. Push against it, gently.');
+        setLine('Thrusters back. Push against the spin. Small taps.');
       }
     } else if (S.stage === 'stabilize') {
       S.appliedTurn = turn;
@@ -533,18 +712,20 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       S.ang += S.spin * dt;
       if (Math.abs(S.spin) < 0.1) S.calm += dt;
       else S.calm = 0;
-      if (S.stageT > 20 && turn === 0) say('stabhint', `Tap ${S.spin > 0 ? '← (or A)' : '→ (or D)'} to push against the spin — little taps.`);
-      // Nobody at the controls for a long time: ECHO steadies us.
-      if (S.stageT > 45 && turn === 0) {
-        S.spin *= Math.exp(-1.5 * dt);
-        say('stabecho', 'I’ll steady us. Take the controls whenever you’re ready.');
+      S.idle = turn === 0 ? (S.idle ?? 0) + dt : 0;
+      if (S.idle > 7 && Math.abs(S.spin) > 0.3) say('stabhint', `Tap ${S.spin > 0 ? '← (or A)' : '→ (or D)'}. Against the spin.`);
+      // Nobody at the controls for a while: ECHO takes some of the spin.
+      if (S.idle > 12) {
+        S.spin *= Math.exp(-1.2 * dt);
+        say('stabecho', 'I’ll take some of it. Keep going.');
       }
-      if (turn !== 0 && Math.sign(turn) === Math.sign(S.spin) && Math.abs(S.spin) > 2.3) say('wrongway', 'Other way — you’re spinning us faster. Push against the turn.');
+      if (turn !== 0 && Math.sign(turn) === Math.sign(S.spin) && Math.abs(S.spin) > 2.3) say('wrongway', 'Other way. You’re adding to it.');
       if (S.calm > 0.8) {
         S.spin = 0;
         goStage('deorbit');
         sfx('good');
-        setLine('Good. We’re falling toward the nearest planet anyway — better to fall on purpose. Turn the nose to the green retrograde marker, then hold BURN.');
+        setLine('Holding.');
+        queueLines([[1.8, 'No beacon. No star I recognise.'], [4.6, 'We’re falling toward that planet whatever we do. Better we choose where.'], [8.2, 'Nose to the green marker, then hold the burn.']]);
       }
     } else if (S.stage === 'deorbit') {
       const angularAcceleration = 1.6;
@@ -556,18 +737,21 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       const tol = (assist ? 20 : 12) * DEG;
       const aligned = Math.abs(err) < tol;
       if (S.stageT > 20 && S.burn === 0 && !u.thrust)
-        say('deohint', aligned ? 'The nose is on the marker — hold BURN now (↑, W or Space).' : `Turn the nose onto the green marker: hold ${err < 0 ? '←' : '→'}, then BURN.`);
+        say('deohint', aligned ? 'On the marker. Hold the burn: ↑, W or Space.' : `Turn ${err < 0 ? 'left (←)' : 'right (→)'} onto the green marker, then burn.`);
       if (u.thrust && aligned) {
         S.burn = Math.min(1, S.burn + dt / 3.5);
         setRumble(0.6, 0.35);
       } else {
-        setRumble(u.thrust ? 0.2 : 0.05, 0.2);
-        if (u.thrust && !aligned) say('align', 'Not yet — line the nose up with the green marker first, or we’ll burn the wrong way.');
+        setRumble(u.thrust ? 0.2 : 0.05, 0.2, !opening);
+        if (u.thrust && !aligned) say('align', 'Not yet. Line up with the marker first.');
       }
       if (S.burn >= 1) {
         goStage('entry');
-        sfx('launch');
-        setLine('Burn complete. Here comes the air. Keep the flight-path angle inside the green corridor: too steep and we cook, too shallow and we skip off.');
+        sfx(opening ? 'good' : 'launch');
+        if (opening) {
+          setLine('Burn complete.');
+          queueLines([[2, 'Eleven minutes to the air.'], [5, 'Keep us in the corridor. Too steep and we burn. Too shallow and we bounce off.']]);
+        } else setLine('Burn complete. Here comes the air. Keep the flight-path angle inside the green corridor: too steep and we cook, too shallow and we skip off.');
       }
     } else if (S.stage === 'entry' && S.entry && route) {
       let state = S.entry;
@@ -597,21 +781,43 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         setLine('Shield away. The descent instruments carry your entry speed. Check the parachute pressure before deploying.');
       }
     } else if (S.stage === 'entry') {
+      // Opening: a short coast (shown as a time-lapse) before the air starts to bite.
+      if (opening && S.stageT < 4.5) { setRumble(0.05, 0.3, false); return; }
       // Nose up (turn left) makes the path shallower.
       S.gamma += (-turn * 1.6 - 0.25) * dt;
-      if (assist && !steering) S.gamma += (-5 - S.gamma) * 0.5 * dt;
+      const entryAssist = S.power?.picked === 'pods' ? false : assist || S.power?.picked === 'computer';
+      if (entryAssist && !steering) S.gamma += (-5 - S.gamma) * 0.5 * dt;
+      if (S.power?.picked === 'pods') S.shake = Math.max(S.shake, 0.22);
       S.gamma = Math.max(-14, Math.min(2, S.gamma));
       const rate = Math.max(0.25, Math.min(2.2, -S.gamma / 5));
-      S.alt -= S.gamma > -1.2 ? -900 * dt : 6000 * rate * dt;
-      if (S.gamma > -1.2) say('skip', 'We’re skipping off the top of the air! Nose down — steeper.');
+      S.alt -= S.gamma > -1.2 ? -900 * dt : (opening ? 3300 : 6000) * rate * dt;
+      if (opening) {
+        const dark = S.alt < 80_000 && S.alt > 30_000;
+        if (dark && !S.blackout) { S.blackout = true; say('blackout', 'Blackout. We’re on our own until it passes.'); }
+        if (dark && S.alt < 73_000 && !S.power) {
+          S.power = { askedAt: S.stageT };
+          sfx('bad');
+          setLine('The power bus is failing. I can keep the pod heaters running or my flight computer. Not both.');
+        }
+        if (S.power && !S.power.picked && S.stageT - S.power.askedAt > 8) choosePower('computer', true);
+        if (dark && S.alt < 44_000 && !S.said.has('fairing') && S.power?.picked && S.stageT - (S.power.pickedAt ?? 0) > 2.5) {
+          S.said.add('fairing');
+          S.shake = 0.9;
+          sfx('bad');
+          for (let i = 0; i < 40; i++) S.sparks.push({ x: (Math.random() - 0.5) * 30, y: -20, vx: -60 - Math.random() * 260, vy: -40 + Math.random() * 120, life: 0.8 + Math.random(), rel: true });
+          setLine('Antenna fairing. We can live without it.');
+        }
+        if (!dark && S.blackout) { S.blackout = false; say('signal', 'Out of blackout. Still here.'); }
+      }
+      if (S.gamma > -1.2) say('skip', opening ? 'Shallow. Nose down.' : 'We’re skipping off the top of the air! Nose down — steeper.');
       const steep = Math.max(0, CORRIDOR[0] - S.gamma);
-      S.heat = Math.max(0, S.heat + (steep * 14 - 6) * dt);
-      if (steep > 0.5) say('hot', 'Too steep — the shield is overheating. Nose up a little.');
+      S.heat = Math.max(0, S.heat + (steep * (opening ? 30 : 14) - 6) * dt);
+      if (steep > 0.5) say('hot', opening ? 'Too steep. Nose up.' : 'Too steep — the shield is overheating. Nose up a little.');
       if (S.heat >= 100) {
-        if (assist) {
+        if (entryAssist) {
           S.gamma = -5;
           S.heat = 70;
-          setLine('I’ve got it — easing us back into the corridor. Watch the heat.');
+          setLine(opening ? 'I’ve got it. Back in the corridor.' : 'I’ve got it — easing us back into the corridor. Watch the heat.');
         } else {
           S.shieldHurt = true;
           S.heat = 60;
@@ -622,15 +828,38 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           sfx('bad');
         }
       }
-      setRumble(0.35 + 0.4 * Math.min(1, S.heat / 80 + 0.4), 0.8);
+      if (opening) {
+        const u = outroOf(S.alt);
+        if (u >= 0.25 && !S.said.has('shield-away')) { S.said.add('shield-away'); sfx('click'); S.shake = Math.max(S.shake, 0.5); setLine('Shield away.'); }
+        if (u >= 0.5 && !S.said.has('engine-on')) { S.said.add('engine-on'); setLine('Lighting the engine.'); }
+        // The engine roar takes over from the plasma before the cut, so the sound carries across it.
+        const e = smooth((u - 0.45) / 0.3);
+        setRumble((0.35 + 0.4 * Math.min(1, S.heat / 80 + 0.4)) * (1 - e) + 0.65 * e, 0.8 - 0.5 * e, false);
+      } else setRumble(0.35 + 0.4 * Math.min(1, S.heat / 80 + 0.4), 0.8, true);
       if (S.alt <= ENTRY_BOTTOM) {
+        S.blackout = false;
+        // The opening comes down over the flat plain, so a hands-off landing is good camp ground.
+        const plain = opening ? terrain.features.find((q) => q.kind === 'flat') : undefined;
+        if (plain) S.d = { ...S.d, x: plain.x0 + 600 };
         goStage('descent');
         // The heat shield drops away under us.
         S.shieldDrop = { x: S.d.x, y: S.d.y - 3, vx: S.d.vx * 0.9, vy: S.d.vy - 6, rot: 0 };
-        S.shake = 0.5;
-        sfx('click');
+        S.shake = opening ? 0.3 : 0.5;
+        if (!opening) sfx('click');
         setLine(mars ? 'Heat shield away. Deploy the chute to take some speed off, then start your braking burn early. Watch your sideways drift.' : arrival ? 'Heat shield away. The beacon is on the flat ground I’ve marked. Bring us down gently — this is the last landing of the chapter.' : 'Heat shield away. Tilt to steer and raise the throttle to slow the fall. I’ve marked the landing sites I can see.');
+        if (opening) setLine('Under the clouds. Bringing us down.');
       }
+    } else if (S.stage === 'descent' && opening && S.stageT < AUTO_LAND) {
+      // Opening: nothing to decide here, so the landing plays by itself in a few seconds.
+      const ground = terrain.height(S.d.x);
+      const p = Math.min(1, S.stageT / AUTO_LAND);
+      // A powered touchdown from under the cloud base: fast at first, slowing on the burn.
+      const h = AUTO_LAND_FROM * (1 - p) ** 2.6;
+      S.d = { ...S.d, y: ground + Math.max(0.4, h), vx: 0, vy: -(AUTO_LAND_FROM * 2.6 / AUTO_LAND) * (1 - p) ** 1.6 - 1.2, th: 0, om: 0, chute: 'stowed' };
+      S.thr = p < 0.92 ? 1 : 0.55;
+      S.shake = Math.max(S.shake, 0.25);
+      setRumble(0.65, 0.3, false);
+      if (S.stageT + dt >= AUTO_LAND) { S.d = { ...S.d, y: ground + 0.3, vy: -1.5 }; S.thr = 0; }
     } else if (S.stage === 'descent') {
       const ground = terrain.height(S.d.x);
       const h = S.d.y - ground;
@@ -666,7 +895,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         controls.release();
         if (manualRequired) markFlightAssisted('landing');
         sfx('bad');
-        setLine(manualRequired ? 'Taking control. Your journey continues as assisted, without a hard-mode score. Measurements are preserved.' : 'Taking control! Hold on.');
+        setLine(manualRequired ? 'Taking control. Your journey continues as assisted, without a hard-mode score. Measurements are preserved.' : opening ? 'I have it.' : 'Taking control! Hold on.');
       }
       let uu = { turn, throttle: controls.throttle };
       const autonomous = S.rescued || (hop && S.echoFly);
@@ -687,8 +916,14 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       }
       // Optional, explicit playback skips no physics step. Manual input or the
       // conservative approach guard restores normal time before braking.
-      const quietRate=quietDescentRate({requested:coastRequest.current,stage:S.stage,height:h,vx:S.d.vx,vy:S.d.vy,tilt:S.d.th,spin:S.d.om,thrust:params.thrust,gravity:g,fuel:S.d.fuel,chute:S.d.chute,throttle:controls.throttle,steering,autonomous});
-      if(coastRequest.current&&quietRate===1)setCoastPlayback(false);
+      const quietGate=quietDescentRate({requested:opening||coastRequest.current,stage:S.stage,height:h,vx:S.d.vx,vy:S.d.vy,tilt:S.d.th,spin:S.d.om,thrust:params.thrust,gravity:g,fuel:S.d.fuel,chute:S.d.chute,throttle:controls.throttle,steering,autonomous});
+      // Opening: the quiet part under the chute runs as a time-lapse on its own, up to 16×,
+      // easing back to real time well above the braking height. Same physics steps throughout.
+      const calmChute=S.d.chute==='open'&&!steering&&controls.throttle===0&&!autonomous&&S.d.vy<0&&Math.abs(S.d.vx)<12&&Math.abs(S.d.th)<.14&&Math.abs(S.d.om)<.08&&S.d.fuel>0;
+      const quietRate=opening?(calmChute?Math.max(1,Math.min(16,(h-260)/35)):1):quietGate;
+      S.timelapse=opening&&quietRate>=2;
+      S.tl=S.timelapse?(S.tl??0)+dt:0;
+      if(!opening&&coastRequest.current&&quietRate===1)setCoastPlayback(false);
       const speedUp = hop && S.echoFly && !S.rescued ? (h > 60 ? 4 : 2) : quietRate;
       if (hop && uu.throttle > 0 && S.d.fuel > 0 && hopStartedAt.current === null) hopStartedAt.current = S.d.t;
       const stepTime = dt * speedUp;
@@ -715,7 +950,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           say('liftoff', 'Liftoff. Lean towards the flag — not too far, or we’ll lose height. Cut the engine once we’re on our way, and save fuel for the landing.');
         }
       }
-      setRumble(S.thr * 0.7 + Math.min(0.3, Math.hypot(S.d.vx, S.d.vy) / 600), S.thr > 0 ? 0.3 : 0.7);
+      setRumble(S.thr * 0.7 + Math.min(0.3, Math.hypot(S.d.vx, S.d.vy) / 600), S.thr > 0 ? 0.3 : 0.7, !opening || S.thr > 0);
       // Dust kicked up near the ground.
       if (S.thr > 0 && h < 40) {
         for (let i = 0; i < 3; i++) S.dust.push({ x: S.d.x + (Math.random() - 0.5) * 6, y: ground + 1, vx: (Math.random() - 0.5) * 30, vy: Math.random() * 6, life: 1.5 });
@@ -726,10 +961,11 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         if (trace.current.length > 160) trace.current = trace.current.filter((_,i) => i % 2 === 0);
       }
       if (S.d.chute === 'stowed' && chuteAvailable(params, S.d) && dynPressure(params, S.d) < params.chuteMaxQ * 0.8 && h > 1200)
-        say('chute', mars ? 'Chute pressure is in range. Use it now, then brake with the engine while you still have altitude.'
+        if (!opening || S.stageT > 4) say('chute', opening ? 'Pressure’s in the green. Chute now.' : mars ? 'Chute pressure is in range. Use it now, then brake with the engine while you still have altitude.'
           : 'We’re slow enough for the parachute now. It saves fuel — but it won’t land us on its own.');
-      if (S.launched && S.d.vy < 0 && h < 1500 && v > 60 && !S.rescued) say('slow', 'The ground is coming up fast — burn to slow down.');
-      if (S.launched && S.d.vy < 0 && h < 120 && Math.abs(S.d.vy) < 8 && !S.rescued) say('steady', `Steady… keep the descent under ${assist ? 5 : 4} m/s and the ship upright.`);
+      if (opening && S.d.vy < -6 && h < brakingHeight(S.d.vy) * 1.8 + 60 && controls.throttle === 0 && !S.rescued) say('brakecall', 'Throttle up. Hold ↑ or press Full.');
+      if (S.launched && S.d.vy < 0 && h < 1500 && v > 60 && !S.rescued) say('slow', opening ? 'Slow down. Burn.' : 'The ground is coming up fast — burn to slow down.');
+      if (S.launched && S.d.vy < 0 && h < 120 && Math.abs(S.d.vy) < 8 && !S.rescued) say('steady', opening ? `Upright. Under ${assist ? 5 : 4} metres a second.` : `Steady… keep the descent under ${assist ? 5 : 4} m/s and the ship upright.`);
       if (!hop && S.d.fuel < 0.2 * mode.landingDv && S.d.fuel > 0) say('lowfuel', mars ? 'Descent tank under 20%. Keep the ship upright so more thrust can slow your fall.' : 'Descent tank under 20%. Use the parachute if you still have it.');
       if (hop && S.launched && S.d.fuel < 0.25 * (s.hop?.budget ?? 1) && S.d.fuel > 0) say('lowfuelhop', 'Hop fuel under a quarter. Save it for the landing burn.');
       if (S.launched && S.d.y <= ground) {
@@ -742,9 +978,10 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           S.dust.push({ x: S.d.x + (Math.random() - 0.5) * 4, y: ground + 0.5, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.35, life: 1.2 + Math.random() * 0.8 });
         }
         S.d = { ...S.d, y: ground };
+        descent3d.current?.puff(S.d.x, ground, 260, 1.4 + impact);
         const judged = judgeTouchdown(terrain, S.d, assist);
         // The prologue can't kill you: a crash counts as a rescue (with its damage).
-        const touch = S.rescued || judged === 'crash' ? 'rescued' : judged;
+        const touch = S.rescued ? 'rescued' : judged === 'crash' ? (opening && Math.abs(S.d.vy) <= 9 && Math.abs(S.d.vx) <= 12 ? 'rough' : 'rescued') : judged;
         if (s.settings.flightPractice) recordTraining('flight:landing', 'completed', touch === 'rescued');
         if (manualRequired && touch === 'rescued') markFlightAssisted('landing');
         S.result = { touch, site: siteAt(terrain, S.d.x) };
@@ -752,7 +989,10 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         sfx(touch === 'clean' ? 'touchdown' : 'bad');
         goStage('landed');
         if (hop) saveHop();
-        setLine(
+        if (opening) {
+          setLine(touch === 'clean' ? 'Touchdown.' : touch === 'rough' ? 'Down. Hard, but down.' : 'We’re down. The legs took a hit.');
+          queueLines([[2.8, 'Four heartbeats. All steady.'], [5.8, 'Navigator. I don’t know where we are.']]);
+        } else setLine(
           touch === 'clean'
             ? returningHome ? 'Touchdown. Gently, too. Welcome home, Navigator.' : 'Touchdown. Gently, too. Welcome to our new home, Navigator.'
             : touch === 'rough'
@@ -763,12 +1003,122 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     }
   }
 
+  /** Opening: which part of the score fits this moment. Presentation only. */
+  function scoreCue(S: Sim): [ScoreCue, number] {
+    if (S.cold !== undefined) return [S.cold < COLD.log2 ? 'transit' : S.cold < COLD.flash ? 'warning' : S.cold < COLD.title ? 'impact' : 'tumble', 0];
+    if (S.stage === 'tumble' || S.stage === 'stabilize') return ['tumble', 0];
+    if (S.stage === 'deorbit') return S.burn > 0 ? ['burn', input.current.thrust ? 1 : 0.4] : ['resolve', 0];
+    if (S.stage === 'entry') {
+      const f = Math.max(0, Math.min(1, (S.alt - ENTRY_BOTTOM) / (ENTRY_TOP - ENTRY_BOTTOM)));
+      const push = Math.pow(Math.sin(Math.PI * (1 - f)), 0.6);
+      if (opening && outroOf(S.alt) > 0.55) return ['descent', 1];
+      return S.stageT < 4.5 ? ['resolve', 0] : [S.blackout ? 'blackout' : 'entry', Math.min(1, 0.25 + 0.6 * push + S.heat / 120)];
+    }
+    if (S.stage === 'descent' && opening) return S.stageT > AUTO_LAND - 0.6 ? ['silence', 0] : ['descent', 1];
+    if (S.stage === 'descent') {
+      const h = S.d.y - terrain.height(S.d.x);
+      // Silence just before contact; it lifts again if the player stops the fall and hovers.
+      if (S.d.vy < 0 && h < Math.max(6, -S.d.vy * 2.2)) S.hush = true;
+      else if (S.d.vy >= 0 || h > Math.max(15, -S.d.vy * 3.5)) S.hush = false;
+      if (S.hush) return ['silence', 0];
+      if (S.d.chute === 'open' && h > 900) return ['chute', 0];
+      return ['descent', Math.max(0.25, Math.min(1, 1 - (h - 60) / 900))];
+    }
+    return [S.stageT < 7.4 ? 'silence' : 'day1', 0];
+  }
+
   function draw({ ctx, w, h, dpr, dt, now }: { ctx: CanvasRenderingContext2D; w: number; h: number; dpr: number; dt: number; now: number }) {
     update(Math.min(dt, 0.05));
     const S = sim.current;
-    if (S.stage === 'tumble' || S.stage === 'stabilize' || S.stage === 'deorbit') drawSpace(ctx, w, h, dpr, now, S);
-    else if (S.stage === 'entry') drawEntry(ctx, w, h, dpr, now, S);
+    if (opening) { pausePrologueScore(controls.paused); if (!controls.paused) { const [cue, level] = scoreCue(S); prologueCue(cue, level); } }
+    const space3d = scene3d.current && (S.stage === 'tumble' || S.stage === 'stabilize' || S.stage === 'deorbit' || S.stage === 'entry') && !(S.cold !== undefined && S.cold < COLD.flash);
+    const ground3dNow = descent3d.current && (S.stage === 'descent' || S.stage === 'landed');
+    if (host3d.current) host3d.current.style.visibility = space3d || ground3dNow ? 'visible' : 'hidden';
+    if (ground3dNow && scene3d.current) { scene3d.current.dispose(); scene3d.current = null; }
+    if (descent3d.current) descent3d.current.renderer.domElement.style.display = ground3dNow ? '' : 'none';
+    // Opening in 3D: never flash the 2D landing while the 3D one is still loading.
+    if (S.stage === 'descent' || S.stage === 'landed') setThrusters(0);
+    if (opening && use3D && !ground3dNow && (S.stage === 'descent' || S.stage === 'landed')) { drawCloud(ctx, w, h, 1, now / 1000 + 3); return; }
+    if (space3d) { draw3D(ctx, w, h, dpr, dt, now, S); return; }
+    if (ground3dNow) { drawDescent3D(ctx, w, h, dpr, dt, now, S); return; }
+    if (S.cold !== undefined && S.cold < COLD.flash) drawFold(ctx, w, h, now, S.cold);
+    else if (S.stage === 'tumble' || S.stage === 'stabilize' || S.stage === 'deorbit') drawSpace(ctx, w, h, dpr, now, S);
+    else if (S.stage === 'entry') { thrusterSound(S); drawEntry(ctx, w, h, dpr, now, S); }
     else drawDescent(ctx, w, h, dpr, now, S);
+  }
+
+  /** Thruster hiss: full on the held burn, softer through entry (the jets stay lit), a puff for attitude turns. */
+  function thrusterSound(S: Sim) {
+    if (controls.paused) return setThrusters(0);
+    if (S.stage === 'deorbit' && input.current.thrust) return setThrusters(1);
+    if (S.stage === 'entry') return setThrusters(0.55 * (1 - Math.max(0, Math.min(1, ((opening ? outroOf(S.alt) : 0) - 0.5) / 0.1))));
+    setThrusters(S.stage !== 'tumble' && Math.abs(S.appliedTurn) > 0.05 ? 0.35 : 0);
+  }
+
+  /** 3D space and entry: the scene renders behind; this canvas only carries the burn marker. */
+  function draw3D(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number, dt: number, now: number, S: Sim) {
+    const f = Math.max(0, Math.min(1, (S.alt - ENTRY_BOTTOM) / (ENTRY_TOP - ENTRY_BOTTOM)));
+    const band = Math.pow(Math.sin(Math.PI * (1 - f)), 0.6);
+    const heat = S.stage === 'entry' ? Math.min(1, band * (0.45 + S.heat / 140)) : 0;
+    const at = scene3d.current!.frame({
+      stage: S.stage as 'tumble' | 'stabilize' | 'deorbit' | 'entry', ang: S.ang, gamma: S.gamma, heat, alt01: f,
+      thrust: S.stage === 'deorbit' && input.current.thrust ? 1 : 0, rcs: controls.paused ? 0 : S.appliedTurn,
+      shake: S.shake, timelapse: S.stage === 'entry' && S.stageT < 4.5, stageT: S.stageT, now,
+      outro: opening && S.stage === 'entry' ? outroOf(S.alt) : 0,
+    }, Math.min(0.05, dt));
+    ctx.clearRect(0, 0, w, h);
+    thrusterSound(S);
+    // Opening: the last stretch of entry fades into haze; the landing fades in out of the same haze.
+    // Opening: the ship drops into the cloud deck; the cut to the landing happens inside it.
+    if (opening && S.stage === 'entry') { const u = outroOf(S.alt); drawCloud(ctx, w, h, smooth((u - 0.6) / 0.32), now / 1000 + u * 3); }
+    if (S.stage === 'tumble') {
+      const a = reducedMotion ? 0.14 : 0.14 + 0.1 * Math.sin(now / 160);
+      const vg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.75);
+      vg.addColorStop(0, 'rgba(255,40,60,0)'); vg.addColorStop(1, `rgba(255,40,60,${a})`);
+      ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
+    }
+    if (S.stage !== 'deorbit' || !at) return;
+    const sx = at.x * w, sy = at.y * h, r = Math.min(150 * dpr, w * 0.28, h * 0.36);
+    ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#5be3a4';
+    ctx.beginPath(); ctx.arc(sx - r, sy, 14 * dpr, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx - r - 10 * dpr, sy - 10 * dpr); ctx.lineTo(sx - r + 10 * dpr, sy + 10 * dpr);
+    ctx.moveTo(sx - r + 10 * dpr, sy - 10 * dpr); ctx.lineTo(sx - r - 10 * dpr, sy + 10 * dpr); ctx.stroke();
+    ctx.fillStyle = '#5be3a4'; ctx.font = `600 ${12 * dpr}px Inter, sans-serif`; ctx.textAlign = 'center';
+    ctx.fillText('burn marker', sx - r, sy + 32 * dpr);
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.setLineDash([4 * dpr, 5 * dpr]);
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + Math.sin(S.ang) * r * 0.85, sy - Math.cos(S.ang) * r * 0.85); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  /** 3D descent: the scene renders behind; this canvas carries the site names, braking line and waypoint. */
+  function drawDescent3D(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number, dt: number, now: number, S: Sim) {
+    const d = S.d, ground = terrain.height(d.x), hAlt = Math.max(0, d.y - ground);
+    const thr = S.stage === 'descent' && !controls.paused && !assistDialog ? S.thr : 0;
+    const P = descent3d.current!.frame({ x: d.x, y: d.y, vx: d.vx, vy: d.vy, th: d.th, thrust: thr, chute: d.chute,
+      legs: S.stage === 'landed' || opening ? 1 : Math.max(0, Math.min(1, (450 - hAlt) / 250)), shake: S.shake, landed: S.stage === 'landed',
+      sinceShield: S.stage === 'descent' && S.shieldDrop && !opening ? S.stageT : -1, cinematic: opening, cineT: S.stage === 'descent' ? S.stageT : 99, storm: opening ? 0.8 : 0, now }, Math.min(0.05, dt));
+    ctx.clearRect(0, 0, w, h);
+    // The haze entry faded into clears over the first second, on the game clock.
+    if (opening && S.stage === 'descent' && S.stageT < 1.5) drawCloud(ctx, w, h, 1 - smooth(S.stageT / 1.4), now / 1000 + 3 + S.stageT * 2.2);
+    if (S.stage === 'landed' || opening) return;
+    ctx.font = `600 ${11.5 * dpr}px Inter, sans-serif`; ctx.textAlign = 'center';
+    const used: [number, number, number, number][] = [];
+    for (const f of terrain.features) {
+      const mid = (f.x0 + f.x1) / 2, a = P(mid, terrain.height(mid) + 4);
+      if (!a.visible || a.x < 0.04 || a.x > 0.96 || a.y < 0.12 || a.y > 0.95) continue;
+      const col = f.kind === 'ice' ? '#bfe6ff' : f.kind === 'hill' ? '#ffc46b' : '#5be3a4';
+      ctx.fillStyle = '#05090fb0'; const label = f.label.split(' — ')[0]; const tw = ctx.measureText(label).width + 14 * dpr;
+      const box: [number, number, number, number] = [a.x * w - tw / 2, a.y * h - 26 * dpr, tw, 18 * dpr];
+      if (used.some(([x, y, bw, bh]) => box[0] < x + bw && x < box[0] + box[2] && box[1] < y + bh && y < box[1] + box[3])) continue;
+      used.push(box);
+      ctx.fillRect(...box);
+      ctx.fillStyle = col; ctx.fillText(label, a.x * w, a.y * h - 13 * dpr);
+    }
+    if (waypoint) {
+      const a = P(waypoint.x, terrain.height(waypoint.x));
+      if (a.visible) { ctx.strokeStyle = '#5be3a4'; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.moveTo(a.x * w, a.y * h); ctx.lineTo(a.x * w, a.y * h - 30 * dpr); ctx.stroke();
+        ctx.fillStyle = '#5be3a4'; ctx.beginPath(); ctx.moveTo(a.x * w, a.y * h - 30 * dpr); ctx.lineTo(a.x * w + 14 * dpr, a.y * h - 25 * dpr); ctx.lineTo(a.x * w, a.y * h - 20 * dpr); ctx.fill(); }
+    }
   }
 
   function drawSpace(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number, now: number, S: Sim) {
@@ -776,7 +1126,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     ctx.save();
     // The fold exit shakes everything.
     if (tumbling && !reducedMotion) {
-      const k = (S.stageT < 1.5 ? 10 : 3) * dpr;
+      const k = (S.stageT < 1.5 ? 10 : 3) * dpr + S.shake * 16 * dpr;
       ctx.translate(Math.sin(now/39)*k*.5,Math.sin(now/57+1.3)*k*.5);
     }
     ctx.fillStyle = '#02030a';
@@ -887,6 +1237,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    thrusterSound(S);
     drawStarship(ctx, sx, sy, S.ang, size, {
       now,
       thrust: S.stage === 'deorbit' && input.current.thrust ? 1 : 0,
@@ -895,10 +1246,19 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       lighting:sceneLighting, ambientDensity:0,
       lights: !(tumbling && Math.sin(now / 90) > 0.3),
     });
+    // Debris torn off at the fold exit, relative to the ship.
+    ctx.lineWidth = 1.8 * dpr;
+    for (const p of S.sparks) if (p.rel) {
+      ctx.strokeStyle = `rgba(255,${160 + Math.floor(80 * Math.min(1, p.life))},110,${Math.min(1, p.life * 1.3)})`;
+      ctx.beginPath();
+      ctx.moveTo(sx + p.x * dpr, sy + p.y * dpr);
+      ctx.lineTo(sx + (p.x - p.vx * 0.03) * dpr, sy + (p.y - p.vy * 0.03) * dpr);
+      ctx.stroke();
+    }
     ctx.restore();
     if (tumbling) {
       // The fold exit: a white flash and streaks rushing outwards.
-      if (S.stageT < 1.8) {
+      if (S.stageT < 1.8 && !S.said.has('cold-flash')) {
         const k = 1 - S.stageT / 1.8;
         ctx.strokeStyle = `rgba(200,225,255,${0.5 * k})`;
         ctx.lineWidth = 1.5 * dpr;
@@ -930,7 +1290,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     // The opening's simplified corridor uses its altitude band as a teaching cue.
     const I = route && S.entry ? Math.min(1,Math.max(0,S.heat/100)) : Math.min(1,band*(.45+S.heat/140));
     ctx.save();
-    const k = reducedMotion ? 0 : I * 5 * dpr;
+    const k = reducedMotion ? 0 : (I * 5 + S.shake * 18) * dpr;
     ctx.translate(Math.sin(now/39)*k*.5,Math.sin(now/57+1.3)*k*.5);
     const sky = ctx.createLinearGradient(0, 0, 0, h);
     const top = arrival ? [8, 16, 40] : [6, 9, 22];
@@ -1027,10 +1387,11 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       S.sparks.push({ x: sx + vx * 0.4 * size + (Math.random() - 0.5) * size * 0.6, y: sy + vy * 0.4 * size, vx: -vx * (300 + 400 * Math.random()) * dpr + (Math.random() - 0.5) * 80 * dpr, vy: -vy * (300 + 400 * Math.random()) * dpr + (Math.random() - 0.5) * 80 * dpr, life: 0.6 });
     ctx.lineWidth = 1.6 * dpr;
     for (const p of S.sparks) {
-      ctx.strokeStyle = `rgba(255,${180 + Math.floor(70 * p.life)},120,${p.life * 1.4})`;
+      const ox = p.rel ? sx : 0, oy = p.rel ? sy : 0, k = p.rel ? dpr : 1;
+      ctx.strokeStyle = `rgba(255,${180 + Math.floor(70 * Math.min(1, p.life))},120,${Math.min(1, p.life * 1.4)})`;
       ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(p.x - p.vx * 0.02, p.y - p.vy * 0.02);
+      ctx.moveTo(ox + p.x * k, oy + p.y * k);
+      ctx.lineTo(ox + (p.x - p.vx * 0.02) * k, oy + (p.y - p.vy * 0.02) * k);
       ctx.stroke();
     }
     // A warm wash over the whole view at peak heating.
@@ -1052,7 +1413,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     const scene = readFlightScene(deck.current,w,h);
     const mpp = Math.max(0.085 / dpr,(hAlt+22)/(.48*scene.height))/zoom;
     // Near the ground the camera drops so the landing site fills the view.
-    const shipY = scene.y + scene.height * (0.4 + 0.18*(1-Math.min(1,hAlt/400)));
+    const shipY = scene.y + scene.height * (0.4 + 0.18*(1-Math.min(1,hAlt/400)) + (opening && d.chute === 'open' && S.stage === 'descent' ? 0.12 : 0));
     const shipX = scene.x + scene.width/2;
     const X = (wx: number) => shipX + (wx - d.x) / mpp;
     const Y = (wy: number) => shipY - (wy - d.y) / mpp;
@@ -1158,7 +1519,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     for (const f of terrain.features) {
       const x0 = X(f.x0);
       const x1 = X(f.x1);
-      if (x1 < 0 || x0 > w) continue;
+      if (x1 < 0 || x0 > w || opening) continue;
       if (f.kind === 'ice') {
         ctx.fillStyle = 'rgba(220,240,255,0.7)';
         for (let px = Math.max(0, x0); px < Math.min(w, x1); px += step) {
@@ -1180,10 +1541,10 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = col;
-      ctx.fillText(f.label, Math.max(90 * dpr, Math.min(w - 90 * dpr, (Math.max(0, x0) + Math.min(w, x1)) / 2)), top - 6 * dpr);
+      ctx.fillText(opening ? f.label.split(' — ')[0] : f.label, Math.max(60 * dpr, Math.min(w - 60 * dpr, (Math.max(0, x0) + Math.min(w, x1)) / 2)), top - 6 * dpr);
     }
     // Predicted path with no thrust (assist modes): where we'd hit.
-    if (assist && S.stage === 'descent') {
+    if (assist && S.stage === 'descent' && !opening) {
       if (!hop && d.vy < -8) {
         const brake = Y(ground + brakingHeight(d.vy));
         if (brake > 10 * dpr && brake < h - 10 * dpr) {
@@ -1357,7 +1718,12 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   }
 
   const waypointRange = waypoint === null ? null : waypoint.x - sim.current.d.x;
-  const flightStage = stage === 'tumble' && opening ? 'Attitude thrusters restarting' : stage;
+  const STAGE_LABEL: Record<Stage, string> = { tumble: 'Fold exit', stabilize: 'Stop the spin', deorbit: 'Deorbit burn', entry: 'Entry', descent: 'Descent', landed: 'Landed' };
+  const flightStage = STAGE_LABEL[stage];
+  const coldOn = opening && hud.cold >= 0;
+  const aftermath = opening && stage === 'landed' && hud.st < 10.9;
+  // Once the shield separates there is nothing left to steer; the controls step aside for the shot.
+  const entryOutro = opening && stage === 'entry' && outroOf(sim.current.alt) >= 0.25;
   const flightStatus = s.settings.flightPractice ? 'Practice · unscored'
     : manualRequired && s.piloting.assisted.length ? 'Assisted · unscored'
     : manualRequired ? 'Manual flight required' : flightStage;
@@ -1401,11 +1767,32 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   );
 
   return (
-    <div ref={deck} className="screen prologue flight-screen" role="region" aria-label="Landing flight" tabIndex={-1}>
-      <CanvasView draw={draw} />
-      <div className="flight-caption-slot" data-feedback-slot role="region" aria-label="Flight feedback" tabIndex={0} />
-      <div className="flight-view-label">{stage==='landed'?'Touchdown · local terrain':'Live flight · external guidance view · craft enlarged'}</div>
-      {(stage==='entry'||stage==='descent'||stage==='deorbit')&&<FlightReadings pause={()=>controls.pause(true)} values={stage==='entry'?[
+    <div ref={deck} className={`screen prologue flight-screen${opening ? ' opening' : ''}`} role="region" aria-label="Landing flight" tabIndex={-1}>
+      {use3D && <div ref={host3d} className="scene3d" aria-hidden="true" />}
+      <CanvasView draw={draw} transparent={use3D} />
+      <div className={`flight-caption-slot${coldOn ? ' cold-hidden' : ''}`} data-feedback-slot role="region" aria-label="Flight feedback" tabIndex={0} />
+      {!opening && <div className="flight-view-label">{stage==='landed'?'Touchdown · local terrain':'Live flight · external guidance view · craft enlarged'}</div>}
+      {coldOn && <ColdOpen t={hud.cold} onSkip={endCold} reducedMotion={reducedMotion} />}
+      {opening && controls.paused && (coldOn || stage === 'landed') && (
+        <div className="opening-paused panel" role="dialog" aria-label="Paused">
+          <span className="meter-label">Paused</span>
+          <button className="btn primary" autoFocus onClick={() => controls.pause(false)}>▶ Resume</button>
+        </div>
+      )}
+      {opening && !coldOn && hud.blackout && <Blackout />}
+      {opening && ((stage === 'entry' && hud.st < 4.5) || (stage === 'descent' && hud.timelapse)) && <div className="timelapse mono" aria-live="polite">TIME-LAPSE ▸▸</div>}
+      {opening && stage === 'entry' && hud.asking >= 0 && (
+        <div className="power-choice panel" role="dialog" aria-label="Power bus failing: choose what to keep">
+          <div className="meter-label">Power bus failing</div>
+          <div className="power-options">
+            <button className="btn" onClick={() => choosePower('computer')}><b>Keep the computer</b><span>ECHO helps hold the corridor. The pods get cold.</span></button>
+            <button className="btn" onClick={() => choosePower('pods')}><b>Keep the pods warm</b><span>You fly the corridor alone. Rougher ride.</span></button>
+          </div>
+          <div className="power-timer"><i style={{ width: `${Math.max(0, 100 - hud.asking / 8 * 100)}%` }} /></div>
+        </div>
+      )}
+      {opening && stage === 'landed' && hud.st >= 7.4 && hud.st < 10.8 && <DayOne t={hud.st - 7.4} />}
+      {(stage==='entry'||stage==='descent'||stage==='deorbit')&&!opening&&<FlightReadings pause={()=>controls.pause(true)} values={stage==='entry'?[
         {label:'Altitude',value:`${(sim.current.alt/1000).toFixed(1)} km`},
         {label:'Flight path',value:`${hud.gamma.toFixed(1)}°`},
         {label:'Speed',value:route?`${(Math.hypot(hud.vs,hud.hs)/1000).toFixed(2)} km/s`:'Not modeled'},
@@ -1437,7 +1824,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         {opening&&<button className="btn" onClick={()=>{close();openScan();}}>Scan landing terrain</button>}
       </>}
       </FlightReadings>}
-      {stage !== 'landed' && <FlightToolbar title={hop ? 'Surface hop' : arrival ? (sys.features.real ? 'Earth landing' : 'Destination landing') : mars ? 'Mars arrival' : 'Arrival · opening sequence'}
+      {stage !== 'landed' && !coldOn && <FlightToolbar title={hop ? 'Surface hop' : arrival ? (sys.features.real ? 'Earth landing' : 'Destination landing') : mars ? 'Mars arrival' : 'Arrival'}
         status={flightStatus} controls={controls} phase={stage}
         tools={<>
           {arrival && stage === 'descent' && s.outcome?.approach?.pad && <div className="flight-waypoint" aria-label="Selected destination pad">
@@ -1452,10 +1839,12 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           if (hopStartedAt.current !== null) return;
           stopRumble();
           useGame.setState({ ...current.hop?.trackers, phase:'play', screen:'map', hop:null });
-        }}>Return to map</button>}{opening && <button className="btn small flight-secondary-tool" aria-label="Scan landing terrain" aria-expanded={!!scan} ref={scanToggle}
+        }}>Return to map</button>}{false && opening && stage === 'descent' && <button className="btn small flight-secondary-tool" aria-label="Scan landing terrain" aria-expanded={!!scan} ref={scanToggle}
           onClick={scan ? closeScan : openScan}>Scan terrain</button>}
-          {stage==='descent'&&!hop&&<button className="btn small flight-secondary-tool" aria-pressed={coast} disabled={!mayCoast&&!coast} title="Same flight physics at 4× playback. Normal time resumes before the approach, or when you steer or use thrust." onClick={()=>setCoastPlayback(!coast)}>{coast?'Coast playback · 4×':'Quiet descent · 4×'}</button>}
-          {stage === 'descent' && <button className="btn small flight-secondary-tool" aria-expanded={viewOptions} onClick={() => {controls.pause(true);setViewOptions(true);}}>Landing view</button>}</>}>
+          {stage==='descent'&&!hop&&!opening&&<button className="btn small flight-secondary-tool" aria-pressed={coast} disabled={!mayCoast&&!coast} title="Same flight physics at 4× playback. Normal time resumes before the approach, or when you steer or use thrust." onClick={()=>setCoastPlayback(!coast)}>{coast?'Coast playback · 4×':'Quiet descent · 4×'}</button>}
+          {stage === 'descent' && !opening && <button className="btn small flight-secondary-tool" aria-expanded={viewOptions} onClick={() => {controls.pause(true);setViewOptions(true);}}>Landing view</button>}
+          {opening && <button className="btn small ghost opening-skip" onClick={() => { if (skipArm) skip(); else { setSkipArm(true); setTimeout(() => setSkipArm(false), 3000); } }}>{skipArm ? 'Skip opening?' : 'Skip'}</button>}</>}>
+        {opening && <p><button className="btn small" onClick={skip}>Skip the opening</button></p>}
         {stage==='tumble'||stage==='stabilize'?<p>Watch the spin readout. Tap the direction shown to oppose rotation, then release the controls and let the ship settle. Throttle and landing controls come later.</p>:stage==='deorbit'?<p>Align the nose with the green burn marker, then hold the burn. An attitude hold can help keep the heading; you still decide when to fire.</p>:stage==='entry'?<p>Keep the flight-path angle inside the corridor. Left makes the path shallower; right makes it steeper. Watch the heat and pressure.</p>:<>
           {hop?<p>Build upward speed before tilting toward your pad. Near the pad, cancel sideways motion and use thrust to settle.</p>:<p>Tilt to control drift and use the throttle to slow the fall. Deploy the parachute within its pressure envelope. The braking-height estimate assumes immediate full upright thrust; allow extra height for your reaction and lower throttle.</p>}
           <p>Land nearly upright, with little sideways drift and vertical speed below {assist?5:4} m/s.</p>
@@ -1464,12 +1853,12 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         </>}
         {(stage==='deorbit'||stage==='descent')&&<details><summary>Steering menu and terminology</summary><AttitudeGuide descent={stage==='descent'}/></details>}
       </FlightToolbar>}
-      <div className="prologue-echo panel" role="region" aria-label="Flight instructions" tabIndex={0} data-flight-reading>
+      {!coldOn && <div className={`prologue-echo panel ${opening ? 'echo-cine' : ''}`} role="region" aria-live="polite" aria-label="Flight instructions" tabIndex={0} data-flight-reading>
         <span className="mono blue" style={{ fontSize: 11, letterSpacing: '0.14em' }}>
           ECHO
         </span>
-        <div>{line}</div>
-      </div>
+        <div key={opening ? line : undefined} className={opening ? 'echo-line' : undefined}>{line}</div>
+      </div>}
       {holdHelp && <Modal onClose={()=>setHoldHelp(false)}><h2>Understand the steering menu</h2><AttitudeGuide descent={stage==='descent'}/><button className="btn primary" onClick={()=>setHoldHelp(false)}>Back to paused flight</button></Modal>}
       {viewOptions && stage === 'descent' && <Modal onClose={()=>setViewOptions(false)}>
         <h2>Landing view · camera and markers</h2><p>These change what you see. They do not steer, brake or choose a landing site. Flight stays paused while you adjust them; resume when you are ready.</p>
@@ -1481,7 +1870,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         {hopGhost && <button className="btn small" aria-pressed={showGhost} onClick={() => setShowGhost(!showGhost)}>Best-flight ghost</button>}
         <button className="btn primary" onClick={()=>setViewOptions(false)}>Back to paused flight</button>
       </Modal>}
-      {stage !== 'landed' && (!hop || hopStartedAt.current === null) && (
+      {stage !== 'landed' && !coldOn && !opening && (!hop || hopStartedAt.current === null) && (
         <button className="btn small ghost prologue-skip" onClick={() => { if (s.settings.flightPractice) leaveFlightPractice(); else if (manualRequired) { controls.pause(true); setAssistDialog(true); } else skip(); }}>
           {hop ? 'Fast-forward with ECHO' : s.settings.flightPractice ? 'Exit practice' : manualRequired ? 'ECHO landing' : 'Skip'}
         </button>
@@ -1491,10 +1880,10 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         waypoint={waypoint} panel={scanPanel} onClose={closeScan}
         onSelect={(site) => { setWaypoint(site); closeScan(); if (site) sfx('log'); }} />}
 
-      {stage === 'tumble' && <div className="prologue-alert">CONTROLS NOT RESPONDING</div>}
+      {stage === 'tumble' && !coldOn && <div className="prologue-alert">CONTROLS NOT RESPONDING</div>}
 
-      {stage==='stabilize'&&<div className="prologue-spin panel" role="status">Spin {Math.abs(sim.current.spin/DEG).toFixed(1)}°/s · {Math.abs(sim.current.spin)<.1?'Hold steady':sim.current.spin>0?'Tap left to counter rotation':'Tap right to counter rotation'}</div>}
-      {stage === 'deorbit' && (
+      {stage==='stabilize'&&!opening&&<div className="prologue-spin panel" role="status">Spin {Math.abs(sim.current.spin/DEG).toFixed(1)}°/s · {Math.abs(sim.current.spin)<.1?'Hold steady':sim.current.spin>0?'Tap left to counter rotation':'Tap right to counter rotation'}</div>}
+      {stage === 'deorbit' && !opening && (
         <div className="prologue-gauge panel">
           <div className="meter-label">Deorbit burn</div>
           <div className="meter" style={{ width: 160 }}>
@@ -1502,13 +1891,13 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           </div>
         </div>
       )}
-      {stage === 'deorbit' && <div className="flight-attitude flight-attitude-holds flight-attitude-alignment panel">
+      {stage === 'deorbit' && !opening && <div className="flight-attitude flight-attitude-holds flight-attitude-alignment panel">
         <span className="meter-label">Heading</span>
         <strong className="mono">{Math.round(angleDifference(sim.current.ang, 0) / DEG)}°</strong>
         {attitudeControls}
       </div>}
 
-      {stage === 'entry' && (
+      {stage === 'entry' && !opening && (
         <div className="prologue-corridor panel">
           <div className="meter-label">Flight path</div>
           <div className="flight-hold-status">{route ? 'Entry lift guidance' : 'Entry corridor aid'} · {assist ? (steeringHeld ? 'Manual steering' : 'On') : 'Off'}</div>
@@ -1531,9 +1920,9 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           <div className="faint" style={{ fontSize: 11 }}>▶ nose down · steeper</div>
         </div>
       )}
-      {stage === 'descent' && <AttitudeIndicator angle={hud.tilt} label="Tilt" value={`${Math.round(hud.tilt)}°`}>{attitudeControls}</AttitudeIndicator>}
+      {stage === 'descent' && !opening && <AttitudeIndicator angle={hud.tilt} label="Tilt" value={`${Math.round(hud.tilt)}°`}>{attitudeControls}</AttitudeIndicator>}
 
-      {stage === 'descent' && (
+      {stage === 'descent' && !opening && (
         <div className="prologue-hud panel" role="region" aria-label="Flight telemetry · scroll for all readings" tabIndex={0} data-flight-reading>
           <dl className="kv">
             <dt>Altitude</dt>
@@ -1569,7 +1958,19 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         </div>
       )}
 
-      {(stage === 'stabilize' || stage === 'deorbit' || stage === 'entry' || stage === 'descent') && (
+      {opening && !coldOn && stage !== 'descent' && !(stage === 'entry' && hud.st < 4.5) && !entryOutro && <OpeningHud stage={stage}
+        spin={sim.current.spin / DEG} alignErr={angleDifference(DEORBIT_RETROGRADE, sim.current.ang) / DEG}
+        aligned={Math.abs(angleDifference(DEORBIT_RETROGRADE, sim.current.ang)) < (assist ? 20 : 12) * DEG} burn={hud.x}
+        gamma={hud.gamma} corridor={CORRIDOR} heat={hud.heat} altKm={sim.current.alt / 1000}
+        alt={hud.alt} vs={hud.vs} hs={hud.hs} tilt={hud.tilt} fuel={hud.fuel} chute={hud.chute}
+        chuteReady={chuteAvailable(params, sim.current.d)} limit={assist ? 5 : 4}
+        hold={stage === 'deorbit' && attitudePolicy.available && !assistedSteering ? (
+          <label className="oh-hold"><span className="oh-label">Nose hold</span>
+            <select aria-label="Attitude hold" value={attitude.hold} onChange={e => selectHold(e.currentTarget.value as AttitudeHold)}>
+              <option value="off">Off</option><option value="kill-rotation">Kill spin</option>
+              <option value="retrograde" disabled={!!retrogradeTarget?.issue && attitude.hold !== 'retrograde'}>Retrograde</option>
+            </select></label>) : undefined} />}
+      {(stage === 'stabilize' || stage === 'deorbit' || (stage === 'entry' && !entryOutro) || (stage === 'descent' && !opening)) && (
         <div className="prologue-controls">
           <div className="row" style={{ gap: 10 }}>
             <FlightButton label={stage==='entry'?'Shallower path':'Rotate left'} action="left" icon="↶" shortcut="← A" controls={controls} />
@@ -1601,7 +2002,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         </div>
       )}
       {assistDialog && <FlightAssistDialog onCancel={() => setAssistDialog(false)} onConfirm={() => { setAssistDialog(false); skip(); }} />}
-      {stage !== 'landed' && stage !== 'tumble' && (
+      {stage !== 'landed' && stage !== 'tumble' && !opening && (
         <div className="prologue-keys faint hide-phone">
           ← → or A D rotate
           {stage === 'deorbit' && ' · ↑ W or Space burn'}
@@ -1610,7 +2011,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         </div>
       )}
 
-      {landedCamp && sim.current.result && (
+      {landedCamp && sim.current.result && !aftermath && (
         <div className="title-wrap">
           <div className="intro-card panel touchdown-summary">
             <div className="meter-label">Touchdown</div>

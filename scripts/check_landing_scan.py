@@ -32,7 +32,7 @@ with sync_playwright() as playwright:
         page.get_by_placeholder('random').fill('316')
         page.get_by_role('button', name='Launch expedition', exact=True).click()
         opener = page.get_by_role('button', name='Scan landing terrain')
-        expect(page.get_by_text('Attitude thrusters restarting', exact=True)).to_be_visible()
+        expect(page.get_by_text('Fold exit', exact=True)).to_be_visible()
         opener.click()
         scan = page.get_by_role('region', name='Landing scan')
         expect(scan).to_be_focused()

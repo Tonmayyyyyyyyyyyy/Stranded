@@ -1827,51 +1827,303 @@ canvas.adventure-field { max-width:720px; max-height:none; margin-inline:auto; }
 .parallax-stage > .parallax-exposure { flex:1; height:auto; min-height:0; }
 .parallax-stage .parallax-stage-controls { position:relative; inset:auto; flex-shrink:0; margin:6px; max-height:42%; overflow:auto; }
 
-/* A quiet title; the complete choice library lives in a deliberate dialog. */
-.title-screen .title-wrap { padding:28px 20px; gap:32px; }
-.title-screen .title-access { position:absolute; top:16px; right:20px; width:auto; }
-.title-screen .title-intro { width:min(760px,100%); gap:28px; margin-top:50px; }
-.title-screen .title-intro .logo { font-size:clamp(40px,8vw,110px); letter-spacing:clamp(5px,1.1vw,18px); }
-.title-screen .title-intro .title-eyebrow { background:none; font-size:10px; letter-spacing:.2em; color:#aebfce; }
-.title-screen .title-intro .tagline { background:none; padding:0; max-width:540px; font-size:16px; color:#c3cfdd; text-shadow:0 2px 12px #02060e; }
-.title-primary-actions { display:flex; flex-direction:column; align-items:stretch; gap:12px; width:min(340px,100%); }
-.title-primary-actions>.btn { min-height:52px; justify-content:center; gap:10px; }
-.title-primary-actions>.primary { box-shadow:0 0 30px #56b8e622; }
-.title-primary-actions .title-more-button { background:#0d1726bb; border-color:#b4d3e236; }
-.title-primary-actions .title-route-note { color:#a7b7c7; font-size:12px; margin:0; }
-.title-screen .title-credits { background:none; font-size:12px; color:#a8b8c9; margin-top:18px; }
-.title-more-modal { width:min(820px,100%); }
-.title-more-modal .title-menu { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; min-width:0; width:100%; }
-.title-more-modal .title-menu>.title-adventures { grid-column:auto; }
-.title-more-modal .title-menu .btn { min-height:48px; white-space:normal; width:100%; }
-.title-more-modal .title-menu-group { padding:16px; }
-.title-more-modal .title-choice-grid { grid-template-columns:1fr; }
-.game-scene-backdrop { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
-.game-scene-backdrop canvas { pointer-events:auto; }
-.game-scene-backdrop[aria-hidden=true] { display:none; }
-.game-screen>.game-hud-slot,.game-screen>.game-guide-slot,.game-screen>.game-feedback-slot,.game-screen>.nav,.game-screen>.echo { z-index:20; }
-.game-screen:has(.camp-scene) .game-workspace { pointer-events:none; }
-.game-screen .camp-scene { pointer-events:none; }
-.camp-scene :is(button,select,.camp-controls) { pointer-events:auto; }
-@media(max-width:600px) {
- .title-screen .title-wrap { padding:24px 18px; gap:24px; }
- .title-screen .title-access { right:12px; top:12px; }
- .title-screen .title-intro { gap:24px; margin-top:60px; }
- .title-screen .title-intro .tagline { font-size:14px; }
- .title-more-modal .title-menu { grid-template-columns:1fr; }
+/* Home screen (reworked Dec 2026): one clear start, four routes, sky stays visible. */
+.title-wrap.home { justify-content: space-between; gap: 20px; padding-inline: 20px; background: linear-gradient(180deg, #05070f00 35%, #05070fb3 72%, #05070fe6 100%); }
+.home-top { align-self: flex-end; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.home-top .btn { background: #05070f8c; }
+.home-hero { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: auto; }
+.home-hero .title-eyebrow { margin: 0; color: #c3d1e0; }
+.home-tagline { margin: 0; max-width: 500px; text-wrap: balance; color: #dbe6f3; font-size: clamp(15px, 2.2vw, 18px); line-height: 1.55; text-shadow: 0 1px 12px #05070f, 0 0 2px #05070f; }
+.home-start { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(380px, 100%); }
+.title-wrap .home-cta { width: 100%; min-height: 58px; font-size: 18px; }
+.home-note { margin: 0; color: #b9c8d8; font-size: 13px; text-shadow: 0 1px 8px #05070f; }
+.home-new { color: #b9c8d8; font-weight: 500; font-size: 14px; }
+.home-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; width: min(820px, 100%); margin-bottom: auto; }
+.home-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; padding: 14px 14px 13px; text-align: left; cursor: pointer;
+  background: #0a1422cc; border: 1px solid #a9bed12e; border-radius: 12px; color: var(--text); transition: background .15s, border-color .15s, transform .1s; }
+.home-tile:hover { background: #10223acc; border-color: #76badb80; }
+.home-tile:active { transform: scale(.98); }
+.home-tile:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.home-tile .technical-icon { color: #91cbea; margin-bottom: 4px; }
+.home-tile b { font-family: var(--display); font-size: 15px; font-weight: 600; }
+.home-tile span { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.home-more { display: grid; gap: 8px; margin-top: 12px; }
+.home-tile.wide { width: 100%; padding: 14px 16px; }
+.home-tile.wide span { font-size: 13px; }
+.home-foot { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.home-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+.home-links .btn { min-height: 32px; font-weight: 500; font-size: 12.5px; color: #aebdcd; background: transparent; border-color: transparent; }
+.home-links .btn:hover { color: var(--text); background: #ffffff10; }
+.title-wrap.home .title-credits { background: none; padding: 0; color: #8fa1b5; font-size: 12px; }
+@media (max-width: 700px) {
+  .home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-tile { padding: 12px; }
+  .title-wrap.home { gap: 16px; padding-inline: 14px; }
 }
-@media(max-height:500px) {
- .title-screen .title-wrap { justify-content:flex-start; gap:16px; }
- .title-screen .title-intro { margin-top:56px; gap:14px; }
- .title-screen .title-intro .logo { font-size:42px; }
- .title-primary-actions>.btn { min-height:44px; }
+
+/* Camp cleanup: smaller HUD, round camp buttons, compact guide card, quest glow. */
+.hud-block { min-height:42px; padding:4px 10px; }
+.hud-time .day { font-size:15px; }
+.hud-life { flex:1 1 0; max-width:220px; min-width:0; margin-left:auto; flex-direction:column; align-items:stretch; justify-content:center; gap:3px; }
+.hud-life>div { display:flex; align-items:center; gap:8px; }
+.hud-life .meter-label { font-size:10px; }
+.hud-life .meter { flex:1; width:auto; height:5px; }
+.hud-life>span { font-size:11px!important; text-align:right; color:var(--muted); }
+@media (max-width:860px) { .hud-block { min-height:40px; } .hud-life { max-width:170px; } }
+@media (max-width:600px) { .hud-life { max-width:120px; } .hud-life .meter-label { display:none; } }
+
+.camp-controls.camp-bubbles { flex-direction:column; align-items:flex-end; gap:8px; overflow:visible; width:auto; }
+.camp-bubble { position:relative; width:40px; height:40px; border-radius:50%; display:grid; place-items:center; padding:0; background:#0c1b27e0; border:1px solid var(--panel-border); color:#dfe8ee; cursor:pointer; }
+.camp-bubble:hover,.camp-bubble[aria-expanded=true] { background:#1c3042; border-color:#8eb6cf; }
+.camp-bubble:focus-visible { outline:2px solid var(--amber); outline-offset:2px; }
+.camp-bubble-dot { position:absolute; top:7px; right:7px; width:7px; height:7px; border-radius:50%; background:var(--amber); }
+.camp-bubble-menu { position:absolute; right:50px; top:0; display:flex; flex-direction:column; gap:2px; padding:4px; min-width:150px; }
+.camp-bubble-menu .btn { justify-content:flex-start; }
+.camp-bubble-menu .btn.active { background:#244865; }
+@media (pointer:coarse) { .camp-bubble { width:44px; height:44px; } .camp-bubble-menu { right:54px; } }
+
+.camp-scene .hotspot .tag { font-size:12px; padding:3px 10px; min-height:32px; gap:6px; }
+.camp-scene .hotspot .tag svg { width:15px; height:15px; }
+@media (pointer:coarse) { .camp-scene .hotspot .tag { min-height:36px; } }
+
+.camp-guide-slot>.camp-discovery { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; padding:10px 12px; }
+.camp-discovery-text { flex:1 1 200px; min-width:0; }
+.camp-discovery-text h3 { font-size:15px; margin:0; }
+.camp-discovery-text p { font-size:13px; margin:2px 0 0; color:var(--muted); }
+.camp-discovery-go { animation:quest-glow 1.8s ease-in-out infinite; }
+@media (max-width:860px) { .camp-discovery { top:auto; max-height:none; } }
+
+@keyframes quest-glow { 0%,100% { box-shadow:0 0 6px rgba(108,196,255,.35); } 50% { box-shadow:0 0 22px rgba(108,196,255,.85); } }
+.nav .btn.quest { position:relative; color:#fff; border-color:var(--blue); background:rgba(108,196,255,.12); animation:quest-glow 1.6s ease-in-out infinite; }
+.nav .btn.quest::after { content:''; position:absolute; top:6px; right:calc(50% - 16px); width:7px; height:7px; border-radius:50%; background:var(--amber); }
+@media (prefers-reduced-motion:reduce) { .nav .btn.quest,.camp-discovery-go { animation:none; box-shadow:0 0 14px rgba(108,196,255,.7); } }
+
+/* Observatory cleanup: stage pills for view options, compact telescope panel, shorter side. */
+.obs-stage-controls { position:absolute; right:10px; top:calc(var(--hud-h) + var(--safe-top)); z-index:6; display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+.obs-stage-controls .obs-mode-switch { gap:4px; }
+.camp-bubble.obs-bubble { width:auto; height:34px; border-radius:999px; padding:0 12px 0 10px; display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; }
+.camp-bubble.obs-bubble.on { background:#244865; border-color:#8eb6cf; color:#fff; }
+.obs-stage-controls .camp-bubble-menu { position:static; min-width:170px; }
+@media (pointer:coarse) { .camp-bubble.obs-bubble { height:40px; } }
+.quest-pulse { animation:quest-glow 1.6s ease-in-out infinite; border-color:var(--blue); }
+.obs-fov { display:flex; flex-direction:column; gap:6px; }
+.obs-fov .obs-identify { width:100%; }
+.obs-fov .sky-pan .btn { min-height:34px; padding:4px; }
+.science-tool .science-optical-status { display:none; }
+.obs-notebook>summary { cursor:pointer; list-style-position:inside; }
+.obs-notebook>.sky-notebook { border:0; padding:8px 0 0; background:none; box-shadow:none; }
+@media (max-width:860px) { .science-tool .science-task p { display:none; } .science-tool .science-task { padding:8px 12px; } }
+@media (prefers-reduced-motion:reduce) { .quest-pulse,.obs-fov .obs-identify { animation:none; } }
+.science-tool>.tool-side>.obs-tabs { order:-2; }
+.science-tool>.tool-side>.science-task { order:-1; }
+.sky-light-list .btn { justify-content:flex-start; text-align:left; }
+@media (max-width:860px) { .science-tool>.tool-side>.tool-header { padding:8px 12px; } .science-tool>.tool-side>.tool-header h2 { font-size:16px; margin:0; } .science-tool>.tool-side>.tool-header>.muted { display:none; } }
+@media (max-width:600px),(max-height:520px) {
+  .obs-stage-controls { flex-direction:row; flex-wrap:wrap; justify-content:flex-end; max-width:196px; }
+  .obs-stage-controls .camp-bubble-menu { flex-basis:100%; }
+  .obs-bubble-text { display:none; }
+  .camp-bubble.obs-bubble { width:40px; height:40px; padding:0; justify-content:center; }
+  .obs-fov { gap:4px; padding:6px 10px!important; }
+  .obs-fov .sky-pan { display:none; }
+  .obs-fov .obs-identify { min-height:40px; padding-block:6px; }
 }
-/* Active instruments extend beneath the dock; their controls retain an inset.
-   Flight School keeps its separately reserved hands-on pane. */
-.game-screen:not(.has-school-guide):not(:has(.camp-scene)):not(:has(.instrument-focus))>.game-workspace { margin-bottom:calc(-1 * var(--game-underlay-h,0px)); }
-.game-screen:not(.has-school-guide):not(:has(.instrument-focus)) .tool-stage { padding-bottom:var(--game-underlay-h,0px); }
-.game-screen:not(.has-school-guide):not(:has(.instrument-focus)) .tool-side { padding-bottom:calc(var(--game-underlay-h,0px) + 16px); }
-.game-screen:not(.has-school-guide):not(:has(.instrument-focus)) .stage-bottom,
-.game-screen:not(.has-school-guide):not(:has(.instrument-focus)) .drive-controls { bottom:calc(var(--game-underlay-h,0px) + 12px)!important; }
-.game-screen:not(.has-school-guide):not(:has(.camp-scene)):not(:has(.instrument-focus))>.game-workspace { margin-top:calc(-1 * var(--game-overhead-h,0px)); --hud-h:var(--game-overhead-h,0px); }
-.game-screen:not(.has-school-guide) :is(.crew-content,.archive-content) { padding-top:max(82px,calc(var(--game-overhead-h,0px) + 12px)); padding-bottom:max(130px,calc(var(--game-underlay-h,0px) + 16px)); }
+
+/* Full-bleed game screen: the workspace fills the window; HUD, nav, ECHO, notices
+   and the camp guide float above it. Tool layouts get the real HUD and nav sizes. */
+.game-screen.full-bleed.full-bleed { display:block; }
+.game-screen.full-bleed.full-bleed>.game-workspace { position:absolute; inset:0; --hud-h:inherit; --safe-top:inherit; z-index:1; }
+.game-screen.full-bleed.full-bleed>.game-hud-slot { position:absolute; left:0; right:0; top:0; z-index:20; pointer-events:none; }
+.game-screen.full-bleed.full-bleed>.game-hud-slot .hud>* { pointer-events:auto; }
+.game-screen.full-bleed.full-bleed>.nav { position:absolute; margin:0; left:50%; transform:translateX(-50%); bottom:calc(8px + var(--safe-bottom)); z-index:20; }
+.game-screen.full-bleed.full-bleed>.echo { position:absolute; margin:0; left:50%; transform:translateX(-50%); top:auto; bottom:calc(var(--nav-h,76px) + 4px); z-index:30; }
+.game-screen.full-bleed.full-bleed>.game-feedback-slot { position:absolute; left:8px; right:8px; bottom:calc(var(--nav-h,76px) + 4px); z-index:29; pointer-events:none; }
+.game-screen.full-bleed.full-bleed>.game-feedback-slot>* { pointer-events:auto; }
+.game-screen.full-bleed.full-bleed>.game-guide-slot { position:absolute; z-index:19; right:12px; width:min(360px,calc(100% - 24px)); bottom:calc(var(--nav-h,76px) + 6px); max-height:min(40dvh,300px); overflow:auto; }
+.game-screen.full-bleed.full-bleed>.game-guide-slot>.missions { margin:0; }
+@media (max-width:860px) {
+  .game-screen.full-bleed.full-bleed>.nav { left:6px; right:6px; transform:none; }
+  .game-screen.full-bleed.full-bleed>.game-guide-slot { left:8px; right:8px; width:auto; }
+}
+/* Tools inside the full-bleed workspace: sides clear the nav; bottom overlays too. */
+.full-bleed .game-workspace .tool-side { padding-bottom:calc(var(--nav-h,76px) + 8px); scroll-padding-bottom:calc(var(--nav-h,76px) + 8px); }
+@media (min-width:861px),(max-height:520px) { .full-bleed .game-workspace .stage-bottom { bottom:calc(var(--nav-h,76px) + 8px); } }
+.full-bleed .camp-controls { top:calc(var(--hud-h) + var(--safe-top) + 4px); }
+@media (min-width:861px),(max-height:520px) {
+  .full-bleed :is(.worksheet-diagram-region,.worksheet-quantity-list,.planner-empty-state,.probe-chart-region,.surface-survey-stage) { bottom:calc(var(--nav-h,76px) + 8px); }
+}
+.full-bleed .shadow-screen { padding-bottom:calc(var(--nav-h,76px) + 12px); }
+.full-bleed .game-workspace .screen.scroll,.full-bleed .game-workspace .pendulum-tool { padding-bottom:calc(var(--nav-h,76px) + 12px); }
+
+/* The "i" button and its panel. */
+.screen-info { position:relative; display:flex; }
+.screen-info-button { width:42px; justify-content:center; padding:0!important; font-family:Georgia,serif; font-style:italic; font-weight:700; font-size:19px; color:#dfe8ee; }
+.screen-info-button.on { background:#244865!important; border-color:#8eb6cf; }
+.screen-info-panel { position:absolute; top:calc(100% + 6px); right:0; width:min(360px,calc(100vw - 16px)); z-index:60; display:flex; flex-direction:column; gap:10px; text-align:left; }
+.screen-info-head { align-items:center; gap:10px; }
+.screen-info-head>div { flex:1; min-width:0; }
+.screen-info-head h2 { font-size:17px; margin:0; }
+.screen-info-panel ul { margin:0; padding-left:18px; display:grid; gap:5px; font-size:14px; line-height:1.45; }
+.screen-info-next { border-top:1px solid var(--panel-border); padding-top:8px; display:grid; gap:6px; }
+.screen-info-next p { margin:0; font-size:14px; }
+.screen-info-next .btn { justify-self:start; }
+@media (max-width:600px) { .screen-info-button { width:36px; font-size:17px; } .screen-info-panel { position:fixed; left:8px; right:8px; width:auto; top:calc(var(--hud-h) + var(--safe-top)); } }
+@media (pointer:coarse) { .screen-info-button { min-width:40px; } }
+@media (max-width:600px) {
+  .hud .hud-life { display:none; }
+  .hud .hud-time .compact-life { display:block!important; font-size:10px; color:#bdcddc; white-space:nowrap; }
+  .hud .warp { margin-right:auto; }
+}
+@media (max-width:600px) {
+  .hud .warp .btn.icon { min-width:34px; width:34px; }
+  .hud .warp .rate { min-width:46px; }
+  .hud .hud-ready { min-width:38px; }
+}
+/* Guide glow: one yellow cue for "go here next", wherever guidance is on. */
+@keyframes guide-glow { 0%,100% { box-shadow:0 0 6px rgba(255,196,107,.35); } 50% { box-shadow:0 0 22px rgba(255,196,107,.9); } }
+.nav .btn.quest,.camp-discovery-go,.sheet-intro .btn.primary,.quest-pulse,.guide-glow,.hotspot .tag.next { border-color:var(--amber)!important; animation:guide-glow 1.6s ease-in-out infinite; }
+.hotspot .tag.next { background:rgba(40,30,10,.88); color:#fff3dd; }
+.nav .btn.quest { background:rgba(255,196,107,.14); }
+@media (prefers-reduced-motion:reduce) { .nav .btn.quest,.camp-discovery-go,.sheet-intro .btn.primary,.quest-pulse,.guide-glow,.hotspot .tag.next { animation:none; box-shadow:0 0 14px rgba(255,196,107,.75); } }
+/* Shared tool cleanup: one-line headers, short task cards on small screens. */
+.tool-header { padding:8px 12px; }
+.tool-header h2 { font-size:16px; margin:0; }
+.tool-header>.muted { font-size:12px!important; margin-top:2px; }
+@media (max-width:860px) { .tool-header>.muted { display:none; } .science-task p { display:none; } .science-task { padding:8px 12px; } }
+@media (max-width:860px) and (min-height:521px) {
+  .full-bleed .game-workspace .pendulum-tool { grid-template-rows:minmax(calc(380px + var(--hud-h) + var(--safe-top)),66dvh) auto; }
+}
+@media (max-height:520px) and (min-width:600px) {
+  .game-screen.full-bleed.full-bleed>.nav { left:50%; right:auto; transform:translateX(-50%); padding:3px; gap:2px; bottom:calc(4px + var(--safe-bottom)); }
+  .game-screen.full-bleed.full-bleed>.nav .btn { min-height:40px; min-width:58px; padding:2px 6px; font-size:10px; flex:none; }
+  .game-screen.full-bleed.full-bleed>.game-guide-slot { left:auto; right:8px; width:min(340px,45%); }
+}
+@media (max-height:520px) and (min-width:600px) { .game-screen.full-bleed.full-bleed>.game-guide-slot { left:8px; right:auto; } }
+
+/* Discovery moments */
+.discovery-moment { position:fixed; inset:0; z-index:70; display:grid; place-items:center; padding:16px; background:radial-gradient(ellipse at center,rgba(4,10,20,.45),rgba(2,5,12,.82)); cursor:pointer; animation:moment-in .5s ease-out; }
+.discovery-moment-card { width:min(440px,100%); display:grid; justify-items:center; gap:8px; text-align:center; padding:22px 20px 16px; border-radius:16px; background:#0b1626f2; border:1px solid rgba(255,196,107,.5); box-shadow:0 0 40px rgba(255,196,107,.18); }
+.discovery-moment-card h2 { margin:0; font-size:24px; }
+.discovery-moment-star { width:84px; height:84px; border-radius:50%; display:grid; place-items:center; background:radial-gradient(circle,#fff 0,#ffe2a8 18%,rgba(255,196,107,.35) 45%,transparent 70%); animation:moment-star 1.6s ease-out; }
+.discovery-moment-star span { font-family:'Space Grotesk',var(--display); font-weight:700; font-size:26px; color:#2a1a04; }
+.discovery-moment-progress { font-family:var(--mono); font-size:13px; color:var(--amber); }
+.discovery-moment-voice { display:flex; gap:10px; align-items:flex-start; text-align:left; margin-top:6px; padding-top:10px; border-top:1px solid var(--panel-border); }
+.discovery-moment-voice p { margin:0; line-height:1.5; }
+.discovery-moment-voice b { display:block; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--blue); }
+@keyframes moment-in { from { opacity:0; } }
+@keyframes moment-star { 0% { transform:scale(.3); opacity:0; } 60% { transform:scale(1.15); opacity:1; } 100% { transform:scale(1); } }
+@media (prefers-reduced-motion:reduce) { .discovery-moment,.discovery-moment-star { animation:none; } }
+/* Camp shows progress and danger without opening anything. */
+.hotspot .tag.done { border-color:rgba(110,214,150,.55); }
+.hotspot .tag .tag-done { color:#7fe0a3; font-weight:700; margin-left:2px; }
+.hotspot .tag .tag-count { font-family:var(--mono); font-size:11px; color:var(--amber); margin-left:4px; }
+.camp-frost { position:absolute; inset:0; z-index:2; pointer-events:none; background:radial-gradient(ellipse at center,transparent 45%,rgba(190,225,255,.25) 75%,rgba(220,240,255,.55) 100%); mix-blend-mode:screen; transition:opacity 2s; }
+/* Lab-style labels stay for screen readers but leave the screen. */
+.view-label,.science-task-top>.meter-label { position:absolute!important; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; padding:0!important; border:0!important; }
+.science-task-top { min-height:0; margin:0; }
+.camp-frost { mix-blend-mode:normal; background:radial-gradient(ellipse at center,transparent 40%,rgba(200,230,255,.18) 68%,rgba(225,242,255,.6) 100%); box-shadow:inset 0 0 90px rgba(225,242,255,.45); }
+/* With the camp guide card at the bottom, ECHO speaks from the top instead. */
+.game-screen.full-bleed.full-bleed:has(.camp-guide-slot>.missions)>.echo { top:calc(var(--hud-h) + var(--safe-top) + 4px); bottom:auto; }
+.game-screen.full-bleed.full-bleed:has(.camp-guide-slot>.missions)>.game-feedback-slot { bottom:calc(var(--nav-h,76px) + var(--guide-h,0px) + 12px); }
+
+/* Crew briefing after landing */
+.crew-briefing { background:#04070f; cursor:pointer; }
+.crew-briefing-canvas { position:absolute; inset:0; }
+.crew-briefing-top { position:absolute; top:calc(10px + var(--safe-top)); left:12px; right:12px; display:flex; justify-content:space-between; align-items:center; gap:10px; z-index:2; }
+.crew-briefing-top .meter-label { color:#9fb2c6; }
+.crew-briefing-line { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(14px + var(--safe-bottom)); width:min(720px,calc(100% - 20px)); display:flex; gap:14px; align-items:flex-start; padding:14px 16px; z-index:2; cursor:default; }
+.crew-briefing-words { flex:1; min-width:0; }
+.crew-briefing-name { font-family:var(--display); font-weight:700; font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--blue); }
+.crew-briefing-words p { margin:4px 0 10px; font-size:16px; line-height:1.5; display:grid; }
+.crew-briefing-words p>span { grid-area:1/1; }
+.crew-briefing-words p>.message-size { visibility:hidden; }
+@media (max-width:600px) { .crew-briefing-line { gap:10px; padding:12px; } .crew-briefing-words p { font-size:15px; } .crew-briefing-line .crew-portrait { width:52px; height:52px; } }
+
+/* Expedition menu: actions up top, everything else folded */
+.expedition-menu { max-width: 560px; }
+.expedition-menu .modal-actions { position: absolute; top: 14px; right: 14px; }
+.expedition-menu .expedition-menu-heading { padding-right: 40px; flex-wrap: wrap; }
+.expedition-menu .expedition-menu-heading h2 { margin: 0; font-size: 22px; }
+.expedition-menu-top { gap: 8px; flex-wrap: wrap; }
+.expedition-menu .menu-section { margin-top: 14px; padding-top: 12px; }
+.expedition-menu .menu-section>h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 8px; }
+.menu-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.menu-chips > .btn, .menu-chips .btn { font-size: 13px; padding: 6px 12px; min-height: 32px; border-radius: 999px; }
+.menu-fold { border-top: 1px solid var(--panel-border); }
+.menu-fold:first-of-type { margin-top: 14px; }
+.menu-fold > summary { cursor: pointer; padding: 12px 0; font-weight: 600; color: #cbdce7; list-style: none; display: flex; justify-content: space-between; }
+.menu-fold > summary::-webkit-details-marker { display: none; }
+.menu-fold > summary::after { content: '+'; color: var(--muted); font-weight: 400; }
+.menu-fold[open] > summary::after { content: '−'; }
+.menu-fold[open] { padding-bottom: 12px; }
+.menu-fold > .btn { margin-top: 8px; }
+
+/* Crew: the job first, personality folded */
+.crew-job ul { margin: 6px 0 8px; padding-left: 18px; display: grid; gap: 4px; }
+.crew-job li { line-height: 1.4; }
+.crew-needs { margin: 0; color: var(--muted); font-size: 14px; }
+.crew-needs b { color: #cbdce7; font-weight: 600; }
+.crew-profile > summary { cursor: pointer; color: var(--muted); padding: 6px 0; }
+.crew-profile blockquote { margin: 6px 0 0; font-style: italic; color: #cbdce7; }
+.crew-welcome .crew-job { margin: 4px 0 18px; }
+
+/* Flight School: short, calm, extras folded */
+.school-modal { max-width: 860px; }
+.school-library h2 { margin: 0; }
+.school-intro { margin: 4px 0 14px; }
+.school-start { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 14px 16px; border-radius: 12px; }
+.school-start .school-start-heading { flex: 1 1 260px; }
+.school-start p { margin: 0; color: var(--muted); }
+.school-start > .btn { margin-left: auto; }
+@media (max-width: 600px) { .school-start p { flex-basis: 100%; } .school-start > .btn { margin-left: 0; } }
+.school-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0 4px; }
+.school-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; }
+.school-chips .btn { border-radius: 999px; }
+.school-search { width: 160px; min-height: 32px; padding: 4px 10px; }
+.school-group > h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 18px 0 8px; }
+.school-handling { max-width: 220px; margin-bottom: 8px; }
+.school-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.school-card { display: flex; flex-direction: column; gap: 6px; padding: 12px; }
+.school-card h3 { margin: 0; font-size: 15px; line-height: 1.3; }
+.school-card p { margin: 0; font-size: 13px; line-height: 1.4; flex: 1; }
+.school-card > .btn { align-self: flex-start; margin-top: auto; }
+.school-card-top { min-height: 20px; }
+.school-card.done { border-color: color-mix(in srgb, #6fd39a 45%, var(--panel-border)); }
+.school-stamp { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: #6fd39a; border: 1.5px solid #6fd39a; border-radius: 6px; padding: 1px 6px; transform: rotate(-4deg); text-transform: uppercase; }
+.school-more { margin-top: 18px; border-top: 1px solid var(--panel-border); }
+.school-more > summary, .school-fine > summary { cursor: pointer; padding: 12px 0; color: var(--muted); }
+.school-fine p { margin: 0 0 8px; }
+.practice-nudge { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 214, 140, .08); border: 1px solid rgba(255, 214, 140, .35); font-size: 13px; }
+.practice-nudge span { flex: 1 1 180px; }
+.practice-nudge { flex-wrap: nowrap; }
+.practice-nudge .btn { width: auto; flex: none; margin: 0; }
+.practice-nudge .btn.ghost { padding: 4px 8px; }
+
+/* Crash course */
+.school-crash { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto auto; align-items: center; gap: 2px 12px; width: 100%; text-align: left; margin: 0 0 10px; padding: 14px 16px; border-radius: 12px; cursor: pointer; color: inherit; font: inherit;
+  background: linear-gradient(115deg, rgba(255,210,122,.14), rgba(255,210,122,.04)); border: 1px solid rgba(255,210,122,.45); }
+.school-crash b { font-size: 18px; }
+.school-crash svg { grid-row: 1 / 4; grid-column: 2; }
+.school-crash:hover { border-color: rgba(255,210,122,.8); }
+.crash { max-width: 620px; margin: 0 auto; }
+.crash-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.crash-dots { display: flex; gap: 5px; }
+.crash-dots span { width: 7px; height: 7px; border-radius: 50%; background: rgba(200,220,240,.2); }
+.crash-dots .seen { background: rgba(255,210,122,.45); }
+.crash-dots .on { background: #ffd27a; }
+.crash h2 { margin: 8px 0 10px; }
+.crash-art { border-radius: 12px; background: radial-gradient(circle at 50% 45%, #13243a, #08111c); border: 1px solid var(--panel-border); margin-bottom: 12px; }
+.crash-art svg { display: block; width: 100%; height: auto; max-height: 42vh; }
+.crash p { margin: 0 0 8px; line-height: 1.5; font-size: 15px; }
+.crash-sum { color: #ffd27a; font-weight: 600; }
+.crash-more { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 13px; margin: 4px 0 6px; }
+.crash-more .btn.link { background: none; border: 0; padding: 0; min-height: 0; color: #8dcbdf; text-decoration: underline; cursor: pointer; font-size: 13px; }
+.crash-nav { margin-top: 14px; }
+
+/* Name and developer note after the crew briefing */
+.welcome-screen { display: grid; place-items: center; padding: 20px; background: radial-gradient(circle at 50% 30%, #0f1d2e, #04070f); overflow-y: auto; }
+.welcome-card { width: min(560px, 100%); padding: 26px 28px; display: flex; flex-direction: column; gap: 12px; }
+.welcome-card h2 { margin: 0; }
+.welcome-letter p { margin: 0; line-height: 1.6; font-size: 15.5px; }
+.welcome-sign { color: #ffd27a; font-weight: 600; margin-top: 4px !important; }
+.welcome-actions { justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+@media (max-width: 600px) { .welcome-card { padding: 20px; } .welcome-actions .btn { flex: 1 1 100%; } .welcome-actions { flex-direction: column-reverse; } }

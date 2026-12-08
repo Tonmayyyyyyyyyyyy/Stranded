@@ -30,6 +30,20 @@ const Gnomon = lazy(() => import('./tools/Gnomon').then(module => ({ default: mo
 import { isCadetExpedition } from '../game/cadetGuidance';
 import { dialogOpen } from './common/dialogFocus';
 import { focusAndReveal } from './common/focus';
+import { sheetStepActive } from '../game/journeyGuide';
+import { glowScreen } from '../game/screenInfo';
+import { setMusicContext } from '../game/audio';
+import { currentWorld } from '../game/sim';
+import { localFrame, toHorizontal, topocentric } from '../engine/sky';
+import { DEG } from '../engine/constants';
+import { navigationProgress } from '../game/readiness';
+import { variantOf } from '../engine/chapters';
+import type { GameState } from '../game/store';
+
+function sheetFill(g: GameState) {
+  const p = navigationProgress(g.sheet, variantOf(currentWorld().system.features));
+  return p.total ? p.logged / p.total : 0;
+}
 
 const NAV: { screen: Screen; label: string; ico: IconName }[] = [
   { screen: 'hub', label: 'Camp', ico: 'camp' },
@@ -41,23 +55,6 @@ const NAV: { screen: Screen; label: string; ico: IconName }[] = [
 ];
 
 export function Game() {
-  const [sceneHost,setSceneHost]=useState<HTMLDivElement|null>(null);
-  const gameRoot=useRef<HTMLDivElement>(null);
-  useLayoutEffect(()=>{
-    const root=gameRoot.current!;
-    const measure=()=>{
-      const height=Array.from(root.children).filter(el=>el.matches('.game-guide-slot,.echo,.game-feedback-slot,.nav')).reduce((sum,el)=>{
-        const style=getComputedStyle(el);
-        return sum+(style.display==='none'?0:el.getBoundingClientRect().height+parseFloat(style.marginTop||'0')+parseFloat(style.marginBottom||'0'));
-      },0);
-      root.style.setProperty('--game-underlay-h',`${height}px`);
-      root.style.setProperty('--game-overhead-h',`${root.querySelector('.game-hud-slot')?.getBoundingClientRect().height??0}px`);
-    };
-    const resize=new ResizeObserver(measure);
-    const observe=()=>{Array.from(root.children).forEach(el=>resize.observe(el));measure();};
-    const mutation=new MutationObserver(observe);mutation.observe(root,{childList:true});observe();
-    return()=>{resize.disconnect();mutation.disconnect();};
-  },[]);
   const firstDiscovery = useGame(s => s.firstDiscovery);
   const journeyDiscovery = useGame(s => s.journeyDiscovery);
   const screen = useGame((s) => s.screen);
@@ -69,9 +66,22 @@ export function Game() {
   const economyReady = useGame(s => !!s.surface.economy);
   const legacyTask = useGame(s => s.surface.task);
   const stellar = useGame(s => s.chapter === 8);
+  const sheetStep = useGame(sheetStepActive);
+  const glow = useGame(glowScreen);
+  // Stations without a nav tab are reached from Camp, so the Camp tab glows instead.
+  const glowTab = glow && glow !== screen ? (NAV.some(n => n.screen === glow) ? glow : screen === 'hub' ? undefined : 'hub') : undefined;
   const [openStars, setOpenStars] = useState(false);
   const [launchWindow, setLaunchWindow] = useState<number | null>(null);
   const workspace=useRef<HTMLDivElement>(null);
+  // Full-bleed layout: the scene fills the window and the bars float over it.
+  // --nav-h tells floating panels and tool sides how much room the nav takes.
+  const screenRef=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const root=screenRef.current;if(!root)return;
+    const measure=()=>{const nav=root.querySelector<HTMLElement>(':scope>.nav');const h=nav?nav.getBoundingClientRect().height+parseFloat(getComputedStyle(nav).marginBottom||'0')+14:12;root.style.setProperty('--nav-h',`${Math.round(h)}px`);const guide=root.querySelector<HTMLElement>(':scope>.game-guide-slot');root.style.setProperty('--guide-h',`${Math.round(guide?.getBoundingClientRect().height??0)}px`);};
+    const observer=new ResizeObserver(measure);observer.observe(root);const nav=root.querySelector(':scope>.nav');if(nav)observer.observe(nav);const guide=root.querySelector(':scope>.game-guide-slot');if(guide)observer.observe(guide);measure();
+    return()=>observer.disconnect();
+  },[screen,firstDiscovery]);
   useEffect(()=>{
     const root=workspace.current!;
     let focused=false;
@@ -106,13 +116,41 @@ export function Game() {
     checkMissions();
   }, []);
 
+  // Music: night when the star is well below the camp horizon; the Sheet grows with the model.
+  useEffect(() => {
+    let cache = { at: -Infinity, night: false };
+    setMusicContext(() => {
+      if (Math.abs(clock.t - cache.at) > 600) {
+        const { system: sys } = currentWorld();
+        const sun = toHorizontal(topocentric(sys, 'star', clock.t, sys.site), localFrame(sys, clock.t, sys.site));
+        cache = { at: clock.t, night: sun.alt < -6 * DEG };
+      }
+      const g = useGame.getState();
+      return { night: cache.night, intensity: g.screen === 'sheet' ? sheetFill(g) : 0 };
+    });
+    return () => setMusicContext(() => ({ night: false, intensity: 0 }));
+  }, []);
+  // Leaving the Sheet by any route counts as having seen its explanation.
+  const lastScreen = useRef(screen);
+  useEffect(() => {
+    const g = useGame.getState();
+    if (lastScreen.current === 'sheet' && screen !== 'sheet' && g.journeyDiscovery && !g.journeySheetSeen) g.set({ journeySheetSeen: true });
+    lastScreen.current = screen;
+  }, [screen]);
+  // First journey: ECHO points at the Sheet once; the prompt clears when it opens.
+  useEffect(() => {
+    if (!sheetStep) return;
+    const g = useGame.getState();
+    if (screen === 'sheet') { if (g.echo.some(l => l.id === ECHO.openSheet.id)) g.set({ echo: g.echo.filter(l => l.id !== ECHO.openSheet.id) }); }
+    else g.say(ECHO.openSheet);
+  }, [sheetStep, screen]);
+
   return (
-    <div ref={gameRoot} className={`screen game-screen${firstDiscovery ? " first-discovery-screen" : ""}${journeyDiscovery?' first-journey-screen':''}${tutorial?' has-school-guide':''}`}>
-      <div className="game-scene-backdrop" ref={setSceneHost} aria-hidden={screen!=='hub'}/>
+    <div ref={screenRef} className={`screen game-screen${tutorial ? '' : ' full-bleed'}${firstDiscovery ? " first-discovery-screen" : ""}${journeyDiscovery?' first-journey-screen':''}${tutorial?' has-school-guide':''}`}>
       <div className="game-hud-slot"><Hud onLaunchWindow={(at) => { setLaunchWindow(at); go('launch'); }} /></div>
       <div className="game-workspace" ref={workspace}>
       <Suspense fallback={<div className="panel panel-pad" role="status">Opening instrument…</div>}>
-      {screen === 'hub' && <Hub sceneHost={sceneHost}/>}
+      {screen === 'hub' && <Hub />}
       {screen === 'crew' && <Crew />}
       {screen === 'pendulum' && <Pendulum />}
       {screen === 'hill' && <Hill />}
@@ -137,7 +175,7 @@ export function Game() {
       <div className="game-feedback-slot" data-feedback-slot />
       {(!firstDiscovery || screen !== 'pendulum') && <nav className="nav panel" data-tut="nav" aria-label="Expedition stations">
         {NAV.filter(n => n.screen !== 'crew' || !tutorial && !freeRoam).map((n) => (
-          <button key={n.screen} data-tut={`nav-${n.label.toLowerCase()}`} aria-current={screen === n.screen ? 'page' : undefined} className={`btn ghost ${screen === n.screen ? 'active' : ''}`} onClick={() => { if (n.screen === 'observatory') setOpenStars(stellar); go(n.screen); }}>
+          <button key={n.screen} data-tut={`nav-${n.label.toLowerCase()}`} aria-current={screen === n.screen ? 'page' : undefined} className={`btn ghost ${screen === n.screen ? 'active' : ''}${glowTab === n.screen ? ' quest' : ''}`} onClick={() => { if (n.screen === 'observatory') setOpenStars(stellar); go(n.screen); }}>
             <Icon className="ico" name={n.ico} size={21}/>
             {stellar && n.screen === 'launch' ? 'Fold' : n.label}
           </button>

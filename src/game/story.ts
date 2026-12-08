@@ -5,13 +5,13 @@ export type Speaker = 'echo' | 'vale' | 'ada' | 'june' | 'mira' | 'tomas' | 'nav
 export interface StoryLine { who: Speaker; text: string }
 export interface StoryLog { title: string; chapter: number; kind: 'scene' | 'journal' | 'discovery'; lines: StoryLine[]; choice?: string; recordedDay?: number }
 export const SPEAKER: Record<Speaker, { name: string; cls: string }> = {
- echo: { name: 'ECHO', cls: 'blue' }, vale: { name: 'Commander Ira Vale', cls: 'amber' },
- ada: { name: 'Ada Okoye', cls: 'green' }, june: { name: 'June Halverson', cls: 'green' },
- tomas: { name: 'Tomas Rhee', cls: 'amber' }, mira: { name: 'Mira Sato · archived journal', cls: 'violet' },
+ echo: { name: 'ECHO', cls: 'blue' }, vale: { name: 'Commander Toma Tabakova', cls: 'amber' },
+ ada: { name: 'Akeem Salifu', cls: 'green' }, june: { name: 'Freyr Hammer', cls: 'green' },
+ tomas: { name: 'Saquibus Chariarius', cls: 'amber' }, mira: { name: 'Mira Sato · archived journal', cls: 'violet' },
  navigator: { name: 'You', cls: '' }, note: { name: '', cls: 'faint' },
 };
 export const STORY_CHOICES: Record<string, { prompt: string; options: { id: string; text: string; reply: string }[] }> = {
- report: { prompt: 'What do you tell Vale?', options: [
+ report: { prompt: 'What do you tell Tabakova?', options: [
   { id: 'range', text: 'The range, including what is still uncertain.', reply: 'Then I know what our next observation is for. Keep the limits visible.' },
   { id: 'plain', text: 'A short account of what we can do next.', reply: 'That helps. I can carry the plan while you work on the details.' },
   { id: 'quiet', text: 'Sit with her. Leave the written report within reach.', reply: 'You don’t have to fill the silence. I’ll read it. Thank you for staying.' }] },
@@ -21,9 +21,9 @@ export const STORY_CHOICES: Record<string, { prompt: string; options: { id: stri
   { id: 'quiet', text: 'Somewhere I can stop keeping watch.', reply: 'I’ll take the first watch on Earth. You can sleep through it.' }] },
  echo: { prompt: 'What do you ask of ECHO?', options: [
   { id: 'audit', text: 'Keep the full record. We verify the next jump together.', reply: 'Originals, corrections, independent checks. I will keep all three.' },
-  { id: 'explain', text: 'Explain what changed before we continue.', reply: 'Automatic frame adoption is disconnected. Your measured origin is required. Tomas has checked the isolation.' },
+  { id: 'explain', text: 'Explain what changed before we continue.', reply: 'Automatic frame adoption is disconnected. Your measured origin is required. Saquibus has checked the isolation.' },
   { id: 'time', text: 'I need time. Keep working with the crew.', reply: 'Understood. You do not owe me an immediate answer.' }] },
- arrival: { prompt: 'Vale asks if that is Earth.', options: [
+ arrival: { prompt: 'Tabakova asks if that is Earth.', options: [
   { id: 'errorbars', text: 'Within my error bars.', reply: 'Good enough for me.' },
   { id: 'yes', text: 'Yes. We’re home.', reply: 'I know. I just wanted to hear you say it.' },
   { id: 'show', text: 'Open the window shade and let her see.', reply: 'Oh. There it is.' }] },
@@ -40,7 +40,7 @@ export const LOGS: Record<string, StoryLog> = {
       },
       {
         "who": "echo",
-        "text": "Hull holding. Long-range radio gone. My catalogue is damaged. Vale’s pod needs attention. The crew’s oxygen, food and power are separate limits."
+        "text": "Hull holding. Long-range radio gone. My catalogue is damaged. Tabakova’s pod needs attention. The crew’s oxygen, food and power are separate limits."
       },
       {
         "who": "echo",
@@ -78,11 +78,11 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "The first instrument record triggers the scheduled medical watch. Ada wakes, reads the pod telemetry, and checks the sensor against a second channel."
+        "text": "The first instrument record triggers the scheduled medical watch. Akeem wakes, reads the pod telemetry, and checks the sensor against a second channel."
       },
       {
         "who": "ada",
-        "text": "Vale’s temperature loop is unstable. Cabin oxygen is a different system. I’ll keep both records visible."
+        "text": "Tabakova’s temperature loop is unstable. Cabin oxygen is a different system. I’ll keep both records visible."
       },
       {
         "who": "ada",
@@ -97,7 +97,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Tomas joins the engineering watch. He lays a cloth over the grit before opening the service panel."
+        "text": "Saquibus joins the engineering watch. He lays a cloth over the grit before opening the service panel."
       },
       {
         "who": "tomas",
@@ -120,7 +120,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "June wakes for the surface watch. She studies the core before touching the sample bag."
+        "text": "Freyr wakes for the surface watch. He studies the core before touching the sample bag."
       },
       {
         "who": "june",
@@ -139,7 +139,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Vale joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",
@@ -159,11 +159,11 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Vale joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",
-        "text": "Ada, Tomas, June, you. I keep checking the names. Tell me what you know, Navigator. A range is an answer."
+        "text": "Akeem, Saquibus, Freyr, you. I keep checking the names. Tell me what you know, Navigator. A range is an answer."
       },
       {
         "who": "tomas",
@@ -178,15 +178,15 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Vale joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",
-        "text": "June says the same scratches appear at two stations. I trust that more than a pretty horizon. Is there coffee left?"
+        "text": "Freyr says the same scratches appear at two stations. I trust that more than a pretty horizon. Is there coffee left?"
       },
       {
         "who": "june",
-        "text": "There is a substance Tomas has agreed to label coffee."
+        "text": "There is a substance Saquibus has agreed to label coffee."
       }
     ]
   },
@@ -197,11 +197,11 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Vale joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",
-        "text": "I can wait for another observation. I would rather wait for the right one. Ada, keep the medical estimate separate from the launch estimate."
+        "text": "I can wait for another observation. I would rather wait for the right one. Akeem, keep the medical estimate separate from the launch estimate."
       },
       {
         "who": "ada",
@@ -216,7 +216,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Vale joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",
@@ -236,7 +236,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Vale joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",
@@ -255,11 +255,11 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Vale joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",
-        "text": "Tomas, I want a reserve after the clever bit."
+        "text": "Saquibus, I want a reserve after the clever bit."
       },
       {
         "who": "tomas",
@@ -274,11 +274,11 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Vale joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",
-        "text": "ECHO can show us the records. Tomas can isolate the controller. You decide when the evidence is enough."
+        "text": "ECHO can show us the records. Saquibus can isolate the controller. You decide when the evidence is enough."
       },
       {
         "who": "ada",
@@ -293,7 +293,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "Vale joins the scheduled command watch. Her pod remains on Ada’s telemetry board."
+        "text": "Tabakova joins the scheduled command watch. Her pod remains on Akeem’s telemetry board."
       },
       {
         "who": "vale",
@@ -350,7 +350,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "ada",
-        "text": "Vale’s pod has a damaged thermal joint. I can stabilize it with a sealed replacement, or fit a brace and keep a closer watch. The options and their part costs are at the cabin bench."
+        "text": "Tabakova’s pod has a damaged thermal joint. I can stabilize it with a sealed replacement, or fit a brace and keep a closer watch. The options and their part costs are at the cabin bench."
       },
       {
         "who": "vale",
@@ -514,7 +514,7 @@ export const LOGS: Record<string, StoryLog> = {
       },
       {
         "who": "note",
-        "text": "June pins a photograph above the sample tray, leaving both columns of scratches visible."
+        "text": "Freyr pins a photograph above the sample tray, leaving both columns of scratches visible."
       }
     ]
   },
@@ -1062,7 +1062,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "June records the camp before disturbing it. A dated automatic medical record continues after Mira’s final entry, then ends. Her remains are inside the sealed shelter."
+        "text": "Freyr records the camp before disturbing it. A dated automatic medical record continues after Mira’s final entry, then ends. Her remains are inside the sealed shelter."
       },
       {
         "who": "ada",
@@ -1104,7 +1104,7 @@ export const LOGS: Record<string, StoryLog> = {
       },
       {
         "who": "ada",
-        "text": "I’ll take the closer monitoring watch. Vale can attend briefings; the longer work stays with us."
+        "text": "I’ll take the closer monitoring watch. Tabakova can attend briefings; the longer work stays with us."
       },
       {
         "who": "vale",
@@ -1124,6 +1124,8 @@ export function resolveStory(id: string, s: GameState): StoryLog | null {
    ? { who: 'note', text: `${SPEAKER[l.who].name}’s saved watch note: “${l.text}”` } : l);
  const priorRoute = s.narrative.choices[`route-${s.chapter - 1}`];
  if (id === `vale${s.chapter}` && priorRoute) lines.push({ who:'vale', text:`Your last departure used the ${priorRoute} route. I kept the flight record beside the plan. We can carry what it taught us into this system.` });
+ if (id === 'wake-ada' && s.narrative.choices.blackoutPower === 'computer') lines.push({ who:'ada', text:'You kept the flight computer in the blackout. I’d have done the same. My feet are still cold.' });
+ if (id === 'wake-ada' && s.narrative.choices.blackoutPower === 'pods') lines.push({ who:'ada', text:'The pod log says the heaters never dropped during entry. Somebody chose that. Thank you.' });
  if (id === 'cache9') {
    lines = lines.filter(l => l.who !== 'navigator');
    const n = s.narrative;
@@ -1131,7 +1133,7 @@ export function resolveStory(id: string, s: GameState): StoryLog | null {
    if (fraction !== undefined && fraction < 100) lines.splice(1,0,{ who:'tomas',text:'The reserve gauge is nearly empty. The flight record can wait. Take a breath of home first.' });
    if (n?.choices.home === 'people') lines.push({ who:'vale',text:'You said home was the people waiting. There are people coming across the landing ground. I think some of them are running.' });
    if (n?.choices.home === 'quiet') lines.push({ who:'vale',text:'I promised you the first watch on Earth. Go to sleep. I’ve got it.' });
-   if (n?.pod === 'braced') lines.push({ who:'ada',text:'Last pod watch closed. Tomas, you can take the brace off now. Slowly. I’m keeping the label.' });
+   if (n?.pod === 'braced') lines.push({ who:'ada',text:'Last pod watch closed. Saquibus, you can take the brace off now. Slowly. I’m keeping the label.' });
    if (n?.pod === 'sealed') lines.push({ who:'vale',text:'That little repaired seal brought me a long way. Put it beside Mira’s bird.' });
    if (n?.objects.includes('sample-tray')) lines.push({ who:'june',text:'I labelled the Earth pebble after all. Under “collected by” I put all five names.' });
  }

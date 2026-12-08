@@ -11,6 +11,8 @@ import { readingStats, useGame } from '../../game/store';
 import { toast } from './widgets';
 import { isCadetExpedition, noteCadetWarning } from '../../game/cadetGuidance';
 import { CadetGoal } from '../CadetGoal';
+import { PracticeNudge } from './PracticeNudge';
+import type { ExerciseId } from '../../game/training';
 import { MeasurementNotes } from './MeasurementNotes';
 import { conditionUncertainty } from '../../game/measurementEnvironment';
 import { ObservationReceipt } from './MeasurementFeedback';
@@ -163,11 +165,11 @@ function DatedDistanceSender({ tut }: { tut?: string }) {
   </div>;
 }
 
-export function ToolHeader({ title, sub }: { title: string; sub: string }) {
+export function ToolHeader({ title, sub, practice, practiceKey }: { title: string; sub: string; practice?: ExerciseId; practiceKey?: string }) {
   const go = useGame((s) => s.go);
   return (
     <>
-    <div className="panel panel-pad">
+    <div className="panel panel-pad tool-header">
       <div className="row between">
         <h2>{title}</h2>
         <button className="btn small" onClick={() => go('hub')}>
@@ -175,6 +177,7 @@ export function ToolHeader({ title, sub }: { title: string; sub: string }) {
         </button>
       </div>
       <div className="muted" style={{ fontSize: 13 }}>{sub}</div>
+      {practice && <PracticeNudge exercise={practice} readingKey={practiceKey} />}
     </div>
     <CadetGoal inTool />
     </>

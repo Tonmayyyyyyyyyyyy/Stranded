@@ -1,6 +1,4 @@
 import { Icon, type IconName } from './common/Icon';
-import { createPortal } from 'react-dom';
-import { CrewPresence } from './Crew';
 import { useMemo, useRef, useState } from 'react';
 import { Modal } from './common/widgets';
 import { placeStationLabels } from './common/stationLabels';
@@ -10,14 +8,39 @@ import { auroraStorm } from '../engine/aurora';
 import { auroraView } from '../game/auroraWatch';
 import { clock } from '../game/clock';
 import { activeMission } from '../game/missions';
-import { useMode } from '../game/modes';
-import { isCadetExpedition } from '../game/cadetGuidance';
 import { currentWorld } from '../game/sim';
 import { useGame, type Screen } from '../game/store';
 import { paintSky } from '../render/paint';
 import { drawCampLight, drawRocks, drawStation, type Station, type StationKind } from '../render/stations';
 import { makeLandscape } from '../render/terrain';
 import { CanvasView } from './common/CanvasView';
+import { glowScreen } from '../game/screenInfo';
+import { navigationProgress } from '../game/readiness';
+import { variantOf } from '../engine/chapters';
+import { lifeSupportEnd } from '../game/survival';
+import { useGameTime } from './common/widgets';
+import type { GameState } from '../game/store';
+
+/** Which stations already gave the Sheet their main value. */
+function stationDone(s: Pick<GameState, 'sheet' | 'identified'>, screen: string) {
+  if (screen === 'pendulum') return !!s.sheet.g;
+  if (screen === 'hill' || screen === 'gnomon') return !!s.sheet.R1;
+  if (screen === 'rover') return !!s.sheet.dPar;
+  if (screen === 'observatory') return s.identified;
+  return false;
+}
+
+/** Frost creeps in from the edges as life support runs down. Purely visual. */
+function CampFrost() {
+  const t = useGameTime(1);
+  const s = useGame();
+  const { system: sys } = currentWorld();
+  if (s.tutorial.active || s.settings.freeRoam) return null;
+  const frac = Math.max(0, Math.min(1, (lifeSupportEnd(s, sys) - t) / sys.lifeSupport));
+  const cold = Math.max(0, Math.min(1, (0.35 - frac) / 0.35));
+  if (cold <= 0) return null;
+  return <div className="camp-frost" aria-hidden="true" style={{ opacity: 0.15 + 0.65 * cold }} />;
+}
 
 interface HubStation extends Station {
   label: string;
@@ -25,9 +48,18 @@ interface HubStation extends Station {
   screen: Screen;
 }
 
-export function Hub({sceneHost}:{sceneHost?:HTMLDivElement|null}) {
+export function Hub() {
   const [stationList,setStationList]=useState(false);
-  const [labelMode, setLabelMode] = useState<'all' | 'contextual' | 'off'>('all');
+  // Small screens start with only nearby and next labels so the camp stays readable.
+  const [labelMode, setLabelMode] = useState<'all' | 'contextual' | 'off'>(() => window.innerWidth < 700 ? 'contextual' : 'all');
+  const [labelsOpen, setLabelsOpen] = useState(false);
+  const glow = useGame(glowScreen);
+  const sheet = useGame(s => s.sheet);
+  const identified = useGame(s => s.identified);
+  const gs = { sheet, identified };
+  const progress = navigationProgress(sheet, variantOf(currentWorld().system.features));
+  const crewBubble = useGame(s => !s.settings.freeRoam && !s.tutorial.active);
+  const unread = useGame(s => s.logs.filter(id => !s.narrativeArchive.read.includes(id)).length);
   const sceneRef=useRef<HTMLDivElement>(null);
   const { system: sys, catalog } = currentWorld();
   const photoSite=useGame(s=>s.camp?.coordinate)??sys.site;
@@ -36,8 +68,6 @@ export function Hub({sceneHost}:{sceneHost?:HTMLDivElement|null}) {
   const freeRoam = useGame((s) => !!s.settings.freeRoam);
   const go = useGame((s) => s.go);
   const next = useGame((s) => activeMission(s));
-  const cadetQuiet = useGame((s) => isCadetExpedition(s) && s.settings.cadetGuidance === false);
-  const guidance = useMode().missions !== 'off' && !cadetQuiet;
   const land = useMemo(() => makeLandscape(sys.seed, sys.hillHeight), [sys]);
   const reduceMotion = useGame((s) => (s.accessibility.reducedFlicker || s.accessibility.reducedMotion || !!s.settings.skyReducedFlicker)) || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const stations = useMemo<HubStation[]>(() => {
@@ -60,7 +90,7 @@ export function Hub({sceneHost}:{sceneHost?:HTMLDivElement|null}) {
 
   return (
     <div className="screen camp-scene" ref={sceneRef}>
-      {sceneHost&&createPortal(<CanvasView cullWhenOffscreen photoSource="Camp landscape" photoLocation={`Camp · ${(photoSite.lat / DEG).toFixed(3)}° latitude, ${(photoSite.lon / DEG).toFixed(3)}° longitude`}
+      <CanvasView cullWhenOffscreen photoSource="Camp landscape" photoLocation={`Camp · ${(photoSite.lat / DEG).toFixed(3)}° latitude, ${(photoSite.lon / DEG).toFixed(3)}° longitude`}
         tabIndex={0} role="img" aria-label="Camp panorama. Left and right arrows turn the view; Tab selects a station."
         onKeyDown={e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); cam.current.az += (e.key === "ArrowLeft" ? -5 : 5) * DEG; } }}
         onPointerDown={(e) => {
@@ -82,28 +112,25 @@ export function Hub({sceneHost}:{sceneHost?:HTMLDivElement|null}) {
           const ground = colors.ground;
           drawRocks(ctx, P, sys.seed, ground, scene.sunAltDeg, lighting);
           drawCampLight(ctx, P, 166 * DEG, scene.sunAltDeg);
-          const rawAnchors=stations.map((st) => {
+          const anchors=stations.map((st) => {
             const e = state.surface.economy;
             const station = st.kind === 'solar' && e ? { ...st, panelAngle: e.panelAngle ?? undefined, dust: e.dust } : st;
             const top = drawStation(ctx, P, station, ground, scene.sunAltDeg, now, lighting);
             return top && top.x>=-30*dpr && top.x<=w+30*dpr ? top : null;
           });
-          const origin=sceneRef.current?.getBoundingClientRect(),canvasOrigin=sceneHost.getBoundingClientRect();
-          const offsetX=(origin?.left??0)-canvasOrigin.left,offsetY=(origin?.top??0)-canvasOrigin.top;
-          const anchors=rawAnchors.map(p=>p?{...p,x:p.x-offsetX*dpr,y:p.y-offsetY*dpr}:null);
           // The label preference changes annotations only, never station access or scene geometry.
-          const visible = anchors.map((anchor, i) => labelMode === 'all' || labelMode === 'contextual' && !!anchor && (stations[i].screen === next?.screen || stations[i].screen === 'sheet' || Math.abs(anchor.x - w / 2) < w * .17));
+          const visible = anchors.map((anchor, i) => labelMode === 'all' || labelMode === 'contextual' && !!anchor && (stations[i].screen === glow || stations[i].screen === next?.screen || stations[i].screen === 'sheet' || stations[i].screen === 'pendulum' || Math.abs(anchor.x - w / 2) < w * .17));
           const labeledAnchors = anchors.map((anchor, i) => visible[i] ? anchor : null);
-          const root=sceneRef.current;
-          const obstacles=origin?Array.from(root?.parentElement?.querySelectorAll<HTMLElement>('.missions,.camp-controls')??[]).map(el=>{const r=el.getBoundingClientRect();return {x:r.x-origin.x,y:r.y-origin.y,width:r.width,height:r.height};}):[];
+          const root=sceneRef.current, origin=root?.getBoundingClientRect();
+          const obstacles=origin?Array.from(root?.closest('.game-screen')?.querySelectorAll<HTMLElement>('.missions,.camp-controls,.camp-bubble-menu,.game-screen>.nav,.game-screen>.echo')??[]).map(el=>{const r=el.getBoundingClientRect();return {x:r.x-origin.x,y:r.y-origin.y,width:r.width,height:r.height};}):[];
           const sizes=tagRefs.current.map(el=>({width:el?.offsetWidth??150,height:el?.offsetHeight??40}));
-          const hud=root?.parentElement?.querySelector('.hud')?.getBoundingClientRect();
+          const hud=root?.closest('.game-screen')?.querySelector('.hud')?.getBoundingClientRect();
           const topEdge=hud?Math.max(12,hud.bottom-(origin?.top??0)+8):12;
           const placements=placeStationLabels(labeledAnchors.map((p,i)=>({x:p?p.x/dpr:-9999,y:p?p.y/dpr:-9999,...(p?sizes[i]:{width:0,height:0})})),{x:12,y:topEdge,width:Math.max(0,Math.min(w/dpr,origin?.width??w/dpr)-24),height:Math.max(0,Math.min(h/dpr,origin?.height??h/dpr)-topEdge-12)},obstacles);
           placements.forEach((box,i)=>{
             const el=tagRefs.current[i],anchor=labeledAnchors[i];if(!el)return;
             el.style.visibility=box&&anchor?'visible':'hidden';el.style.pointerEvents=box&&anchor?'auto':'none';
-            if(box&&anchor){el.style.transform=`translate(${box.x}px,${box.y}px)`;ctx.strokeStyle='#a7c5db85';ctx.lineWidth=dpr;ctx.beginPath();ctx.moveTo((box.x+box.width/2+offsetX)*dpr,(box.y+box.height+offsetY)*dpr);ctx.lineTo(anchor.x+offsetX*dpr,anchor.y+offsetY*dpr);ctx.stroke();}
+            if(box&&anchor){el.style.transform=`translate(${box.x}px,${box.y}px)`;ctx.strokeStyle='#a7c5db85';ctx.lineWidth=dpr;ctx.beginPath();ctx.moveTo((box.x+box.width/2)*dpr,(box.y+box.height)*dpr);ctx.lineTo(anchor.x,anchor.y);ctx.stroke();}
           });
           // Ground fog at the bottom for depth.
           const fog = ctx.createLinearGradient(0, h * 0.75, 0, h);
@@ -112,10 +139,13 @@ export function Hub({sceneHost}:{sceneHost?:HTMLDivElement|null}) {
           ctx.fillStyle = fog;
           ctx.fillRect(0, h * 0.75, w, h * 0.25);
         }}
-      />,sceneHost)}
-      <div className="camp-controls" role="group" aria-label="Camp controls" tabIndex={0}>
-      <div className="camp-toolbar panel"><label className="camp-label-choice"><Icon name="layers" size={16}/><span>Labels</span><select aria-label="Camp labels" value={labelMode} onChange={e=>setLabelMode(e.target.value as typeof labelMode)}><option value="all">All</option><option value="contextual">Nearby & next</option><option value="off">Off</option></select></label><button className="btn ghost camp-stations-open" onClick={()=>setStationList(true)}><Icon name="map" size={16}/>Camp stations · {stations.length}</button></div>
-      <CrewPresence />
+      />
+      <CampFrost />
+      <div className="camp-controls camp-bubbles" role="group" aria-label="Camp controls">
+        <button className="camp-bubble" aria-label="Station labels" aria-expanded={labelsOpen} title="Station labels" onClick={()=>setLabelsOpen(!labelsOpen)}><Icon name="layers" size={18}/></button>
+        <button className="camp-bubble" aria-label={`Camp stations · ${stations.length}`} title="Camp stations" onClick={()=>setStationList(true)}><Icon name="map" size={18}/></button>
+        {crewBubble&&<button className="camp-bubble" aria-label={`Open the crew cabin${unread?` · ${unread} unread logs`:''}`} title="Crew cabin" onClick={()=>go('crew')}><Icon name="crew" size={18}/>{unread>0&&<span className="camp-bubble-dot" aria-hidden="true"/>}</button>}
+        {labelsOpen&&<div className="camp-bubble-menu panel" role="radiogroup" aria-label="Camp labels">{([['all','All labels'],['contextual','Nearby & next'],['off','No labels']] as const).map(([v,t])=><button key={v} role="radio" aria-checked={labelMode===v} className={`btn small ghost${labelMode===v?' active':''}`} onClick={()=>{setLabelMode(v);setLabelsOpen(false);}}>{t}</button>)}</div>}
       </div>
       {stationList&&<Modal onClose={()=>setStationList(false)}><h2>Camp stations</h2><p>Choose a station, or pan the camp view to find it in the landscape.</p><div className="station-list">{stations.map(st=><button key={st.screen} className="btn" onClick={()=>{setStationList(false);go(st.screen);}}><Icon name={st.icon} size={18}/>{st.label}</button>)}</div></Modal>}
       {stations.map((st, i) => (
@@ -127,8 +157,8 @@ export function Hub({sceneHost}:{sceneHost?:HTMLDivElement|null}) {
           style={{ transform: 'translate(-9999px,0)' }}
           onClick={() => go(st.screen)}
         >
-          <span className={`tag ${guidance && next?.screen === st.screen ? 'next' : ''}`}>
-            <Icon name={st.icon} size={18}/>{st.label}
+          <span className={`tag ${glow === st.screen ? 'next' : ''}${stationDone(gs, st.screen) ? ' done' : ''}`}>
+            <Icon name={st.icon} size={18}/>{st.label}{st.screen === 'sheet' && progress.logged > 0 && <span className="tag-count">{progress.logged}/{progress.total}</span>}{stationDone(gs, st.screen) && <span className="tag-done" aria-label="done">✓</span>}
           </span>
           <span className="stem" />
         </button>

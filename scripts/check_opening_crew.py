@@ -22,12 +22,12 @@ with sync_playwright() as p:
   assert page.evaluate('__game.getState().narrative.awakened')==[]
   base=page.evaluate('({runId:__game.getState().runId,seed:__game.getState().seed,survival:__game.getState().survival})')
   held=page.evaluate('__clock.t');page.wait_for_timeout(300);assert page.evaluate('__clock.t')==held
-  assert page.locator('.crew-welcome').get_by_role('heading',name='Ira Vale',exact=True).is_visible()
-  page.get_by_role('button',name='Next crewmate',exact=True).click();assert page.get_by_role('heading',name='Ada Okoye',exact=True).is_visible()
-  page.reload();page.get_by_role('button',name='Resume expedition',exact=True).click();assert page.get_by_role('heading',name='Ada Okoye',exact=True).is_visible()
+  assert page.locator('.crew-welcome').get_by_role('heading',name='Toma Tabakova',exact=True).is_visible()
+  page.get_by_role('button',name='Next crewmate',exact=True).click();assert page.get_by_role('heading',name='Akeem Salifu',exact=True).is_visible()
+  page.reload();page.get_by_role('button',name='Resume expedition',exact=True).click();assert page.get_by_role('heading',name='Akeem Salifu',exact=True).is_visible()
   if label=='phone':
    page.keyboard.press('F2');page.get_by_label('Text size',exact=True).select_option('1.3');page.keyboard.press('Escape')
-  for person in ['Tomas Rhee','June Halverson','ECHO']:
+  for person in ['Tomas Rhee','Freyr Hammer','ECHO']:
    page.get_by_role('button',name='Next crewmate',exact=True).click();assert page.get_by_role('heading',name=person,exact=True).is_visible()
   card=page.locator('.crew-welcome');assert card.evaluate('(e)=>e.scrollWidth<=e.clientWidth+1');page.screenshot(path=str(out/f'{label}-crew-intro.png'))
   card.get_by_role('button',name='Back to camp',exact=True).click()
@@ -42,13 +42,13 @@ with sync_playwright() as p:
   assert base['survival']==page.evaluate('__game.getState().survival')
   assert 'unscored practice' not in page.locator('.first-discovery').inner_text();assert 'clock, supplies and difficulty rules still apply' in page.locator('.first-discovery').inner_text()
   page.locator('.first-discovery').get_by_role('button',name='Back to camp',exact=True).click();page.get_by_role('button',name='Open the crew cabin',exact=True).click()
-  for name in ['Ira','Ada','Tomas','June','ECHO']:
+  for name in ['Ira','Akeem','Tomas','Freyr','ECHO']:
    summary=page.get_by_text('Get to know '+name,exact=True);summary.click();assert summary.locator('..').get_by_role('heading',name='Working together',exact=True).is_visible()
   assert page.get_by_role('button',name='Assign repeat plant watch',exact=True).is_disabled()
   assert page.get_by_text('a recorded introduction does not make a specialist available',exact=False).count()>0
   assert page.locator('.crew-content').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
   page.screenshot(path=str(out/f'{label}-profiles.png'))
-  page.get_by_role('button',name='Meet the crew · recorded introductions',exact=True).click();assert page.locator('.crew-welcome').get_by_role('heading',name='Ira Vale',exact=True).is_visible()
+  page.get_by_role('button',name='Meet the crew · recorded introductions',exact=True).click();assert page.locator('.crew-welcome').get_by_role('heading',name='Toma Tabakova',exact=True).is_visible()
   page.get_by_role('button',name='Meet them later',exact=True).click();assert not page.locator('.crew-welcome').count()
   assert page.evaluate('__game.getState().narrative.awakened')==[]
   results.append({'layout':label,'landing_assisted_skip':True,'crew_reload_profiles_replay':True,'same_campaign_discovery':True});c.close()

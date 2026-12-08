@@ -19,7 +19,7 @@ import { makeLandscape } from '../../render/terrain';
 import { CanvasView, canvasPoint } from '../common/CanvasView';
 import { Formula, ReadingsTable, SanityWarning, SendReadings, ToolHeader, outlierNote } from '../common/sheetBits';
 import { Modal, useClockState, useGameTime } from '../common/widgets';
-import { sfx, setInstrument, stopInstrument } from '../../game/audio';
+import { sfx, setInstrument, stopInstrument, setMusicHush } from '../../game/audio';
 import { flag } from '../../game/tutorial';
 import { comparePendulumTrial, lastOf, makePrediction, pendingOf } from '../../game/predictions';
 import { hasChallenge } from '../../game/challenges';
@@ -100,6 +100,8 @@ export function Pendulum() {
 
   const phys = useRef({ th: 0, om: 0, swinging: false, dragging: false, releaseAngle: 0, releaseId: '', trail: [] as { x: number; y: number }[] });
   const watch = useRef({ start: 0, running: false, motion: swingMotion(), counter: cycleCounter(), automatic: false, speed: 1 });
+  // The music steps back while the stopwatch runs, so only the swing sets the rhythm.
+  useEffect(() => { setMusicHush(() => watch.current.running); return () => setMusicHush(null); }, []);
   const speed = running ? watch.current.speed : experimentSpeed(useGame.getState());
   useEffect(() => { clock.instrumentRate = speed; return () => { clock.instrumentRate = 1; }; }, [speed]);
   const timingTechnique = useRef<PendulumTechnique>({ source: 'manual', releaseId: '', angle: 0, turns: 0 });
@@ -431,7 +433,7 @@ export function Pendulum() {
       </div>
 
       <div className="tool-side"><FirstDiscovery />
-        <ToolHeader title="Pendulum rig" sub={`Surface gravity from timing a pendulum · ${speed === .5 ? "½× practice pace" : "real time"}.`} />
+        <ToolHeader practice="gravity" practiceKey="g" title="Pendulum rig" sub={`Surface gravity from timing a pendulum · ${speed === .5 ? "½× practice pace" : "real time"}.`} />
         {!focused&&<button className="btn small pendulum-focus-toggle" aria-pressed="false" onClick={toggleFocus} disabled={running || !!ask}>Focus rig</button>}
         <ScienceTask step={lRead === null ? '1 · Measure' : running ? '3 · Time' : '2 · Release'} action={lRead === null ? 'Place the hairline on the bob centre' : running ? 'Count complete returns to the same endpoint' : 'Release the bob, then start your watch'} detail={lRead === null ? 'The setting is approximate. Read your length from the physical scale below.' : 'Your timing and your counted cycles determine the period; no edge or endpoint is selected for you.'} state="live" />
         <p className="panel panel-pad">{preferences.autoCount ? "Automatic full-cycle counter: choose the start and stop at the same swing endpoint. Partial cycles are not counted; a poorly aligned stop still biases the timing." : "Manual counting. You can enable a full-cycle counter in Access."} {speed === .5 && "Slow practice: bob, watch and expedition clock all advance at half pace; results are unscored practice."}</p>

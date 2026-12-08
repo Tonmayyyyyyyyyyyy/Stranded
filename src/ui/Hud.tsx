@@ -31,6 +31,7 @@ import { flareAt } from '../engine/flares';
 import { AudioSettings } from './common/AudioSettings';
 import { EventMenu } from './common/EventMenu';
 import { isCadetExpedition } from '../game/cadetGuidance';
+import { ScreenInfoButton } from './common/ScreenInfo';
 
 export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }) {
   const t = useGameTime(6);
@@ -191,29 +192,32 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
             </div>
           </div>
         </div>
+        {!s.tutorial.active && <ScreenInfoButton />}
         <button className="panel hud-block btn" onClick={() => setMenu(true)} aria-label="Menu">
           <Icon name="menu"/>
         </button>
       </div>
       {!s.tutorial.active && <EventMenu open={eventsOpen} onClose={() => setEventsOpen(false)} now={t} supplyEnd={end} launchWindow={launchWindow} onOpenLaunch={openModeledWindow} />}
       {menu && (
-        <Modal top onClose={() => setMenu(false)}>
-          <div className="expedition-menu-heading"><div><span className="eyebrow">On this expedition</span><h2>Expedition</h2></div><button className="btn primary" onClick={() => setMenu(false)}>Resume</button></div>
-          <section className="menu-section"><h3>Your next move</h3><JourneyOptions onNavigate={() => setMenu(false)} />{s.practiceReturn && <button className="btn" onClick={leaveFlightPractice}>Return to my preserved expedition</button>}
-          </section><section className="menu-section"><h3>Records & memories</h3><div className="row cruise-wrap"><PhotoButton /><ResumeButton /><JournalButton /><ExpeditionLinkButton identity={identityOf(s)}/></div><ExperienceNotes /></section>
-          <section className="menu-section"><h3>Practice</h3>
-          <button className="btn small" onClick={() => { s.set({ schoolOpen: { chapter: s.chapter } }); setMenu(false); }}>Open Flight School</button>
-          </section><details className="menu-run-details"><summary>Expedition details</summary><dl className="kv" style={{ margin: '8px 0 12px' }}>
-            <dt>System seed</dt>
-            <dd>{s.seed}</dd>
-            <dt>Mode</dt>
-            <dd>{s.firstDiscovery ? 'Instrument practice · unscored' : s.settings.freeRoam ? 'Free Roam · unscored' : mode.name}</dd>
-            <dt>Survival mode</dt>
-            <dd>{s.settings.survival ? 'on' : 'off'}</dd>
-            <dt>Fuel budget</dt>
-            <dd>{fmt(fuel / 1000, 2)} km/s</dd>
-          </dl></details>
-          <section className="menu-section"><h3>Preferences</h3>
+        <Modal top access={false} className="expedition-menu" label="Expedition menu" onClose={() => setMenu(false)}>
+          <div className="expedition-menu-heading">
+            <h2>Expedition</h2>
+            <div className="row expedition-menu-top">
+              <button className="btn primary" onClick={() => setMenu(false)}>Resume</button>
+              <button
+                className="btn"
+                onClick={() => {
+                  useGame.setState({ phase: 'title', resumePhase: s.phase, savedT: clock.t });
+                  setMenu(false);
+                }}
+              >
+                Save & exit
+              </button>
+            </div>
+          </div>
+          <section className="menu-section"><h3>Your next move</h3><JourneyOptions onNavigate={() => setMenu(false)} />{s.practiceReturn && <button className="btn small" onClick={leaveFlightPractice}>Return to my preserved expedition</button>}</section>
+          <section className="menu-section"><h3>Records</h3><div className="menu-chips"><PhotoButton /><ResumeButton /><JournalButton /><ExpeditionLinkButton identity={identityOf(s)}/><button className="btn small" onClick={() => { s.set({ schoolOpen: { chapter: s.chapter } }); setMenu(false); }}>Flight School</button></div></section>
+          <details className="menu-fold"><summary>Settings</summary>
           <Toggle
             on={s.settings.formulas}
             onChange={(v) =>
@@ -258,21 +262,22 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
             </div>
           )}
           <AudioSettings settings={s.settings} onChange={(settings) => s.set({ settings })} />
-          </section><section className="menu-section"><h3>Saves & recovery</h3><SaveButton />
+          <button className="btn small" onClick={() => window.dispatchEvent(new Event('stranded-access'))}><Icon name="settings" size={15}/>Access & display</button>
+          </details>
+          <details className="menu-fold"><summary>Saves & checkpoints</summary><SaveButton />
           {!s.tutorial.active && <CheckpointPanel onDone={() => setMenu(false)} />}
-          </section><PacingReportButton top />
-          <div className="row" style={{ justifyContent: 'space-between', marginTop: 16 }}>
-            <button
-              className="btn"
-              onClick={() => {
-                useGame.setState({ phase: 'title', resumePhase: s.phase, savedT: clock.t });
-                setMenu(false);
-              }}
-            >
-              Save & quit to title
-            </button>
-            <button className="btn" onClick={() => window.dispatchEvent(new Event('stranded-access'))}><Icon name="settings" size={17}/>Access & display</button>
-          </div>
+          <PacingReportButton top />
+          </details>
+          <details className="menu-fold"><summary>Expedition details</summary><dl className="kv" style={{ margin: '8px 0 12px' }}>
+            <dt>System seed</dt>
+            <dd>{s.seed}</dd>
+            <dt>Mode</dt>
+            <dd>{s.firstDiscovery ? 'Instrument practice · unscored' : s.settings.freeRoam ? 'Free Roam · unscored' : mode.name}</dd>
+            <dt>Survival mode</dt>
+            <dd>{s.settings.survival ? 'on' : 'off'}</dd>
+            <dt>Fuel budget</dt>
+            <dd>{fmt(fuel / 1000, 2)} km/s</dd>
+          </dl><ExperienceNotes /></details>
         </Modal>
       )}
     </>

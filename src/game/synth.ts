@@ -334,6 +334,52 @@ export class Synth {
       },
     };
   }
+  /** Thrusters: a deep, rough roar with irregular crackle on top, and an airy hiss for the small jets. No tone, no buzz. */
+  thruster(destination: AudioNode) {
+    const c = this.ctx, sr = c.sampleRate, n = Math.floor(sr * 3);
+    // Brown noise for the roar.
+    const roarBuf = c.createBuffer(1, n, sr), r = roarBuf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < n; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; r[i] = last * 3.5; }
+    // Sparse crackle: random pops with fast decay.
+    const crackBuf = c.createBuffer(1, n, sr), k = crackBuf.getChannelData(0);
+    let env = 0;
+    for (let i = 0; i < n; i++) { if (Math.random() < 90 / sr) env = 0.4 + Math.random() * 0.6; env *= 0.9965; k[i] = (Math.random() * 2 - 1) * env; }
+    const roar = c.createBufferSource(), crack = c.createBufferSource(), hiss = c.createBufferSource();
+    roar.buffer = roarBuf; crack.buffer = crackBuf; hiss.buffer = this.noise;
+    [roar, crack, hiss].forEach((s) => { s.loop = true; });
+    const roarLp = c.createBiquadFilter(); roarLp.type = 'lowpass'; roarLp.frequency.value = 500; roarLp.Q.value = 0.5;
+    const crackBp = c.createBiquadFilter(); crackBp.type = 'bandpass'; crackBp.frequency.value = 1800; crackBp.Q.value = 0.6;
+    const hissHp = c.createBiquadFilter(); hissHp.type = 'highpass'; hissHp.frequency.value = 2500;
+    const hissLp = c.createBiquadFilter(); hissLp.type = 'lowpass'; hissLp.frequency.value = 9000;
+    const roarG = c.createGain(), crackG = c.createGain(), hissG = c.createGain();
+    [roarG, crackG, hissG].forEach((g) => { g.gain.value = 0; });
+    roar.connect(roarLp).connect(roarG).connect(destination);
+    crack.connect(crackBp).connect(crackG).connect(destination);
+    hiss.connect(hissHp).connect(hissLp).connect(hissG).connect(destination);
+    roar.start(); crack.start(c.currentTime + 0.37); hiss.start();
+    let stopped = false;
+    return {
+      /** level 0..1; the burn is loud and rough, low levels are mostly the jets' hiss. */
+      set: (level: number) => {
+        if (stopped) return;
+        const t = c.currentTime, up = level > 0 ? 0.04 : 0.12;
+        const heavy = Math.max(0, (level - 0.3) / 0.7);
+        roarG.gain.setTargetAtTime(heavy * 0.55, t, up);
+        roarLp.frequency.setTargetAtTime(350 + heavy * 650, t, 0.1);
+        crackG.gain.setTargetAtTime(heavy * 0.16, t, up);
+        hissG.gain.setTargetAtTime(Math.min(1, level * 1.6) * 0.05, t, up);
+      },
+      stop: () => {
+        if (stopped) return;
+        stopped = true;
+        [roarG, crackG, hissG].forEach((g) => g.gain.setTargetAtTime(0, c.currentTime, 0.03));
+        const end = c.currentTime + 0.2;
+        [roar, crack, hiss].forEach((s) => s.stop(end));
+        hiss.onended = () => [roar, crack, hiss, roarLp, crackBp, hissHp, hissLp, roarG, crackG, hissG].forEach((x) => x.disconnect());
+      },
+    };
+  }
   stop() {
     this.active.forEach((s) => {
       s.stop();

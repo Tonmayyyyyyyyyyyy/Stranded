@@ -3,7 +3,7 @@ import { ObservationDate } from '../common/ObservationDate';
 import { DATED_QUANTITIES, observationDay } from '../../game/distanceScale';
 import { DAY } from '../../engine/constants';
 import { Equation } from '../common/Equation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PRIMARY_KEYS, QUANTITY_INFO, derivedFor, derivedDefinition, deriveAll, edgesFor, keysFor, labelFor, truthValues, type PrimaryKey, type QuantityKey } from '../../engine/chain';
 import { variantOf } from '../../engine/chapters';
 import { probeTruth } from '../../game/probeState';
@@ -22,6 +22,7 @@ import { HINT_POINT_COST, scoredInputsFor } from '../../engine/scoring';
 import { stellarEvidence } from '../../game/stellarFix';
 import { UncertaintyBreakdown } from './UncertaintyBreakdown';
 import { Icon } from '../common/Icon';
+import { sheetStepActive } from '../../game/journeyGuide';
 import { ViewLabel } from '../common/ViewLabel';
 import './navigationVisual.css';
 
@@ -93,20 +94,28 @@ export function Sheet() {
     if (e.value === 0) return null;
     return Math.abs(e.sigma / e.value);
   };
-  // Keep labels and hit targets readable instead of cropping later chapters.
-  const [viewport, setViewport] = useState(() => [window.innerWidth, window.innerHeight]);
+  // Fit the whole constellation to the space it actually has, on every device.
+  const region = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState(() => [window.innerWidth, window.innerHeight]);
   useEffect(() => {
-    const resize = () => setViewport([window.innerWidth, window.innerHeight]);
-    window.addEventListener('resize', resize);
-    return () => window.removeEventListener('resize', resize);
-  }, []);
-  const wide = viewport[0] > viewport[1];
+    const el = region.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setBox(b => b[0] === el.clientWidth && b[1] === el.clientHeight ? b : [el.clientWidth, el.clientHeight]));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [view]);
+  const wide = box[0] > box[1] * 1.1;
   const pos = (k: QuantityKey | 'launch'): [number, number] => (wide ? [POS[k][1], POS[k][0] * 1.25] : POS[k]);
+  // First journey: explain the constellation once, then send the player back to camp.
+  const intro = useGame(sheetStepActive);
   const nodes = (Object.keys(POS) as (QuantityKey | 'launch')[]).filter(shown);
   const positions = nodes.map(pos), xs = positions.map(p => p[0]), ys = positions.map(p => p[1]);
   const minX = Math.min(...xs) - .7, minY = Math.min(...ys) - .7;
   const graphWidth = Math.max(...xs) - minX + .7, graphHeight = Math.max(...ys) - minY + .7;
   const vb = `${minX} ${minY} ${graphWidth} ${graphHeight}`;
+  // Labels stay at least ~11 px tall however small the fitted constellation is.
+  const unitPx = Math.max(1, Math.min(box[0] / graphWidth, box[1] / graphHeight));
+  const labelSize = Math.min(0.42, Math.max(0.24, 11 / unitPx));
   const stellar = variant === 'stars' && s.navFix ? stellarEvidence(s, sys) : null;
   const fixSupported = !!stellar && stellar.matches.length === 1 && stellar.matches[0].label === s.navFix;
   const allLaunch = LAUNCH_INPUTS.every((k) => est(k)) && (variant !== 'stars' || fixSupported);
@@ -123,14 +132,14 @@ export function Sheet() {
   };
 
   return (
-    <div className={`tool navigation-worksheet${expanded ? ' sheet-inspection-focus' : ''}`}>
+    <div className={`tool navigation-worksheet${expanded ? ' sheet-inspection-focus' : ''}${intro ? ' sheet-intro-mode' : ''}`}>
       <div className="tool-stage" style={{ background: 'radial-gradient(ellipse at 40% 40%, #0c1630 0%, #05070f 70%)' }}>
         <div className="worksheet-viewbar panel" aria-label="Worksheet display">
-          <div className="row"><ViewLabel kind="model" /><span className="worksheet-view-hint">Your navigation model</span></div>
+          <ViewLabel kind="model" />
           <div className="row" role="group" aria-label="Worksheet view">
             <button className="btn small" aria-pressed={view === 'constellation'} onClick={() => setView('constellation')}><Icon name="sheet" size={16}/>Constellation</button>
             <button className="btn small" aria-pressed={view === 'list'} onClick={() => setView('list')}><Icon name="layers" size={16}/>Quantities</button>
-            {view === 'constellation' && <button className="btn small" aria-pressed={focusChain} onClick={() => setFocusChain(!focusChain)}>Focus selected inputs</button>}
+            {view === 'constellation' && !intro && <button className="btn small" aria-pressed={focusChain} onClick={() => setFocusChain(!focusChain)}>Focus inputs</button>}
           </div>
         </div>
         {view === 'list' ? <section className="worksheet-quantity-list" aria-label="Navigation quantities">
@@ -141,9 +150,9 @@ export function Sheet() {
             <span className="mono">{k === 'launch' ? allLaunch ? 'Inputs available' : 'Needs more evidence' : resultText(k)}</span>
           </button>)}
           {query && !nodes.some(k => `${k} ${k === 'launch' ? 'launch plan navigation' : `${QUANTITY_INFO[k].symbol} ${labelFor(k, variant)}`}`.toLowerCase().includes(query.toLowerCase())) && <p role="status">No quantity matches. Try its name or symbol.</p>}
-        </section> : <div role="region" aria-label="Navigation quantity diagram" className="worksheet-diagram-region">
-        <div className="worksheet-diagram-hint muted">Scroll to reach every quantity. Select a star to inspect its evidence.</div>
-        <svg data-tut="sheet-map" viewBox={vb} preserveAspectRatio="xMidYMid meet" style={{ display:'block', width:'100%', height:'auto', minWidth:graphWidth*54, minHeight:graphHeight*54, aspectRatio:`${graphWidth} / ${graphHeight}` }}>
+        </section> : <div role="region" aria-label="Navigation quantity diagram" className="worksheet-diagram-region" ref={region}>
+        {!intro && <div className="worksheet-diagram-hint muted">Select a star to see what it is.</div>}
+        <svg data-tut="sheet-map" viewBox={vb} preserveAspectRatio="xMidYMid meet" style={{ display:'block', width:'100%', height:'100%', minWidth:graphWidth*16, minHeight:graphHeight*16 }}>
           <defs>
             <filter id="glow" x="-1" y="-1" width="3" height="3">
               <feGaussianBlur stdDeviation="0.08" />
@@ -180,7 +189,7 @@ export function Sheet() {
                 {lit && <circle cx={x} cy={y} r={fuzz * 1.6} fill={isLaunch ? 'rgba(255,196,107,0.5)' : 'url(#star)'} filter="url(#glow)" opacity={0.9} />}
                 <circle cx={x} cy={y} r={lit ? 0.07 : 0.05} fill={lit ? (isLaunch ? '#ffc46b' : '#fff') : 'rgba(150,165,200,0.35)'} />
                 {selected && <circle cx={x} cy={y} r={0.2} fill="none" stroke="#ffc46b" strokeWidth={0.02} />}
-                <text x={x} y={y + 0.36} textAnchor="middle" fontSize={0.2} fill={lit ? '#e8eefc' : 'rgba(150,165,200,0.6)'} fontFamily="Space Grotesk" fontWeight={600}>
+                <text x={x} y={y + 0.16 + labelSize} textAnchor="middle" fontSize={labelSize} fill={lit ? '#e8eefc' : 'rgba(150,165,200,0.6)'} fontFamily="Space Grotesk" fontWeight={600}>
                   {isLaunch ? (variant === 'stars' ? 'FOLD' : 'LAUNCH') : QUANTITY_INFO[k].symbol}
                 </text>
               </g>
@@ -190,6 +199,17 @@ export function Sheet() {
         </div>}
       </div>
       <div className="tool-side">
+        {intro ? <section className="panel panel-pad stack sheet-intro" aria-label="What the constellation is">
+          <h2>The constellation</h2>
+          <p>Your way home. Each star is one number the flight needs.</p>
+          <ul>
+            <li><b>Measured</b> ({wide ? 'top row' : 'left column'}): you get these with the camp instruments, like gravity (g) at the pendulum.</li>
+            <li><b>Worked out:</b> the Sheet calculates these from your measurements. Lines show what feeds what.</li>
+            <li><b>LAUNCH:</b> when every star joined to it is lit, you can plan the flight.</li>
+          </ul>
+          <p className="muted">A star lights up once it has a value. A smaller glow means a smaller error.</p>
+          <button className="btn primary" onClick={() => { s.set({ journeySheetSeen: true }); s.go('hub'); }}>Back to camp</button>
+        </section> : <>
         <CadetGoal inTool />
         <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn small ghost" aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Show constellation' : 'Expand worksheet view'}</button></div>
         <div className="panel panel-pad hide-phone">
@@ -228,6 +248,7 @@ export function Sheet() {
         <button className="btn small ghost show-phone-block" onClick={() => setNaming(true)}>
           ✎ Name this system
         </button>
+        </>}
       </div>
       {naming && <NamesDialog onClose={() => setNaming(false)} />}
     </div>

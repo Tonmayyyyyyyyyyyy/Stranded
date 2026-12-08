@@ -23,10 +23,10 @@ export interface Narrative {
 }
 export interface NarrativeArchive { findings: Finding[]; read: string[] }
 export const CREW: Record<Voice, { name: string; role: string; color: string; habit: string; home: string }> = {
-  vale: { name: 'Ira Vale', role: 'Commander · decisions and departure', color: '#e7b983', habit: 'Keeps a paper list of everyone aboard. Crosses off tasks, never names.', home: 'Wants to hear her daughter complain about an ordinary morning.' },
-  ada: { name: 'Ada Okoye', role: 'Medic · cryo and living conditions', color: '#91d1c6', habit: 'Separates what she has measured from what she suspects. Puts a warm cup in your hands before asking a difficult question.', home: 'Promised her brother she would come back for the garden they planted.' },
-  tomas: { name: 'Tomas Rhee', role: 'Engineer · power, towing and flight hardware', color: '#f0ab83', habit: 'Talks with his hands. Names repairs after the person who helped. Dry jokes when a machine finally behaves.', home: 'Has a half-built boat in a garage. It has never needed an error bar.' },
-  june: { name: 'June Halverson', role: 'Geologist · ice, terrain and field evidence', color: '#c5c995', habit: 'Notices the small thing everyone walked past. Labels samples with both a number and a place worth remembering.', home: 'Wants to bring one ordinary Earth pebble on her next expedition.' },
+  vale: { name: 'Toma Tabakova', role: 'Commander · the plan and the launch', color: '#e7b983', habit: 'Keeps a paper list of everyone aboard. Crosses off tasks, never names.', home: 'Wants to hear her daughter complain about an ordinary morning.' },
+  ada: { name: 'Akeem Salifu', role: 'Medic · life support and cryo', color: '#91d1c6', habit: 'Separates what he has measured from what he suspects. Puts a warm cup in your hands before asking a difficult question.', home: 'Promised his brother he would come back for the garden they planted.' },
+  tomas: { name: 'Saquibus Chariarius', role: 'Engineer · pendulum, power and hardware', color: '#f0ab83', habit: 'Talks with his hands. Names repairs after the person who helped. Dry jokes when a machine finally behaves.', home: 'Has a half-built boat in a garage. It has never needed an error bar.' },
+  june: { name: 'Freyr Hammer', role: 'Geologist · telescope, rover and terrain', color: '#c5c995', habit: 'Notices the small thing everyone walked past. Labels samples with both a number and a place worth remembering.', home: 'Wants to bring one ordinary Earth pebble on his next expedition.' },
   echo: { name: 'ECHO', role: 'Navigation intelligence · arithmetic and archive memory', color: '#8fbfe8', habit: 'Keeps originals beside corrections. Asks before explaining. Remembers only what this expedition has actually done.', home: 'Wants Mira’s unfinished work to arrive with its uncertainties intact.' },
 };
 export function freshNarrative(chapter = 1): Narrative {

@@ -9,6 +9,7 @@ import { makeLandscape } from '../render/terrain';
 import { CanvasView } from './common/CanvasView';
 import { clock } from '../game/clock';
 import { starAltitude } from '../engine/sky';
+import { CrewBriefing } from './CrewBriefing';
 
 export function useTypewriter(text: string, cps = 55) {
   const [n, setN] = useState(0);
@@ -21,6 +22,13 @@ export function useTypewriter(text: string, cps = 55) {
 }
 
 export function Intro() {
+  const chapter = useGame((s) => s.chapter);
+  // Chapter 1: the crew talks the plan through instead of reading log cards.
+  if (chapter === 1) return <CrewBriefing />;
+  return <IntroCards />;
+}
+
+function IntroCards() {
   // After a flown prologue the first log card ("fold exit") has already happened on screen.
   const flown = useGame((s) => s.camp && s.camp.landing !== 'skipped');
   const [i, setI] = useState(flown ? 1 : 0);

@@ -1,11 +1,16 @@
 import { useGame } from '../../game/store';
+import { sheetStepActive } from '../../game/journeyGuide';
+
 export function CampDiscovery() {
- const s=useGame();
- return <section className="missions camp-discovery panel panel-pad stack" aria-label="First field discovery">
-  <div className="meter-label">Touchdown · your camp</div>
-  <button className="btn primary" onClick={()=>s.go('pendulum')}>Begin first discovery</button>
-  <h3>Your first discovery starts here</h3>
-  <p>Meet your crew, look around camp, then take Tomas’s field notes to the pendulum. Measure this world’s gravity before building the model for your journey home.</p>
-  <div className="row"><button className="btn small" onClick={()=>window.dispatchEvent(new Event('stranded-meet-crew'))}>Meet the crew</button><button className="btn small ghost" onClick={()=>s.set({journeyDiscovery:false})}>I’ll choose my own route</button></div>
- </section>;
+  const s = useGame();
+  // While ECHO is pointing at the Sheet, the camp stays quiet.
+  if (sheetStepActive(s)) return null;
+  return <section className="missions camp-discovery panel" aria-label="First field discovery">
+    <div className="camp-discovery-text">
+      <h3>First discovery</h3>
+      <p>Measure this world’s gravity at the pendulum rig.</p>
+    </div>
+    <button className="btn primary camp-discovery-go" onClick={() => s.go('pendulum')}>Begin first discovery</button>
+    <button className="btn small ghost camp-discovery-skip" onClick={() => s.set({ journeyDiscovery: false })}>Skip guide</button>
+  </section>;
 }
