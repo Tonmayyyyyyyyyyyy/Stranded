@@ -15,6 +15,32 @@ import { drawCampLight, drawRocks, drawStation, type Station, type StationKind }
 import { makeLandscape } from '../render/terrain';
 import { CanvasView } from './common/CanvasView';
 import { glowScreen } from '../game/screenInfo';
+import { navigationProgress } from '../game/readiness';
+import { variantOf } from '../engine/chapters';
+import { lifeSupportEnd } from '../game/survival';
+import { useGameTime } from './common/widgets';
+import type { GameState } from '../game/store';
+
+/** Which stations already gave the Sheet their main value. */
+function stationDone(s: Pick<GameState, 'sheet' | 'identified'>, screen: string) {
+  if (screen === 'pendulum') return !!s.sheet.g;
+  if (screen === 'hill' || screen === 'gnomon') return !!s.sheet.R1;
+  if (screen === 'rover') return !!s.sheet.dPar;
+  if (screen === 'observatory') return s.identified;
+  return false;
+}
+
+/** Frost creeps in from the edges as life support runs down. Purely visual. */
+function CampFrost() {
+  const t = useGameTime(1);
+  const s = useGame();
+  const { system: sys } = currentWorld();
+  if (s.tutorial.active || s.settings.freeRoam) return null;
+  const frac = Math.max(0, Math.min(1, (lifeSupportEnd(s, sys) - t) / sys.lifeSupport));
+  const cold = Math.max(0, Math.min(1, (0.35 - frac) / 0.35));
+  if (cold <= 0) return null;
+  return <div className="camp-frost" aria-hidden="true" style={{ opacity: 0.15 + 0.65 * cold }} />;
+}
 
 interface HubStation extends Station {
   label: string;
@@ -28,6 +54,10 @@ export function Hub() {
   const [labelMode, setLabelMode] = useState<'all' | 'contextual' | 'off'>(() => window.innerWidth < 700 ? 'contextual' : 'all');
   const [labelsOpen, setLabelsOpen] = useState(false);
   const glow = useGame(glowScreen);
+  const sheet = useGame(s => s.sheet);
+  const identified = useGame(s => s.identified);
+  const gs = { sheet, identified };
+  const progress = navigationProgress(sheet, variantOf(currentWorld().system.features));
   const crewBubble = useGame(s => !s.settings.freeRoam && !s.tutorial.active);
   const unread = useGame(s => s.logs.filter(id => !s.narrativeArchive.read.includes(id)).length);
   const sceneRef=useRef<HTMLDivElement>(null);
@@ -110,6 +140,7 @@ export function Hub() {
           ctx.fillRect(0, h * 0.75, w, h * 0.25);
         }}
       />
+      <CampFrost />
       <div className="camp-controls camp-bubbles" role="group" aria-label="Camp controls">
         <button className="camp-bubble" aria-label="Station labels" aria-expanded={labelsOpen} title="Station labels" onClick={()=>setLabelsOpen(!labelsOpen)}><Icon name="layers" size={18}/></button>
         <button className="camp-bubble" aria-label={`Camp stations · ${stations.length}`} title="Camp stations" onClick={()=>setStationList(true)}><Icon name="map" size={18}/></button>
@@ -126,8 +157,8 @@ export function Hub() {
           style={{ transform: 'translate(-9999px,0)' }}
           onClick={() => go(st.screen)}
         >
-          <span className={`tag ${glow === st.screen ? 'next' : ''}`}>
-            <Icon name={st.icon} size={18}/>{st.label}
+          <span className={`tag ${glow === st.screen ? 'next' : ''}${stationDone(gs, st.screen) ? ' done' : ''}`}>
+            <Icon name={st.icon} size={18}/>{st.label}{st.screen === 'sheet' && progress.logged > 0 && <span className="tag-count">{progress.logged}/{progress.total}</span>}{stationDone(gs, st.screen) && <span className="tag-done" aria-label="done">✓</span>}
           </span>
           <span className="stem" />
         </button>

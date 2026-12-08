@@ -1,3 +1,4 @@
+import { DiscoveryMomentHost } from './common/DiscoveryMoment';
 import { CrewWelcomeHost } from './common/CrewWelcome';
 import { guardSaveTabs } from '../game/saveStorage';
 import { dialogOpen } from './common/dialogFocus';
@@ -135,6 +136,7 @@ export default function App() {
       {school && <FlightSchool recommendedChapter={school.chapter} onClose={() => useGame.setState({ schoolOpen: null })} />}
       {phase !== 'title' && phase !== 'prologue' && <StoryHost />}
       <CrewWelcomeHost />
+      <DiscoveryMomentHost />
       <ResumeRecapHost key={`${runId}-recap`} />
       <PresentationHost />
       <AccessLauncher />

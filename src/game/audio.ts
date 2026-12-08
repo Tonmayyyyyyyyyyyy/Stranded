@@ -182,6 +182,16 @@ export function musicAccent(event: 'discovery' | 'return' | 'crew', voice = 'ech
   notes.forEach((midi, i) => music.note({ instrument: 'arp', midi, duration: .45, velocity: .16, pan: 0 }, ctx!.currentTime + i * .22));
 }
 
+/** A short rising swell for a discovery moment. Plays even at an instrument,
+ * because it only follows a finished measurement, never a running one. */
+export function discoverySwell() {
+  if (!ctx || !useGame.getState().settings.sound || document.hidden || hushProbe?.()) return;
+  const t = ctx.currentTime + 0.05;
+  [52, 59, 64, 71].forEach((midi, i) => music.note({ instrument: 'pad', midi, duration: 3.2, velocity: 0.3, pan: (i - 1.5) * 0.4 }, t));
+  [64, 71, 76, 83].forEach((midi, i) => music.note({ instrument: 'arp', midi, duration: 0.9, velocity: 0.22, pan: (i % 2 ? 0.4 : -0.4) }, t + 0.15 + i * 0.18));
+  fadeFrom = ctx.currentTime + 1.2;
+}
+
 /** Gesture-unlocked original music, arranged live for the current game scene. */
 export function startAmbient() {
   unlocked = true;
