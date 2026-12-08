@@ -6,7 +6,7 @@ export interface StoryLine { who: Speaker; text: string }
 export interface StoryLog { title: string; chapter: number; kind: 'scene' | 'journal' | 'discovery'; lines: StoryLine[]; choice?: string; recordedDay?: number }
 export const SPEAKER: Record<Speaker, { name: string; cls: string }> = {
  echo: { name: 'ECHO', cls: 'blue' }, vale: { name: 'Commander Ira Vale', cls: 'amber' },
- ada: { name: 'Ada Okoye', cls: 'green' }, june: { name: 'June Halverson', cls: 'green' },
+ ada: { name: 'Ada Okoye', cls: 'green' }, june: { name: 'Freyr Hammer', cls: 'green' },
  tomas: { name: 'Saquibus Chariarius', cls: 'amber' }, mira: { name: 'Mira Sato · archived journal', cls: 'violet' },
  navigator: { name: 'You', cls: '' }, note: { name: '', cls: 'faint' },
 };
@@ -120,7 +120,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "June wakes for the surface watch. She studies the core before touching the sample bag."
+        "text": "Freyr wakes for the surface watch. He studies the core before touching the sample bag."
       },
       {
         "who": "june",
@@ -163,7 +163,7 @@ export const LOGS: Record<string, StoryLog> = {
       },
       {
         "who": "vale",
-        "text": "Ada, Saquibus, June, you. I keep checking the names. Tell me what you know, Navigator. A range is an answer."
+        "text": "Ada, Saquibus, Freyr, you. I keep checking the names. Tell me what you know, Navigator. A range is an answer."
       },
       {
         "who": "tomas",
@@ -182,7 +182,7 @@ export const LOGS: Record<string, StoryLog> = {
       },
       {
         "who": "vale",
-        "text": "June says the same scratches appear at two stations. I trust that more than a pretty horizon. Is there coffee left?"
+        "text": "Freyr says the same scratches appear at two stations. I trust that more than a pretty horizon. Is there coffee left?"
       },
       {
         "who": "june",
@@ -514,7 +514,7 @@ export const LOGS: Record<string, StoryLog> = {
       },
       {
         "who": "note",
-        "text": "June pins a photograph above the sample tray, leaving both columns of scratches visible."
+        "text": "Freyr pins a photograph above the sample tray, leaving both columns of scratches visible."
       }
     ]
   },
@@ -1062,7 +1062,7 @@ export const LOGS: Record<string, StoryLog> = {
     "lines": [
       {
         "who": "note",
-        "text": "June records the camp before disturbing it. A dated automatic medical record continues after Mira’s final entry, then ends. Her remains are inside the sealed shelter."
+        "text": "Freyr records the camp before disturbing it. A dated automatic medical record continues after Mira’s final entry, then ends. Her remains are inside the sealed shelter."
       },
       {
         "who": "ada",
