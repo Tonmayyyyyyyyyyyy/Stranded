@@ -44,7 +44,7 @@ export function Homecoming({onDebrief}:{onDebrief:()=>void}) {
     <div className="homecoming-keepsakes">
       {route&&<article><b>Your dispatched route</b><p>{s.foldJump?'Stellar fold':route.flyby?'Giant assist':'Direct transfer'} · {s.outcome?.cruise?`recorded cruise ${(s.outcome.cruise.elapsed/86400).toFixed(1)} Earth days`:`planned coast ${(route.tof/86400).toFixed(1)} Earth days`}. Your arrival record, observations and assistance remain together.</p></article>}
       {s.narrative.pod!=='monitored'&&<article><b>Ada’s final pod watch</b><p>{s.narrative.pod==='sealed'?'The replacement seal is still fitted. Vale’s longer command watches are part of this journey.':'The fitted brace and closer medical watches brought Vale home. Ada keeps the repair label.'}</p></article>}
-      {s.narrative.objects.includes('sample-tray')&&<article><b>June’s sample tray</b><p>The labelled samples came home with their places and observations. All five names belong on the return manifest.</p></article>}
+      {s.narrative.objects.includes('sample-tray')&&<article><b>Freyr’s sample tray</b><p>The labelled samples came home with their places and observations. All five names belong on the return manifest.</p></article>}
     </div>
     {s.outcome&&s.outcome.result.path?.length>1&&<RetainedFlightPath points={s.outcome.result.path}/>}
     <h2>Halcyon journal · delivered</h2><p>The original pages, Mira’s corrections and your annotations travel together. Her final camp record confirms that she died on Mars. The journey she left unfinished has reached home.</p>
