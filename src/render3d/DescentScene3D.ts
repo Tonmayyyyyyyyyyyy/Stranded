@@ -33,6 +33,8 @@ export interface DescentIn {
   sinceShield: number;
   /** Opening: a fixed low camera at true scale for the short powered touchdown. */
   cinematic?: boolean;
+  /** 0..1: dust in the air. Reddens the sky and haze, and blows dust across the view. */
+  storm?: number;
   /** Cinematic: seconds since the landing began. Early on the camera keeps the entry's framing. */
   cineT?: number;
   now: number;
@@ -84,6 +86,10 @@ export class DescentScene3D {
   private camAt = new THREE.Vector3();
   private disposed = false;
   private narrowView = false;
+  private fogBase!: THREE.Color;
+  private stormMotes!: THREE.Points;
+  private moteData: Float32Array = new Float32Array(0);
+  private curtains: { sprite: THREE.Sprite; speed: number; base: THREE.Vector3; w: number }[] = [];
 
   constructor(private host: HTMLElement, private look: DescentLook) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', logarithmicDepthBuffer: true });
@@ -102,17 +108,25 @@ export class DescentScene3D {
     const sky = look.sky.map((c) => new THREE.Color(c));
     this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { uZ: { value: sky[0] }, uM: { value: sky[1] }, uH: { value: sky[2] }, uSun: { value: this.sunDir } },
+      uniforms: { uZ: { value: sky[0] }, uM: { value: sky[1] }, uH: { value: sky[2] }, uSun: { value: this.sunDir }, uStorm: { value: 0 } },
       vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-      fragmentShader: `varying vec3 vD; uniform vec3 uZ; uniform vec3 uM; uniform vec3 uH; uniform vec3 uSun;
+      fragmentShader: `varying vec3 vD; uniform vec3 uZ; uniform vec3 uM; uniform vec3 uH; uniform vec3 uSun; uniform float uStorm;
         void main(){ float h = clamp(vD.y,0.,1.); vec3 c = mix(uH, uM, smoothstep(0.,.18,h)); c = mix(c, uZ, smoothstep(.18,.7,h));
-          float s = max(dot(vD, uSun), 0.); c += vec3(1.,.93,.8)*(pow(s, 900.)*6. + pow(s, 12.)*.25);
+          // Dust in the air: ochre at the horizon, rust overhead, with soft bands of thicker dust.
+          vec3 dust = mix(vec3(.86,.42,.19), vec3(.46,.17,.09), smoothstep(0.,.6,h));
+          float bands = .85 + .15*sin(vD.x*9. + vD.z*5. + h*14.);
+          c = mix(c, dust*bands, uStorm*(.97 - .15*h));
+          float s = max(dot(vD, uSun), 0.);
+          c += vec3(1.,.93,.8)*pow(s, 900.)*6.*(1. - .8*uStorm);
+          c += mix(vec3(1.,.93,.8), vec3(1.,.66,.38), uStorm)*pow(s, 10.)*(.25 + .5*uStorm);
           gl_FragColor = vec4(c,1.); }`,
     });
     const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(150000, 32, 16), this.skyMat);
     skyMesh.frustumCulled = false;
     this.scene.add(skyMesh);
-    this.scene.fog = new THREE.FogExp2(sky[2].clone().lerp(sky[1], 0.3), 0.00009);
+    this.fogBase = sky[2].clone().lerp(sky[1], 0.3);
+    this.scene.fog = new THREE.FogExp2(this.fogBase.clone(), 0.00009);
+    this.buildStorm();
 
     const sun = new THREE.DirectionalLight(0xfff0dc, 3.0);
     sun.castShadow = true;
@@ -358,10 +372,15 @@ export class DescentScene3D {
       if (shipUp - aimUp > lim) this.camAt.y = cam.y + flat * Math.tan(shipUp - lim);
     } else if (Math.abs(this.camera.fov - (this.narrowView ? 62 : 50)) > 0.01) { this.camera.fov = this.narrowView ? 62 : 50; this.camera.updateProjectionMatrix(); }
     this.camera.lookAt(this.camAt);
+    this.stepStorm(f, ground, dt, t);
     // Shadow camera follows the ship.
     this.sunLight.position.copy(this.ship.position).addScaledVector(this.sunDir, 200);
     this.sunLight.target.position.copy(this.ship.position);
-    (this.scene.fog as THREE.FogExp2).density = 0.5 / Math.max(3000, dist * 12);
+    const storm = Math.max(0, Math.min(1, f.storm ?? 0));
+    const fog = this.scene.fog as THREE.FogExp2;
+    fog.density = 0.5 / Math.max(3000, dist * 12) * (1 + 5 * storm);
+    fog.color.copy(this.fogBase).lerp(new THREE.Color(0.7, 0.34, 0.17), storm * 0.9);
+    this.skyMat.uniforms.uStorm.value = storm;
     this.composer.render(dt);
     const cam = this.camera;
     return (x: number, y: number, z = 0) => { const v = new THREE.Vector3(x, y, z).project(cam); return { x: (v.x + 1) / 2, y: (1 - v.y) / 2, visible: v.z < 1 }; };
@@ -370,8 +389,72 @@ export class DescentScene3D {
   /** Build the ground and compile shaders ahead of time, off screen, so the first visible frame doesn't hitch. */
   warm(x: number) {
     const y = this.look.height(x) + 300;
-    this.frame({ x, y, vx: 0, vy: -170, th: 0, thrust: 1, chute: 'stowed', legs: 1, shake: 0, landed: false, sinceShield: -1, cinematic: true, cineT: 0, now: 0 }, 0.016);
+    this.frame({ x, y, vx: 0, vy: -170, th: 0, thrust: 1, chute: 'stowed', legs: 1, shake: 0, landed: false, sinceShield: -1, cinematic: true, cineT: 0, storm: 0.8, now: 0 }, 0.016);
     this.dustData.length = 0;
+  }
+
+  /** Wind-blown dust grains around the ship, and dust curtains drifting across the horizon. */
+  private buildStorm() {
+    const n = 1800;
+    this.moteData = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      this.moteData[i * 4] = (Math.random() - 0.5) * 260;
+      this.moteData[i * 4 + 1] = Math.random() * 110;
+      this.moteData[i * 4 + 2] = -70 + Math.random() * 110;
+      this.moteData[i * 4 + 3] = 0.6 + Math.random() * 0.8;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    this.stormMotes = new THREE.Points(g, new THREE.PointsMaterial({ color: new THREE.Color(0.95, 0.66, 0.42), size: 1.1, map: dotTexture(), transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: true }));
+    this.stormMotes.frustumCulled = false;
+    this.scene.add(this.stormMotes);
+    // A soft, lumpy cloud texture for the curtains.
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+    const c = cv.getContext('2d')!;
+    for (let i = 0; i < 40; i++) {
+      const x = 30 + Math.random() * 196, y = 40 + Math.random() * 48, r = 18 + Math.random() * 34;
+      const gr = c.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = gr; c.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    for (let i = 0; i < 16; i++) {
+      const low = i >= 10;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: new THREE.Color(0.8, 0.42, 0.22), transparent: true, opacity: 0, depthWrite: false, fog: false }));
+      const w = low ? 50 + Math.random() * 40 : 160 + Math.random() * 220;
+      sp.scale.set(w, low ? w * 0.18 : w * 0.35, 1);
+      const base = new THREE.Vector3((Math.random() - 0.5) * 900, low ? 2 + Math.random() * 5 : 10 + Math.random() * 70, low ? -30 - Math.random() * 60 : -180 - Math.random() * 420);
+      this.curtains.push({ sprite: sp, speed: low ? 22 + Math.random() * 14 : 6 + Math.random() * 8, base, w });
+      this.scene.add(sp);
+    }
+  }
+
+  private stepStorm(f: DescentIn, ground: number, dt: number, t: number) {
+    const storm = Math.max(0, Math.min(1, f.storm ?? 0));
+    const on = storm > 0.01;
+    this.stormMotes.visible = on;
+    (this.stormMotes.material as THREE.PointsMaterial).opacity = 0.85 * storm;
+    if (on) {
+      const a = this.stormMotes.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const n = this.moteData.length / 4, wind = 34 * storm;
+      for (let i = 0; i < n; i++) {
+        const k = i * 4, sp = this.moteData[k + 3];
+        let x = this.moteData[k] + wind * sp * dt;
+        if (x > 130) x -= 260;
+        this.moteData[k] = x;
+        const y = this.moteData[k + 1] + Math.sin(t * 1.3 + i) * 0.6;
+        a.setXYZ(i, f.x + x, ground + y, this.moteData[k + 2]);
+      }
+      a.needsUpdate = true;
+    }
+    for (const c of this.curtains) {
+      c.sprite.visible = on;
+      if (!on) continue;
+      c.base.x += c.speed * storm * dt;
+      if (c.base.x > 450 + c.w / 2) c.base.x -= 900 + c.w;
+      c.sprite.position.set(f.x + c.base.x, ground + c.base.y, c.base.z);
+      (c.sprite.material as THREE.SpriteMaterial).opacity = storm * (c.base.z > -100 ? 0.4 : 0.6);
+    }
   }
 
   puff(x: number, y: number, n: number, power: number) {

@@ -91,6 +91,7 @@ export class PrologueScene3D {
   private bell: THREE.Object3D | null = null;
   private shieldFall: { t0: number; p: THREE.Vector3 } | null = null;
   private engine = makeEngineFlame();
+  private burnJets: ReturnType<typeof makeEngineFlame>[] = [];
   private navRed: THREE.Object3D | null = null;
   private navGreen: THREE.Object3D | null = null;
   private bow: THREE.Mesh;
@@ -250,6 +251,14 @@ export class PrologueScene3D {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: rcsTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
       sp.position.set(r * Math.cos(a), 5.92, -r * Math.sin(a)); sp.scale.setScalar(1.4);
       this.body.add(sp); this.rcsGlows.push(sp);
+      // Deorbit burn: a small flame from each nose pod, angled out and forward.
+      const jet = makeEngineFlame(0.3, { glow: false, light: false });
+      jet.group.position.set(r * Math.cos(a), 5.92, -r * Math.sin(a));
+      const dir = new THREE.Vector3(Math.cos(a), 0.9, -Math.sin(a)).normalize();
+      jet.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
+      jet.set(0, 0);
+      const holder = new THREE.Group(); holder.add(jet.group); this.body.add(holder);
+      this.burnJets.push(jet);
     }
 
     // Sparks shed from the shield, and debris for the fold exit.
@@ -405,9 +414,14 @@ export class PrologueScene3D {
     this.stepPoints(this.debris, this.debrisData, dt, 0.25);
 
     // --- RCS: burn = nose pods forward; turning = side pods.
+    // The burn's flames flicker per pod; the scale stays small (they are thrusters, not the main engine).
+    this.burnJets.forEach((jet, i) => {
+      const on = f.stage === 'deorbit' && f.thrust > 0 ? 0.75 + 0.2 * Math.sin(t * 33 + i * 1.7) : 0;
+      jet.set(on, t + i);
+    });
     this.rcsGlows.forEach((g, i) => {
       const side = i % 2 === 0 ? 1 : -1;
-      const on = f.thrust > 0 ? (Math.sin(t * 40 + i) > -0.2 ? 1 : 0.4) : f.rcs * side > 0 ? 0.8 : 0;
+      const on = f.thrust > 0 ? (Math.sin(t * 40 + i) > -0.2 ? 0.35 : 0.2) : f.rcs * side > 0 ? 0.8 : 0;
       (g.material as THREE.SpriteMaterial).opacity += (on - (g.material as THREE.SpriteMaterial).opacity) * Math.min(1, dt * 20);
     });
 

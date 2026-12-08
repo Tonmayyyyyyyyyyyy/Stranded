@@ -28,7 +28,8 @@ export function dotTexture() {
 }
 
 /** The Kestrel's engine flame (same look as the landing scene). Add `group` to the ship body. */
-export function makeEngineFlame() {
+export function makeEngineFlame(size = 1, opts: { glow?: boolean; light?: boolean } = {}) {
+  const withGlow = opts.glow ?? true, withLight = opts.light ?? true;
   const shader = (frag: string) => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uI: { value: 0 }, uT: { value: 0 } },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
@@ -50,15 +51,15 @@ export function makeEngineFlame() {
   gr.addColorStop(0, 'rgba(255,230,190,1)'); gr.addColorStop(.3, 'rgba(255,150,60,.55)'); gr.addColorStop(1, 'rgba(255,90,20,0)');
   g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-  glow.position.y = -2.5; glow.scale.setScalar(9); group.add(glow);
+  glow.position.y = -2.5; glow.scale.setScalar(9); glow.visible = withGlow; group.add(glow);
   const light = new THREE.PointLight(0xff8a3a, 0, 90, 1.6); light.position.y = -6; group.add(light);
   const set = (thrust: number, t: number) => {
     flameMat.uniforms.uI.value = thrust; flameMat.uniforms.uT.value = t;
     coreMat.uniforms.uI.value = thrust; coreMat.uniforms.uT.value = t;
     group.visible = thrust > 0.02;
-    group.scale.set(1, 0.5 + 0.7 * thrust + 0.06 * Math.sin(t * 31), 1);
+    group.scale.set(size, size * (0.5 + 0.7 * thrust + 0.06 * Math.sin(t * 31)), size);
     glow.scale.setScalar(7 + 4 * thrust + Math.sin(t * 40) * 0.6);
-    light.intensity = 900 * thrust * (0.85 + 0.15 * Math.sin(t * 53));
+    light.intensity = withLight ? 900 * thrust * size * size * (0.85 + 0.15 * Math.sin(t * 53)) : 0;
   };
   return { group, set };
 }
