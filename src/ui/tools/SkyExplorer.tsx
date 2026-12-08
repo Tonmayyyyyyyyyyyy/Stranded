@@ -10,23 +10,24 @@ export function SkyExplorer({ lights, selected, known, wide, az, alt, field, lab
 }) {
   const s = useGame();
   return <section className="panel panel-pad stack sky-explorer" aria-label="Sky exploration controls">
-    <b>Explore the sky</b>
-    {wide && <>
-      <div className="faint">Bearing {((az / DEG % 360 + 360) % 360).toFixed(0)}° · elevation {(alt / DEG).toFixed(0)}° · field {(field / DEG).toFixed(0)}°</div>
-      <div className="row sky-pan"><button className="btn small" onClick={() => pan(-15, 0)} aria-label="Pan sky left">◀</button><button className="btn small" onClick={() => pan(0, 10)} aria-label="Pan sky up">▲</button><button className="btn small" onClick={() => pan(0, -10)} aria-label="Pan sky down">▼</button><button className="btn small" onClick={() => pan(15, 0)} aria-label="Pan sky right">▶</button></div>
-      <div className="row"><button className="btn small" onClick={() => zoom(.8)}>Zoom in</button><button className="btn small" onClick={() => zoom(1.25)}>Zoom out</button></div>
-      <div className="faint">Drag or use arrow keys on the sky. Pinch, scroll, or use + / − to zoom.</div>
-      <label className="row"><input type="checkbox" checked={labels} onChange={onLabels} />Show neutral light labels</label>
-      <details className="measurement-help"><summary>Lights in this view ({lights.length})</summary>
-        <div className="sky-light-list">{lights.map((light) => <button className="btn ghost small" key={light.key} data-sky-light={light.code} aria-pressed={!!selected && skyKey(selected) === light.key} onClick={() => select(light.ref)}>
-          <b>{light.ref.kind === 'star' ? 'Our star' : known && light.ref.kind === 'target' ? 'Blue planet' : light.code}</b><span>{light.variation === 'steadier' ? '—' : '≈'} {light.variation} · altitude {(light.alt / DEG).toFixed(0)}°</span>
-        </button>)}</div>
-        {!lights.length && <p>No selectable comparison lights are visible here. Pan the view or check the observing conditions and time.</p>}
-      </details>
-    </>}
+    {wide && <details className="measurement-help sky-lights" open={!known}><summary>Lights in this view ({lights.length})</summary>
+      <div className="sky-light-list">{lights.map((light) => <button className="btn ghost small" key={light.key} data-sky-light={light.code} aria-pressed={!!selected && skyKey(selected) === light.key} onClick={() => select(light.ref)}>
+        <b>{light.ref.kind === 'star' ? 'Our star' : known && light.ref.kind === 'target' ? 'Blue planet' : light.code}</b><span>{light.variation === 'steadier' ? '—' : '≈'} {light.variation} · altitude {(light.alt / DEG).toFixed(0)}°</span>
+      </button>)}</div>
+      {!lights.length && <p>No selectable comparison lights are visible here. Pan the view or check the observing conditions and time.</p>}
+    </details>}
     {selected && wide && <button className="btn small" onClick={focus}>Centre selected light in wide view</button>}
-    <label className="row"><input type="checkbox" checked={!!s.settings.skyReducedFlicker} onChange={(e) => s.set({ settings: { ...s.settings, skyReducedFlicker: e.target.checked } })} />Reduce visual twinkle</label>
-    <div className="faint">Text variation cues remain available when visual twinkle is reduced.</div>
+    <details className="measurement-help"><summary>View controls</summary>
+      {wide && <>
+        <div className="faint">Bearing {((az / DEG % 360 + 360) % 360).toFixed(0)}° · elevation {(alt / DEG).toFixed(0)}° · field {(field / DEG).toFixed(0)}°</div>
+        <div className="row sky-pan"><button className="btn small" onClick={() => pan(-15, 0)} aria-label="Pan sky left">◀</button><button className="btn small" onClick={() => pan(0, 10)} aria-label="Pan sky up">▲</button><button className="btn small" onClick={() => pan(0, -10)} aria-label="Pan sky down">▼</button><button className="btn small" onClick={() => pan(15, 0)} aria-label="Pan sky right">▶</button></div>
+        <div className="row"><button className="btn small" onClick={() => zoom(.8)}>Zoom in</button><button className="btn small" onClick={() => zoom(1.25)}>Zoom out</button></div>
+        <div className="faint">You can also drag the sky, and pinch or scroll to zoom.</div>
+      </>}
+      <label className="row"><input type="checkbox" checked={labels} onChange={onLabels} />Show neutral light labels</label>
+      <label className="row"><input type="checkbox" checked={!!s.settings.skyReducedFlicker} onChange={(e) => s.set({ settings: { ...s.settings, skyReducedFlicker: e.target.checked } })} />Reduce visual twinkle</label>
+      <div className="faint">Text variation cues remain available when visual twinkle is reduced.</div>
+    </details>
     {coaching && <details className="measurement-help"><summary>Help me compare lights</summary><p>Inspect a few lights. Compare their brightness variation, then centre each in the telescope and increase magnification. An extended disk is a useful clue. A steady point alone does not establish its identity.</p><p>Log a light and revisit it against the same background star field. Compare similar dates and pointing accuracy. Changing compass bearings during a night also reflects the turning sky.</p></details>}
   </section>;
 }
