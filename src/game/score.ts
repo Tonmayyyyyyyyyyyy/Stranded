@@ -2,7 +2,7 @@
 // The same motif changes arrangement with the task. Pure composition permits
 // rendering the actual score with OfflineAudioContext as well as live playback.
 export type AudioScene = 'title' | 'explore' | 'focus' | 'planning' | 'flight' | 'story' | 'success' | 'failure'
-  | 'field' | 'stargaze' | 'calm' | 'sheet';
+  | 'field' | 'stargaze' | 'calm' | 'sheet' | 'camp';
 export type Instrument = 'pad' | 'bass' | 'arp' | 'lead' | 'kick' | 'snare' | 'hat';
 export interface Note {
   instrument: Instrument;
@@ -56,11 +56,16 @@ export function scoreStep(scene: AudioScene, step: number, intensity = 0): Note[
     if (bar2 % 4 >= 2 && step % 4 === 0) { const m = TENSE_LINE[Math.floor(step / 4) % TENSE_LINE.length]; if (m) add('lead', m - 12, 0.6, 0.26, 0.15); }
     return notes;
   }
-  // Pendulum: tense colour with no pulse at all, so nothing competes with the swing.
+  // Pendulum: a held breath. Low and dark, clashing clusters, uneven gaps, nothing bright.
   if (scene === 'focus') {
     const c = TENSE[bar2 % TENSE.length];
-    if (step % 32 === 0) { c.slice(1).forEach((m, i) => add('pad', m, 32 * STEP_SECONDS, 0.2, (i - 1.5) * 0.4)); add('pad', c[0] + 12, 32 * STEP_SECONDS, 0.16); }
-    if (step % 64 === 40) add('arp', c[4] + 24, 1.6, 0.12, bar2 % 2 ? 0.5 : -0.5);
+    if (step % 32 === 0) {
+      add('pad', c[0] + 12, 32 * STEP_SECONDS, 0.26);
+      add('pad', c[1] - 12, 32 * STEP_SECONDS, 0.2, -0.4);
+      add('pad', c[1] - 11, 32 * STEP_SECONDS, 0.12, 0.4);
+    }
+    const at = step % 64;
+    if (at === 18 || at === 45) add('lead', c[2] - 12 + (at === 45 ? -1 : 0), 2.2, 0.16, at === 18 ? -0.3 : 0.3);
     return notes;
   }
   // Night sky: soothing, open chords and slow scattered notes, no pulse.
@@ -71,12 +76,23 @@ export function scoreStep(scene: AudioScene, step: number, intensity = 0): Note[
     if (bar2 % 4 === 1 && step % 4 === 0) { const m = NIGHT_LINE[Math.floor(step / 4) % NIGHT_LINE.length]; if (m) add('lead', m, 1.2, 0.2, -0.2); }
     return notes;
   }
-  // Camp at night, crew cabin and archive: the home theme, softly, without drums.
+  // Camp at night, crew cabin and archive: grounded and steady, like sitting by the ship.
+  // Minor, middle register, a gentle repeating figure (the night sky floats free instead).
   if (scene === 'calm') {
-    if (step % 32 === 0) chord.slice(0, 4).forEach((m, i) => add('pad', m, 32 * STEP_SECONDS, 0.22, (i - 1.5) * 0.4));
-    if (step % 4 === 0) add('arp', chord[[0, 2, 1, 3, 2, 4, 1, 3][Math.floor(step / 4) % 8]] + 12, 0.5, 0.22, Math.sin(step * 0.4) * 0.6);
-    if (beat === 0) add('bass', chord[0] - 12, 0.9, 0.3);
-    if (bar2 % 2 === 1 && step % 8 === 0) { const m = MOTIF[Math.floor(step / 8) % MOTIF.length]; if (m) add('lead', m, 0.8, 0.24, -0.1); }
+    if (step % 32 === 0) chord.slice(0, 3).forEach((m, i) => add('pad', m, 32 * STEP_SECONDS, 0.2, (i - 1) * 0.4));
+    if (step % 2 === 0) add('arp', chord[[0, 2, 4, 2, 1, 3, 4, 3][Math.floor(step / 2) % 8]], 0.35, beat % 4 === 0 ? 0.2 : 0.13, beat < 8 ? -0.25 : 0.25);
+    if (beat === 0 || beat === 10) add('bass', chord[0] - 12, 0.7, 0.3);
+    if (bar2 % 2 === 1 && step % 8 === 0) { const m = MOTIF[Math.floor(step / 8) % MOTIF.length]; if (m) add('lead', m - 12, 0.9, 0.24, -0.1); }
+    return notes;
+  }
+  // Camp by day: tense like the field work, but with the camp melody and an off-beat bass.
+  if (scene === 'camp') {
+    const c = TENSE[bar2 % TENSE.length];
+    if (step % 32 === 0) c.slice(1).forEach((m, i) => add('pad', m, 32 * STEP_SECONDS, 0.22, (i - 1.5) * 0.45));
+    if ([0, 3, 6, 10, 11, 14].includes(beat)) add('bass', c[0] + (beat === 11 ? 12 : 0), 0.15, beat === 0 ? 0.55 : 0.36);
+    if (beat === 0 || beat === 3) add('kick', 36, 0.2, beat === 0 ? 0.42 : 0.26);
+    if (step % 4 === 0) { const m = (bar2 % 2 ? ANSWER : MOTIF)[Math.floor(step / 4) % MOTIF.length]; if (m) add('lead', m - 12, 0.45, 0.3, -0.12); }
+    if (step % 8 === 6) add('arp', c[3] + 12, 0.1, 0.12, 0.5);
     return notes;
   }
   // The Sheet: thoughtful, and fuller as more of the model is in place.
@@ -158,5 +174,5 @@ export function sceneFor(s: AudioState): AudioScene {
   if (FIELD.includes(s.screen)) return 'field';
   if (s.screen === 'sheet') return 'sheet';
   if (s.screen === 'crew' || s.screen === 'codex') return 'calm';
-  return s.night ? 'calm' : 'explore';
+  return s.night ? 'calm' : 'camp';
 }

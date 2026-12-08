@@ -4,7 +4,7 @@ import { sceneFor, scoreStep, STEP_SECONDS, type AudioScene } from '../src/game/
 describe('audio direction', () => {
   const state = { phase: 'play', screen: 'hub', storyQueue: [], outcome: null };
   it('selects music from the activity and outcome, including story ducking', () => {
-    expect(sceneFor(state)).toBe('explore');
+    expect(sceneFor(state)).toBe('camp');
     expect(sceneFor({ ...state, screen: 'pendulum' })).toBe('focus');
     expect(sceneFor({ ...state, screen: 'launch' })).toBe('planning');
     for (const phase of ['prologue', 'ascent', 'flight', 'landing', 'hop']) expect(sceneFor({ ...state, phase })).toBe('flight');
@@ -20,8 +20,9 @@ describe('audio direction', () => {
     expect(sceneFor({ ...state, screen: 'crew' })).toBe('calm');
     expect(sceneFor({ ...state, night: true })).toBe('calm');
     const notes = (scene: AudioScene) => Array.from({ length: 256 }, (_, i) => scoreStep(scene, i)).flat();
-    // The pendulum keeps no pulse at all; the night sky has no rhythm section.
+    // The pendulum keeps no pulse at all and stays low; the night sky has no rhythm section.
     expect(notes('focus').filter(n => n.instrument === 'bass').length).toBe(0);
+    expect(Math.max(...notes('focus').map(n => n.midi))).toBeLessThan(Math.min(...notes('stargaze').filter(n => n.instrument === 'arp').map(n => n.midi)));
     for (const scene of ['field', 'stargaze', 'calm', 'sheet', 'focus'] as const)
       expect(notes(scene).filter(n => ['kick', 'snare', 'hat'].includes(n.instrument)).length).toBe(0);
     // Field work is busier (tenser) than stargazing.
@@ -37,11 +38,12 @@ describe('audio direction', () => {
     expect(drums('story')).toBe(0);
     expect(drums('failure')).toBe(0);
     expect(drums('explore')).toBeGreaterThan(0);
+    expect(drums('camp')).toBeGreaterThan(0);
     expect(drums('flight')).toBeGreaterThan(drums('explore'));
   });
   it('has finite, bounded notes over multiple complete phrases', () => {
     expect(STEP_SECONDS).toBeGreaterThan(0);
-    for (const scene of ['title', 'explore', 'focus', 'planning', 'flight', 'story', 'success', 'failure', 'field', 'stargaze', 'calm', 'sheet'] as const) {
+    for (const scene of ['title', 'explore', 'focus', 'planning', 'flight', 'story', 'success', 'failure', 'field', 'stargaze', 'calm', 'sheet', 'camp'] as const) {
       for (let step = 0; step < 512; step++)
         for (const n of [...scoreStep(scene, step), ...scoreStep(scene, step, 1)]) {
           expect(Number.isFinite(n.midi)).toBe(true);

@@ -118,7 +118,7 @@ let hushProbe: (() => boolean) | null = null;
 export function setMusicHush(probe: (() => boolean) | null) { hushProbe = probe; }
 let lastScene = '';
 /** Evens out loudness between arrangements (the quieter moods have fewer voices). */
-const SCENE_LEVEL: Partial<Record<string, number>> = { field: 1.7, stargaze: 1.8, calm: 1.8, sheet: 1.7, focus: 1.6, planning: 1.35 };
+const SCENE_LEVEL: Partial<Record<string, number>> = { field: 1.7, stargaze: 1.8, calm: 1.8, sheet: 1.7, focus: 2.0, planning: 1.35, camp: 1.4 };
 let fadeFrom = -Infinity;
 
 function schedule() {
