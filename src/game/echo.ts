@@ -13,8 +13,8 @@ export const INTRO: { title: string; text: string }[] = [
     text: 'Hull: holding. Long-range radio: gone. Star catalogue and most of my memory: corrupted. Fuel: a limited launch reserve. Fold drive: needs parts — and a calibration of this system before it can jump anywhere.',
   },
   {
-    title: 'Commander Vale',
-    text: 'Four crew are in cryo. Vale’s pod is damaged, and the crew still needs oxygen, food, and working life support. Check the supply estimate as you plan the expedition.',
+    title: 'Commander Tabakova',
+    text: 'Four crew are in cryo. Tabakova’s pod is damaged, and the crew still needs oxygen, food, and working life support. Check the supply estimate as you plan the expedition.',
   },
   {
     title: 'A pulse on the radio',
