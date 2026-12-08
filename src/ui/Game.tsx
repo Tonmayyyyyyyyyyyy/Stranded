@@ -31,6 +31,7 @@ import { isCadetExpedition } from '../game/cadetGuidance';
 import { dialogOpen } from './common/dialogFocus';
 import { focusAndReveal } from './common/focus';
 import { sheetStepActive } from '../game/journeyGuide';
+import { glowScreen } from '../game/screenInfo';
 
 const NAV: { screen: Screen; label: string; ico: IconName }[] = [
   { screen: 'hub', label: 'Camp', ico: 'camp' },
@@ -54,9 +55,21 @@ export function Game() {
   const legacyTask = useGame(s => s.surface.task);
   const stellar = useGame(s => s.chapter === 8);
   const sheetStep = useGame(sheetStepActive);
+  const glow = useGame(glowScreen);
+  // Stations without a nav tab are reached from Camp, so the Camp tab glows instead.
+  const glowTab = glow && glow !== screen ? (NAV.some(n => n.screen === glow) ? glow : screen === 'hub' ? undefined : 'hub') : undefined;
   const [openStars, setOpenStars] = useState(false);
   const [launchWindow, setLaunchWindow] = useState<number | null>(null);
   const workspace=useRef<HTMLDivElement>(null);
+  // Full-bleed layout: the scene fills the window and the bars float over it.
+  // --nav-h tells floating panels and tool sides how much room the nav takes.
+  const screenRef=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    const root=screenRef.current;if(!root)return;
+    const measure=()=>{const nav=root.querySelector<HTMLElement>(':scope>.nav');const h=nav?nav.getBoundingClientRect().height+parseFloat(getComputedStyle(nav).marginBottom||'0')+14:12;root.style.setProperty('--nav-h',`${Math.round(h)}px`);};
+    const observer=new ResizeObserver(measure);observer.observe(root);const nav=root.querySelector(':scope>.nav');if(nav)observer.observe(nav);measure();
+    return()=>observer.disconnect();
+  },[screen,firstDiscovery]);
   useEffect(()=>{
     const root=workspace.current!;
     let focused=false;
@@ -107,7 +120,7 @@ export function Game() {
   }, [sheetStep, screen]);
 
   return (
-    <div className={`screen game-screen${firstDiscovery ? " first-discovery-screen" : ""}${journeyDiscovery?' first-journey-screen':''}${tutorial?' has-school-guide':''}`}>
+    <div ref={screenRef} className={`screen game-screen${tutorial ? '' : ' full-bleed'}${firstDiscovery ? " first-discovery-screen" : ""}${journeyDiscovery?' first-journey-screen':''}${tutorial?' has-school-guide':''}`}>
       <div className="game-hud-slot"><Hud onLaunchWindow={(at) => { setLaunchWindow(at); go('launch'); }} /></div>
       <div className="game-workspace" ref={workspace}>
       <Suspense fallback={<div className="panel panel-pad" role="status">Opening instrument…</div>}>
@@ -136,7 +149,7 @@ export function Game() {
       <div className="game-feedback-slot" data-feedback-slot />
       {(!firstDiscovery || screen !== 'pendulum') && <nav className="nav panel" data-tut="nav" aria-label="Expedition stations">
         {NAV.filter(n => n.screen !== 'crew' || !tutorial && !freeRoam).map((n) => (
-          <button key={n.screen} data-tut={`nav-${n.label.toLowerCase()}`} aria-current={screen === n.screen ? 'page' : undefined} className={`btn ghost ${screen === n.screen ? 'active' : ''}${sheetStep && n.screen === 'sheet' && screen !== 'sheet' ? ' quest' : ''}`} onClick={() => { if (n.screen === 'observatory') setOpenStars(stellar); go(n.screen); }}>
+          <button key={n.screen} data-tut={`nav-${n.label.toLowerCase()}`} aria-current={screen === n.screen ? 'page' : undefined} className={`btn ghost ${screen === n.screen ? 'active' : ''}${glowTab === n.screen ? ' quest' : ''}`} onClick={() => { if (n.screen === 'observatory') setOpenStars(stellar); go(n.screen); }}>
             <Icon className="ico" name={n.ico} size={21}/>
             {stellar && n.screen === 'launch' ? 'Fold' : n.label}
           </button>
