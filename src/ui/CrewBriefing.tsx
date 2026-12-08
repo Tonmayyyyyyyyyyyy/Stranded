@@ -43,6 +43,7 @@ export function finishBriefing() {
 
 /** After the opening landing: the crew wakes for the post-landing check and makes the plan. */
 export function CrewBriefing() {
+  const [step, setStep] = useState<'talk' | 'name' | 'welcome'>('talk');
   const [i, setI] = useState(0);
   const line = LINES[i];
   const tw = useTypewriter(line.text, 60);
@@ -51,8 +52,9 @@ export function CrewBriefing() {
   const inner = !!currentWorld().system.features.inner;
   const next = () => {
     if (!tw.done) return tw.finish();
-    if (i < LINES.length - 1) setI(i + 1); else finishBriefing();
+    if (i < LINES.length - 1) setI(i + 1); else setStep('name');
   };
+  if (step !== 'talk') return <div className="screen crew-briefing welcome-screen">{step === 'name' ? <NameStep onDone={() => setStep('welcome')} /> : <DevWelcome />}</div>;
   const name = line.who === 'echo' ? 'ECHO' : CREW[line.who as Exclude<Voice, 'echo'>].name.split(' ')[0];
   return (
     <div className="screen crew-briefing" onClick={next}>
@@ -60,7 +62,7 @@ export function CrewBriefing() {
         draw={({ ctx, w, h, dpr, now }) => drawPlan(ctx, w, h, dpr, now, beatAt.current.beat, (now - beatAt.current.since) / 1000, inner)} />
       <div className="crew-briefing-top">
         <span className="meter-label">After touchdown · the crew wakes for the post-landing check</span>
-        <button className="btn small ghost" onClick={(e) => { e.stopPropagation(); finishBriefing(); }}>Skip</button>
+        <button className="btn small ghost" onClick={(e) => { e.stopPropagation(); setStep('name'); }}>Skip</button>
       </div>
       <div className="crew-briefing-line panel" role="dialog" aria-live="polite" aria-label="Crew conversation">
         <CrewPortrait who={line.who} size={64} />
@@ -234,4 +236,33 @@ function drawPlan(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: numb
       ctx.globalAlpha = 1;
     }
   }
+}
+
+// ---- Name, then a note from the developers ----
+
+function NameStep({ onDone }: { onDone: () => void }) {
+  const [v, setV] = useState(useGame.getState().navigatorName);
+  const save = (name: string) => { useGame.setState({ navigatorName: name.trim().slice(0, 32) }); onDone(); };
+  return <form className="panel welcome-card" onSubmit={(e) => { e.preventDefault(); save(v); }}>
+    <span className="eyebrow">Navigator</span>
+    <h2>What should the crew call you?</h2>
+    <input className="input" autoFocus maxLength={32} value={v} placeholder="Your name" aria-label="Your name" onChange={(e) => setV(e.target.value)} />
+    <div className="row between"><button type="button" className="btn ghost" onClick={() => save('')}>Skip</button><button type="submit" className="btn primary" disabled={!v.trim()}>Continue</button></div>
+  </form>;
+}
+
+function DevWelcome() {
+  const name = useGame((s) => s.navigatorName.trim()) || 'Navigator';
+  const start = (crash: boolean) => { finishBriefing(); if (crash) useGame.setState({ schoolOpen: { crash: true } }); };
+  return <section className="panel welcome-card welcome-letter" aria-label="A note from the developers">
+    <span className="eyebrow">A note from the developers</span>
+    <h2>Hi {name},</h2>
+    <p>Welcome aboard. We’re really glad you’re here.</p>
+    <p>We made this game to celebrate one of the most amazing things people have ever done: going from sticks and stones to space. Long ago someone measured the size of the Earth with nothing but a stick and its shadow. Centuries later we were landing rovers on Mars. In this game you get to walk that same road yourself, one measurement at a time.</p>
+    <p>Knowing a bit of astronomy will make the journey smoother. But if you’re completely new to it, don’t worry, we’ve got you covered. The crash course shows how everything works in a few minutes, in plain words.</p>
+    <p>Take your time, get things wrong, try again. That’s how every one of those discoveries happened too.</p>
+    <p>Have fun out there.</p>
+    <p className="welcome-sign">— Tonmay &amp; Mahir</p>
+    <div className="row welcome-actions"><button className="btn" onClick={() => start(true)}>Take the crash course first</button><button className="btn primary" autoFocus onClick={() => start(false)}>Start the mission</button></div>
+  </section>;
 }

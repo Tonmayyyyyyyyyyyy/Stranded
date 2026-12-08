@@ -6,7 +6,7 @@ import { LESSONS } from './tutorial/lessons';
 
 const TAU = Math.PI * 2;
 const W = 400, H = 240;
-const STAR = '#ffd27a', HOME = '#d9a066', BLUE = '#6fb7ff', LINE = 'rgba(200,220,240,0.35)', TEXT = '#cbdce7';
+const STAR = '#ffd27a', HOME = '#e0684f', BLUE = '#6fb7ff', LINE = 'rgba(200,220,240,0.35)', TEXT = '#cbdce7';
 
 function useTime() {
   const [t, setT] = useState(0);
@@ -109,17 +109,36 @@ function Year({ t }: { t: number }) {
 }
 
 function Synodic({ t }: { t: number }) {
-  const cx = 200, cy = 112, a1 = 50, a2 = 92, w1 = 0.9, w2 = 0.9 / 2.2;
-  const p1 = t * w1, p2 = t * w2 + 0.6;
-  const lined = Math.cos(p1 - p2) > 0.995;
-  const h = [cx + a1 * Math.cos(p1), cy + a1 * 0.62 * Math.sin(p1)], b = [cx + a2 * Math.cos(p2), cy + a2 * 0.62 * Math.sin(p2)];
-  return <svg viewBox={`0 0 ${W} ${H}`}><Bg />
-    <ellipse cx={cx} cy={cy} rx={a1} ry={a1 * 0.62} fill="none" stroke={LINE} />
-    <ellipse cx={cx} cy={cy} rx={a2} ry={a2 * 0.62} fill="none" stroke={LINE} />
-    {lined && <line x1={cx} y1={cy} x2={b[0]} y2={b[1]} stroke={STAR} strokeWidth={2} />}
-    <circle cx={cx} cy={cy} r={8} fill={STAR} />
-    <circle cx={h[0]} cy={h[1]} r={5} fill={HOME} /><circle cx={b[0]} cy={b[1]} r={6} fill={BLUE} />
-    <Label x={200} y={222} c={lined ? STAR : TEXT}>{lined ? 'Lined up: you overtake it' : 'You go round faster and catch up'}</Label>
+  const cx = 200, cy = 120, a1 = 26, a2 = 60, sq = 0.62, RX = 178, RY = 104;
+  const w1 = 0.7, w2 = 0.7 / 3.5;
+  const at = (tt: number) => {
+    const p1 = tt * w1, p2 = tt * w2 + 0.4;
+    const h = [cx + a1 * Math.cos(p1), cy + a1 * sq * Math.sin(p1)], b = [cx + a2 * Math.cos(p2), cy + a2 * sq * Math.sin(p2)];
+    // extend the you→blue line until it meets the band of background stars
+    const dx = b[0] - h[0], dy = b[1] - h[1], ox = h[0] - cx, oy = h[1] - cy;
+    const A = dx * dx / (RX * RX) + dy * dy / (RY * RY), B = 2 * (ox * dx / (RX * RX) + oy * dy / (RY * RY)), C = ox * ox / (RX * RX) + oy * oy / (RY * RY) - 1;
+    const k = (-B + Math.sqrt(B * B - 4 * A * C)) / (2 * A);
+    const q = [h[0] + k * dx, h[1] + k * dy];
+    return { h, b, q, ang: Math.atan2((q[1] - cy) / RY, (q[0] - cx) / RX), lined: Math.cos(p1 - p2) > 0.99 };
+  };
+  const now = at(t), prev = at(t - 0.05);
+  let dA = now.ang - prev.ang; if (dA > Math.PI) dA -= 2 * Math.PI; if (dA < -Math.PI) dA += 2 * Math.PI;
+  const back = dA < 0;
+  const trail = Array.from({ length: 48 }, (_, i) => { const a = at(t - i * 0.1), b0 = at(t - i * 0.1 - 0.05); let d = a.ang - b0.ang; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return { q: a.q, back: d < 0 }; });
+  return <svg viewBox={`0 0 ${W} ${H}`}>
+    <ellipse cx={cx} cy={cy} rx={RX} ry={RY} fill="none" stroke="rgba(143,163,184,0.18)" strokeWidth={14} />
+    {Array.from({ length: 30 }, (_, i) => <circle key={i} cx={cx + RX * Math.cos(i / 30 * TAU)} cy={cy + RY * Math.sin(i / 30 * TAU)} r={1.4} fill="#c8d2ea" />)}
+    {trail.map((p, i) => <circle key={i} cx={p.q[0]} cy={p.q[1]} r={p.back ? 2.8 : 2.2} fill={p.back ? STAR : BLUE} opacity={(1 - i / 48) * 0.9} />)}
+    <ellipse cx={cx} cy={cy} rx={a1} ry={a1 * sq} fill="none" stroke={LINE} />
+    <ellipse cx={cx} cy={cy} rx={a2} ry={a2 * sq} fill="none" stroke={LINE} />
+    <line x1={now.h[0]} y1={now.h[1]} x2={now.q[0]} y2={now.q[1]} stroke={back ? STAR : TEXT} strokeOpacity={0.7} strokeDasharray="3 4" />
+    <circle cx={cx} cy={cy} r={7} fill={STAR} />
+    <circle cx={now.h[0]} cy={now.h[1]} r={5} fill={HOME} /><circle cx={now.b[0]} cy={now.b[1]} r={5.5} fill={BLUE} />
+    <circle cx={now.q[0]} cy={now.q[1]} r={6} fill="none" stroke={BLUE} strokeWidth={2} />
+    {(() => { const far = at(t - 0.4).q, ux = now.q[0] - far[0], uy = now.q[1] - far[1], L = Math.hypot(ux, uy) || 1, nx = (now.q[0] - cx) / RX, ny = (now.q[1] - cy) / RY, nl = Math.hypot(nx, ny);
+      const ox = now.q[0] + nx / nl * -20, oy = now.q[1] + ny / nl * -20, dx = ux / L * 14, dy = uy / L * 14;
+      return <g stroke={back ? STAR : BLUE} strokeWidth={2.5} fill="none" strokeLinecap="round"><line x1={ox - dx} y1={oy - dy} x2={ox + dx} y2={oy + dy} /><path d={`M ${ox + dx - dx * 0.5 - dy * 0.4} ${oy + dy - dy * 0.5 + dx * 0.4} L ${ox + dx} ${oy + dy} L ${ox + dx - dx * 0.5 + dy * 0.4} ${oy + dy - dy * 0.5 - dx * 0.4}`} /></g>; })()}
+    <Label x={200} y={234} c={back ? STAR : TEXT}>{back ? 'You overtake it: it seems to move backwards' : 'Where you see the blue planet, against the stars'}</Label>
   </svg>;
 }
 
@@ -176,7 +195,7 @@ export const CRASH_PAGES: Page[] = [
     'As your planet circles the star, the star seems to slide past the background stars, a little each night.',
     'Track it. One full lap around the sky is one year.'] },
   { title: 'How far out is the blue planet?', Art: Synodic, more: ['retrograde', 'synodic', 'kepler'], body: [
-    'You go round the star faster than the blue planet, so you keep overtaking it. Time how long between two overtakes.',
+    'You go round the star faster than the blue planet, so you keep overtaking it. While you pass it, it seems to slide backwards across the sky. Time how long between two of these loops.',
     'From that and your own year, ECHO finds the blue planet’s year. A longer year means a bigger orbit, so now you know how the two orbits compare.'] },
   { title: 'How far in kilometres?', Art: Parallax, more: ['parallax', 'angular'], body: [
     'Comparing orbits isn’t enough. You need one real distance.',
@@ -186,7 +205,7 @@ export const CRASH_PAGES: Page[] = [
     'ECHO plans the date and fuel from your Sheet. Better measurements mean a safer flight.'] },
 ];
 
-export function CrashCourse({ onClose, onLesson, finishLabel = 'Done' }: { onClose: () => void; onLesson?: (id: LessonId) => void; finishLabel?: string }) {
+export function CrashCourse({ onClose, onFinish, onLesson, finishLabel = 'Done' }: { onClose: () => void; onFinish?: () => void; onLesson?: (id: LessonId) => void; finishLabel?: string }) {
   const [i, setI] = useState(0);
   const t = useTime();
   const p = CRASH_PAGES[i];
@@ -201,7 +220,7 @@ export function CrashCourse({ onClose, onLesson, finishLabel = 'Done' }: { onClo
     {p.more && onLesson && <div className="crash-more"><span className="muted">To learn more:</span>{p.more.map((id) => <button key={id} className="btn link" onClick={() => onLesson(id)}>{LESSONS[id].title} →</button>)}</div>}
     <div className="row between crash-nav">
       <button className="btn" onClick={() => i ? setI(i - 1) : onClose()}>{i ? 'Back' : 'Close'}</button>
-      <button className="btn primary" onClick={() => last ? onClose() : setI(i + 1)}>{last ? finishLabel : 'Next'}</button>
+      <button className="btn primary" onClick={() => last ? (onFinish ?? onClose)() : setI(i + 1)}>{last ? finishLabel : 'Next'}</button>
     </div>
   </section>;
 }

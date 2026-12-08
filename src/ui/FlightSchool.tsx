@@ -60,7 +60,7 @@ export function FlightSchool({ onClose, recommendedChapter, initialCrash }: { on
   return <>
     {adventures&&<Adventures onClose={()=>setAdventures(false)}/>}
     <Modal onClose={onClose} access={false} className="school-modal">
-      {crash ? <CrashCourse onClose={() => setCrash(false)} onLesson={setLesson} /> : <div className="school-library" role="region" aria-label="Flight School library">
+      {crash ? <CrashCourse onClose={() => setCrash(false)} onFinish={onClose} finishLabel={s.phase === 'title' ? 'Back to the start screen' : 'Back to the mission'} onLesson={setLesson} /> : <div className="school-library" role="region" aria-label="Flight School library">
         <h2>Flight School</h2>
         <p className="school-intro muted">Practise anything. No score. Your game stays saved.</p>
         <button className="school-crash" onClick={() => setCrash(true)}><span className="eyebrow">New to astronomy?</span><b>Crash course</b><span className="muted">The whole game in 5 minutes, in plain words.</span><Icon name="right" size={18}/></button>

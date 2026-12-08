@@ -267,7 +267,7 @@ export interface GameState {
   parallaxInvestigations: ParallaxInvestigationRecord[];
   readingPredictions: ReadingPredictions;
   instrumentSetup: { pendulumScreen: boolean };
-  schoolOpen: { chapter?: number } | null;
+  schoolOpen: { chapter?: number; crash?: boolean } | null;
   schoolSession: { id: ExerciseId; start: number; end: number; completedSteps: string[]; assisted: boolean; initialObservations?: number } | null;
   /** Identifies this run, so checkpoints from an older run are ignored. */
   runId: number;

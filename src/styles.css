@@ -2118,3 +2118,12 @@ canvas.adventure-field { max-width:720px; max-height:none; margin-inline:auto; }
 .crash-more { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 13px; margin: 4px 0 6px; }
 .crash-more .btn.link { background: none; border: 0; padding: 0; min-height: 0; color: #8dcbdf; text-decoration: underline; cursor: pointer; font-size: 13px; }
 .crash-nav { margin-top: 14px; }
+
+/* Name and developer note after the crew briefing */
+.welcome-screen { display: grid; place-items: center; padding: 20px; background: radial-gradient(circle at 50% 30%, #0f1d2e, #04070f); overflow-y: auto; }
+.welcome-card { width: min(560px, 100%); padding: 26px 28px; display: flex; flex-direction: column; gap: 12px; }
+.welcome-card h2 { margin: 0; }
+.welcome-letter p { margin: 0; line-height: 1.6; font-size: 15.5px; }
+.welcome-sign { color: #ffd27a; font-weight: 600; margin-top: 4px !important; }
+.welcome-actions { justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+@media (max-width: 600px) { .welcome-card { padding: 20px; } .welcome-actions .btn { flex: 1 1 100%; } .welcome-actions { flex-direction: column-reverse; } }
