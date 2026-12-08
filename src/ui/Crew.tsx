@@ -59,7 +59,7 @@ export function Crew() {
         <CrewPortrait who={id} size={48}/><span><b>{CREW[id].name}</b><small>{crewAwake(s,id)?'Scheduled watch':'In cryo'}</small></span>
       </button>)}</section>
       <div className="cabin-workspace-layout"><div className="crew-grid selected-crew-work">{(['vale','ada','tomas','june'] as const).filter(id=>id===selected).map(id=><article key={id} className={`panel panel-pad stack crew-card crew-${id}`}>
-        <div className="row"><CrewPortrait who={id} size={82}/><div><h2>{CREW[id].name}</h2><div className="crew-role">{CREW[id].role}</div><div className="meter-label">{crewAwake(s,id)?id==='vale'&&n.pod==='braced'?'Briefing watches · Ada monitors':'Available for scheduled watches':'In cryo · watch not yet needed'}</div></div></div>
+        <div className="row"><CrewPortrait who={id} size={82}/><div><h2>{CREW[id].name}</h2><div className="crew-role">{CREW[id].role}</div><div className="meter-label">{crewAwake(s,id)?id==='vale'&&n.pod==='braced'?'Briefing watches · Akeem monitors':'Available for scheduled watches':'In cryo · watch not yet needed'}</div></div></div>
         <p>{CREW[id].habit}</p><p className="muted">{CREW[id].home}</p><CrewProfile person={id} />
         {id==='vale'&&<p className="crew-note">{n.choices.report==='quiet'?'Your written reports stay beside her pod. Quiet company counts here.':n.choices.report==='range'?'She asks for the uncertainty with the plan because you offered it at the first watch.':n.choices.report==='plain'?'She carries your short action plan while you work on the measurements.':'“Tell me what we can support. Then tell me what we need to learn.”'}</p>}
         {id==='ada'&&<p className="crew-note">Pod loop · {n.pod==='monitored'?'monitored, awaiting optional repair':n.pod==='sealed'?'sealed joint, steadier thermal margin':'braced joint, closer medical watch'}. Cabin oxygen and food stay on the resource board.</p>}
@@ -80,12 +80,12 @@ export function Crew() {
       <section className="panel panel-pad stack"><div className="row"><CrewPortrait who="echo" size={60}/><h2>ECHO · navigation intelligence</h2></div><CrewProfile person="echo" /></section>
       <p className="faint">The existing expedition provisions include scheduled crew watches and cryo between duties. Assignments supervise repeat procedures after your first hands-on work. They use the same supplies, route estimates and limits.</p>
       {s.chapter>=4&&<section className="panel panel-pad stack"><div className="row"><CrewPortrait who="ada" size={52}/><h2>The pod coupling</h2></div>
-        {n.pod!=='monitored'?<p>{n.pod==='sealed'?'A steady lamp and a replaced seal. Two parts were used.':'A fitted brace and Ada’s watch label. One part was used.'} Ada has adjusted Tabakova’s watch schedule to this repair.</p>:<>
-          <p>A bounded repair for the pod’s thermal loop. Ada can keep monitoring while you decide. This does not replenish cabin oxygen. Available parts · {s.survival.parts}.</p>
+        {n.pod!=='monitored'?<p>{n.pod==='sealed'?'A steady lamp and a replaced seal. Two parts were used.':'A fitted brace and Akeem’s watch label. One part was used.'} Akeem has adjusted Tabakova’s watch schedule to this repair.</p>:<>
+          <p>A bounded repair for the pod’s thermal loop. Akeem can keep monitoring while you decide. This does not replenish cabin oxygen. Available parts · {s.survival.parts}.</p>
           <label className="field">Repair approach<select className="input" value={repair} onChange={e=>setRepair(e.target.value as typeof repair)}><option value="sealed">Replace seal · 2 parts · longer command watches</option><option value="braced">Fit brace · 1 part · closer medical watch</option></select></label>
           <label className="story-dial">Seat the thermal coupling · target band 0.645–0.715<input type="range" aria-label="Pod thermal coupling" min={0} max={1} step={.005} value={coupling} onChange={e=>setCoupling(Number(e.target.value))}/></label>
           <div className="coupling-meter"><i style={{left:'64.5%',width:'7%'}}/><b style={{left:`${coupling*100}%`}}/></div>
-          <button className="btn" disabled={Math.abs(coupling-.68)>.035||s.survival.parts<(repair==='sealed'?2:1)} onClick={()=>setMessage(repairPod(repair,coupling)??'Repair complete. Ada’s pod record and the cabin lamp have been updated.')}>Secure the coupling</button>
+          <button className="btn" disabled={Math.abs(coupling-.68)>.035||s.survival.parts<(repair==='sealed'?2:1)} onClick={()=>setMessage(repairPod(repair,coupling)??'Repair complete. Akeem’s pod record and the cabin lamp have been updated.')}>Secure the coupling</button>
         </>}
       </section>}
       <section className="panel panel-pad stack"><div className="row"><CrewPortrait who="echo" size={60}/><div><h2>ECHO’s memory</h2><span className="faint">{s.chapter<3?'Fragments with missing context':s.chapter<8?'Recovered records, unresolved origin':'Archive registered against an independent stellar origin'}</span></div></div>
@@ -115,7 +115,7 @@ function CabinKeepsakes() {
     </div>
     <div className="cabin-keepsake-records"><h2>What we carry</h2>
       <div className="row surface-wrap">{n.objects.map(o=><span key={o} className="cabin-label">{objectLabel[o]??o}</span>)}</div>
-      <p className="muted">Pod coupling · {n.pod==='monitored'?'Ada is monitoring the original joint':n.pod==='sealed'?'replacement seal fitted':'brace fitted; closer medical watch'}.</p>
+      <p className="muted">Pod coupling · {n.pod==='monitored'?'Akeem is monitoring the original joint':n.pod==='sealed'?'replacement seal fitted':'brace fitted; closer medical watch'}.</p>
       {n.objects.includes('sample-tray')&&<p className="muted">Freyr’s labelled samples are aboard.</p>}
       {n.objects.includes('coil-bench')&&<p className="muted">Saquibus’s coil housing · {n.objects.includes('coil-restored')?'restored':'open for inspection'}.</p>}
     </div>
