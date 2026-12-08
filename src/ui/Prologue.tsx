@@ -34,7 +34,7 @@ import {
 import { surfaceGravity } from '../engine/measure';
 import { G } from '../engine/constants';
 import { makeRng } from '../engine/rng';
-import { pausePrologueScore, prologueCue, setRumble, sfx, stopPrologueScore, stopRumble } from '../game/audio';
+import { pausePrologueScore, prologueCue, setRumble, setThrusters, sfx, stopPrologueScore, stopRumble } from '../game/audio';
 import type { ScoreCue } from '../game/prologueScore';
 import { modeOf } from '../game/modes';
 import { currentWorld } from '../game/sim';
@@ -1037,13 +1037,22 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     if (ground3dNow && scene3d.current) { scene3d.current.dispose(); scene3d.current = null; }
     if (descent3d.current) descent3d.current.renderer.domElement.style.display = ground3dNow ? '' : 'none';
     // Opening in 3D: never flash the 2D landing while the 3D one is still loading.
+    if (S.stage === 'descent' || S.stage === 'landed') setThrusters(0);
     if (opening && use3D && !ground3dNow && (S.stage === 'descent' || S.stage === 'landed')) { drawCloud(ctx, w, h, 1, now / 1000 + 3); return; }
     if (space3d) { draw3D(ctx, w, h, dpr, dt, now, S); return; }
     if (ground3dNow) { drawDescent3D(ctx, w, h, dpr, dt, now, S); return; }
     if (S.cold !== undefined && S.cold < COLD.flash) drawFold(ctx, w, h, now, S.cold);
     else if (S.stage === 'tumble' || S.stage === 'stabilize' || S.stage === 'deorbit') drawSpace(ctx, w, h, dpr, now, S);
-    else if (S.stage === 'entry') drawEntry(ctx, w, h, dpr, now, S);
+    else if (S.stage === 'entry') { thrusterSound(S); drawEntry(ctx, w, h, dpr, now, S); }
     else drawDescent(ctx, w, h, dpr, now, S);
+  }
+
+  /** Thruster hiss: full on the held burn, softer through entry (the jets stay lit), a puff for attitude turns. */
+  function thrusterSound(S: Sim) {
+    if (controls.paused) return setThrusters(0);
+    if (S.stage === 'deorbit' && input.current.thrust) return setThrusters(1);
+    if (S.stage === 'entry') return setThrusters(0.55 * (1 - Math.max(0, Math.min(1, ((opening ? outroOf(S.alt) : 0) - 0.5) / 0.1))));
+    setThrusters(S.stage !== 'tumble' && Math.abs(S.appliedTurn) > 0.05 ? 0.35 : 0);
   }
 
   /** 3D space and entry: the scene renders behind; this canvas only carries the burn marker. */
@@ -1058,6 +1067,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       outro: opening && S.stage === 'entry' ? outroOf(S.alt) : 0,
     }, Math.min(0.05, dt));
     ctx.clearRect(0, 0, w, h);
+    thrusterSound(S);
     // Opening: the last stretch of entry fades into haze; the landing fades in out of the same haze.
     // Opening: the ship drops into the cloud deck; the cut to the landing happens inside it.
     if (opening && S.stage === 'entry') { const u = outroOf(S.alt); drawCloud(ctx, w, h, smooth((u - 0.6) / 0.32), now / 1000 + u * 3); }
@@ -1227,6 +1237,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    thrusterSound(S);
     drawStarship(ctx, sx, sy, S.ang, size, {
       now,
       thrust: S.stage === 'deorbit' && input.current.thrust ? 1 : 0,
