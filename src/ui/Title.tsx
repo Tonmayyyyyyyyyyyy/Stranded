@@ -52,7 +52,7 @@ export function Title() {
   }, []);
   const tRef = useRef(0);
   // A run is over once its debrief has been seen (it shows the true values).
-  const canContinue = s.savedT > 0 && !s.debriefSeen;
+  const canContinue = (s.savedT > 0 || !!s.resumePhase) && !s.debriefSeen;
   const inTutorial = s.tutorial.active;
 
   const start = async (seed: number) => {
