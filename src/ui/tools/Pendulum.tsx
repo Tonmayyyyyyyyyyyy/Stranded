@@ -19,7 +19,7 @@ import { makeLandscape } from '../../render/terrain';
 import { CanvasView, canvasPoint } from '../common/CanvasView';
 import { Formula, ReadingsTable, SanityWarning, SendReadings, ToolHeader, outlierNote } from '../common/sheetBits';
 import { Modal, useClockState, useGameTime } from '../common/widgets';
-import { sfx, setInstrument, stopInstrument } from '../../game/audio';
+import { sfx, setInstrument, stopInstrument, setMusicHush } from '../../game/audio';
 import { flag } from '../../game/tutorial';
 import { comparePendulumTrial, lastOf, makePrediction, pendingOf } from '../../game/predictions';
 import { hasChallenge } from '../../game/challenges';
@@ -100,6 +100,8 @@ export function Pendulum() {
 
   const phys = useRef({ th: 0, om: 0, swinging: false, dragging: false, releaseAngle: 0, releaseId: '', trail: [] as { x: number; y: number }[] });
   const watch = useRef({ start: 0, running: false, motion: swingMotion(), counter: cycleCounter(), automatic: false, speed: 1 });
+  // The music steps back while the stopwatch runs, so only the swing sets the rhythm.
+  useEffect(() => { setMusicHush(() => watch.current.running); return () => setMusicHush(null); }, []);
   const speed = running ? watch.current.speed : experimentSpeed(useGame.getState());
   useEffect(() => { clock.instrumentRate = speed; return () => { clock.instrumentRate = 1; }; }, [speed]);
   const timingTechnique = useRef<PendulumTechnique>({ source: 'manual', releaseId: '', angle: 0, turns: 0 });

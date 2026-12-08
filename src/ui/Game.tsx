@@ -32,6 +32,18 @@ import { dialogOpen } from './common/dialogFocus';
 import { focusAndReveal } from './common/focus';
 import { sheetStepActive } from '../game/journeyGuide';
 import { glowScreen } from '../game/screenInfo';
+import { setMusicContext } from '../game/audio';
+import { currentWorld } from '../game/sim';
+import { localFrame, toHorizontal, topocentric } from '../engine/sky';
+import { DEG } from '../engine/constants';
+import { navigationProgress } from '../game/readiness';
+import { variantOf } from '../engine/chapters';
+import type { GameState } from '../game/store';
+
+function sheetFill(g: GameState) {
+  const p = navigationProgress(g.sheet, variantOf(currentWorld().system.features));
+  return p.total ? p.logged / p.total : 0;
+}
 
 const NAV: { screen: Screen; label: string; ico: IconName }[] = [
   { screen: 'hub', label: 'Camp', ico: 'camp' },
@@ -104,6 +116,20 @@ export function Game() {
     checkMissions();
   }, []);
 
+  // Music: night when the star is well below the camp horizon; the Sheet grows with the model.
+  useEffect(() => {
+    let cache = { at: -Infinity, night: false };
+    setMusicContext(() => {
+      if (Math.abs(clock.t - cache.at) > 600) {
+        const { system: sys } = currentWorld();
+        const sun = toHorizontal(topocentric(sys, 'star', clock.t, sys.site), localFrame(sys, clock.t, sys.site));
+        cache = { at: clock.t, night: sun.alt < -6 * DEG };
+      }
+      const g = useGame.getState();
+      return { night: cache.night, intensity: g.screen === 'sheet' ? sheetFill(g) : 0 };
+    });
+    return () => setMusicContext(() => ({ night: false, intensity: 0 }));
+  }, []);
   // Leaving the Sheet by any route counts as having seen its explanation.
   const lastScreen = useRef(screen);
   useEffect(() => {
