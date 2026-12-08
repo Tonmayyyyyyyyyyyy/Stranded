@@ -2056,3 +2056,12 @@ canvas.adventure-field { max-width:720px; max-height:none; margin-inline:auto; }
 .menu-fold[open] > summary::after { content: '−'; }
 .menu-fold[open] { padding-bottom: 12px; }
 .menu-fold > .btn { margin-top: 8px; }
+
+/* Crew: the job first, personality folded */
+.crew-job ul { margin: 6px 0 8px; padding-left: 18px; display: grid; gap: 4px; }
+.crew-job li { line-height: 1.4; }
+.crew-needs { margin: 0; color: var(--muted); font-size: 14px; }
+.crew-needs b { color: #cbdce7; font-weight: 600; }
+.crew-profile > summary { cursor: pointer; color: var(--muted); padding: 6px 0; }
+.crew-profile blockquote { margin: 6px 0 0; font-style: italic; color: #cbdce7; }
+.crew-welcome .crew-job { margin: 4px 0 18px; }

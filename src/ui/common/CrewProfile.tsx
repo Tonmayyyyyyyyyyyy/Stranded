@@ -1,13 +1,18 @@
 import { CREW_PROFILES } from '../../game/crewProfiles';
 import { CREW, type Voice } from '../../game/narrativeState';
-import { SpeechControls } from './SpeechControls';
+
+/** The part that matters for play: what this person does and what they need from you. */
+export function CrewJob({person}:{person:Voice}) {
+ const p=CREW_PROFILES[person];
+ return <div className="crew-job">
+  <ul>{p.does.map(d=><li key={d}>{d}</li>)}</ul>
+  <p className="crew-needs"><b>Needs from you:</b> {p.needs}</p>
+ </div>;
+}
+/** Personality, folded away. */
 export function CrewProfile({person}:{person:Voice}) {
  const p=CREW_PROFILES[person];
- return <details className="crew-profile"><summary>Get to know {CREW[person].name.split(' ')[0]}</summary><div className="stack">
-  <h3>How they approach a problem</h3><p>{p.approach}</p>
-  <h3>Working together</h3><p>{p.collaboration}</p>
-  <h3>{person==='echo'?'The archive':'What home means'}</h3><p>{p.personal}</p>
-  <blockquote>{p.voice}</blockquote><SpeechControls text={`${CREW[person].name}. ${p.approach} ${p.collaboration} ${p.personal} ${p.voice}`} />
-  <p className="faint">Personnel profile and recorded voice. Current relationships, discoveries and watch availability are shown separately.</p>
- </div></details>;
+ return <details className="crew-profile"><summary>About {CREW[person].name.split(' ')[0]}</summary>
+  <p>{p.about}</p><blockquote>{p.voice}</blockquote>
+ </details>;
 }
