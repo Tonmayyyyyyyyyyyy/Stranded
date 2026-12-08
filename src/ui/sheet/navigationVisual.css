@@ -27,3 +27,23 @@
 @media(max-width:860px) { .worksheet-viewbar {padding:6px; gap:4px;} .worksheet-viewbar .btn {font-size:12px; padding:5px 8px;} .worksheet-diagram-region,.worksheet-quantity-list {top:calc(var(--hud-h) + var(--safe-top) + 112px);} }
 @media(max-width:480px) { .worksheet-quantity {align-items:flex-start; flex-direction:column;} .worksheet-quantity>.mono {text-align:left;} .planner-summary {grid-template-columns:1fr;} .fold-evidence-grid {grid-template-columns:1fr;} }
 @media(max-height:520px) and (min-width:600px) { .worksheet-viewbar {flex-direction:row;align-items:center; flex-wrap:wrap;} .worksheet-viewbar>.row:first-child .worksheet-view-hint {display:none;} .worksheet-diagram-region,.worksheet-quantity-list {top:calc(var(--hud-h) + var(--safe-top) + 72px);} }
+
+/* One compact bar; the constellation fills the rest and fits without scrolling. */
+.worksheet-viewbar { flex-direction:row; align-items:center; flex-wrap:wrap; gap:6px 10px; padding:6px 8px; }
+.worksheet-viewbar>.row { flex-wrap:wrap; gap:6px; }
+.worksheet-diagram-region,.worksheet-quantity-list { top:calc(var(--hud-h) + var(--safe-top) + 58px); }
+.worksheet-diagram-hint { position:absolute; top:4px; left:4px; z-index:1; }
+.worksheet-diagram-region>svg { position:relative; }
+@media (max-width:600px) { .worksheet-viewbar>.view-label,.worksheet-viewbar>[class*=view-label] { display:none; } }
+@media (max-width:860px) { .worksheet-diagram-region,.worksheet-quantity-list { top:calc(var(--hud-h) + var(--safe-top) + 54px); } }
+@media (max-height:520px) and (min-width:600px) { .worksheet-diagram-region,.worksheet-quantity-list { top:calc(var(--hud-h) + var(--safe-top) + 50px); } }
+.sheet-intro { border-color:#6cc4ff80; box-shadow:0 0 18px rgba(108,196,255,.18); }
+.sheet-intro h2 { font-size:18px; margin:0; }
+.sheet-intro p { margin:0; }
+.sheet-intro ul { margin:0; padding-left:18px; display:grid; gap:6px; }
+.sheet-intro li { line-height:1.45; }
+.sheet-intro .btn.primary { animation:quest-glow 1.8s ease-in-out infinite; }
+@media (max-width:860px) { .tool.sheet-intro-mode { grid-template-rows:minmax(0,1fr) auto; } .tool.sheet-intro-mode>.tool-side { max-height:none; overflow:visible; } }
+@media (max-width:600px) { .sheet-intro { gap:8px; padding:12px; } .sheet-intro h2 { font-size:16px; } .sheet-intro p,.sheet-intro li { font-size:13px; } }
+.worksheet-diagram-hint { top:auto; bottom:4px; }
+@media (max-width:600px),(max-height:520px) { .worksheet-diagram-hint { display:none; } }

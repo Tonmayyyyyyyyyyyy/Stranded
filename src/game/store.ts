@@ -189,6 +189,8 @@ export interface GameState {
   /** Methods actually used during this expedition; never cleared by changing a toggle. */
   accessUsed: string[];
   journeyDiscovery: boolean;
+  /** First journey: the player has been shown what the Sheet's constellation is for. */
+  journeySheetSeen: boolean;
   crewWelcome: { offered: boolean; cursor: number; completed: boolean };
   firstDiscovery: boolean;
   workshopOperation: WorkshopOperation | null;
@@ -356,6 +358,7 @@ const initial = {
   workshopOperation: null as WorkshopOperation | null,
   firstDiscovery: false,
   journeyDiscovery: false,
+  journeySheetSeen: false,
   crewWelcome: { offered: false, cursor: 0, completed: false },
   resumePhase: undefined as Phase | undefined,
   screen: 'hub' as Screen,

@@ -1,5 +1,4 @@
 import { Icon, type IconName } from './common/Icon';
-import { CrewPresence } from './Crew';
 import { useMemo, useRef, useState } from 'react';
 import { Modal } from './common/widgets';
 import { placeStationLabels } from './common/stationLabels';
@@ -17,6 +16,7 @@ import { paintSky } from '../render/paint';
 import { drawCampLight, drawRocks, drawStation, type Station, type StationKind } from '../render/stations';
 import { makeLandscape } from '../render/terrain';
 import { CanvasView } from './common/CanvasView';
+import { sheetStepActive } from '../game/journeyGuide';
 
 interface HubStation extends Station {
   label: string;
@@ -26,7 +26,12 @@ interface HubStation extends Station {
 
 export function Hub() {
   const [stationList,setStationList]=useState(false);
-  const [labelMode, setLabelMode] = useState<'all' | 'contextual' | 'off'>('all');
+  // Small screens start with only nearby and next labels so the camp stays readable.
+  const [labelMode, setLabelMode] = useState<'all' | 'contextual' | 'off'>(() => window.innerWidth < 700 ? 'contextual' : 'all');
+  const [labelsOpen, setLabelsOpen] = useState(false);
+  const sheetStep = useGame(sheetStepActive);
+  const crewBubble = useGame(s => !s.settings.freeRoam && !s.tutorial.active);
+  const unread = useGame(s => s.logs.filter(id => !s.narrativeArchive.read.includes(id)).length);
   const sceneRef=useRef<HTMLDivElement>(null);
   const { system: sys, catalog } = currentWorld();
   const photoSite=useGame(s=>s.camp?.coordinate)??sys.site;
@@ -88,10 +93,10 @@ export function Hub() {
             return top && top.x>=-30*dpr && top.x<=w+30*dpr ? top : null;
           });
           // The label preference changes annotations only, never station access or scene geometry.
-          const visible = anchors.map((anchor, i) => labelMode === 'all' || labelMode === 'contextual' && !!anchor && (stations[i].screen === next?.screen || stations[i].screen === 'sheet' || Math.abs(anchor.x - w / 2) < w * .17));
+          const visible = anchors.map((anchor, i) => labelMode === 'all' || labelMode === 'contextual' && !!anchor && (stations[i].screen === next?.screen || stations[i].screen === 'sheet' || stations[i].screen === 'pendulum' || Math.abs(anchor.x - w / 2) < w * .17));
           const labeledAnchors = anchors.map((anchor, i) => visible[i] ? anchor : null);
           const root=sceneRef.current, origin=root?.getBoundingClientRect();
-          const obstacles=origin?Array.from(root?.parentElement?.querySelectorAll<HTMLElement>('.missions,.camp-controls')??[]).map(el=>{const r=el.getBoundingClientRect();return {x:r.x-origin.x,y:r.y-origin.y,width:r.width,height:r.height};}):[];
+          const obstacles=origin?Array.from(root?.parentElement?.querySelectorAll<HTMLElement>('.missions,.camp-controls,.camp-bubble-menu')??[]).map(el=>{const r=el.getBoundingClientRect();return {x:r.x-origin.x,y:r.y-origin.y,width:r.width,height:r.height};}):[];
           const sizes=tagRefs.current.map(el=>({width:el?.offsetWidth??150,height:el?.offsetHeight??40}));
           const hud=root?.parentElement?.querySelector('.hud')?.getBoundingClientRect();
           const topEdge=hud?Math.max(12,hud.bottom-(origin?.top??0)+8):12;
@@ -109,9 +114,11 @@ export function Hub() {
           ctx.fillRect(0, h * 0.75, w, h * 0.25);
         }}
       />
-      <div className="camp-controls" role="group" aria-label="Camp controls" tabIndex={0}>
-      <div className="camp-toolbar panel"><label className="camp-label-choice"><Icon name="layers" size={16}/><span>Labels</span><select aria-label="Camp labels" value={labelMode} onChange={e=>setLabelMode(e.target.value as typeof labelMode)}><option value="all">All</option><option value="contextual">Nearby & next</option><option value="off">Off</option></select></label><button className="btn ghost camp-stations-open" onClick={()=>setStationList(true)}><Icon name="map" size={16}/>Camp stations · {stations.length}</button></div>
-      <CrewPresence />
+      <div className="camp-controls camp-bubbles" role="group" aria-label="Camp controls">
+        <button className="camp-bubble" aria-label="Station labels" aria-expanded={labelsOpen} title="Station labels" onClick={()=>setLabelsOpen(!labelsOpen)}><Icon name="layers" size={18}/></button>
+        <button className="camp-bubble" aria-label={`Camp stations · ${stations.length}`} title="Camp stations" onClick={()=>setStationList(true)}><Icon name="map" size={18}/></button>
+        {crewBubble&&<button className="camp-bubble" aria-label={`Open the crew cabin${unread?` · ${unread} unread logs`:''}`} title="Crew cabin" onClick={()=>go('crew')}><Icon name="crew" size={18}/>{unread>0&&<span className="camp-bubble-dot" aria-hidden="true"/>}</button>}
+        {labelsOpen&&<div className="camp-bubble-menu panel" role="radiogroup" aria-label="Camp labels">{([['all','All labels'],['contextual','Nearby & next'],['off','No labels']] as const).map(([v,t])=><button key={v} role="radio" aria-checked={labelMode===v} className={`btn small ghost${labelMode===v?' active':''}`} onClick={()=>{setLabelMode(v);setLabelsOpen(false);}}>{t}</button>)}</div>}
       </div>
       {stationList&&<Modal onClose={()=>setStationList(false)}><h2>Camp stations</h2><p>Choose a station, or pan the camp view to find it in the landscape.</p><div className="station-list">{stations.map(st=><button key={st.screen} className="btn" onClick={()=>{setStationList(false);go(st.screen);}}><Icon name={st.icon} size={18}/>{st.label}</button>)}</div></Modal>}
       {stations.map((st, i) => (
@@ -123,7 +130,7 @@ export function Hub() {
           style={{ transform: 'translate(-9999px,0)' }}
           onClick={() => go(st.screen)}
         >
-          <span className={`tag ${guidance && next?.screen === st.screen ? 'next' : ''}`}>
+          <span className={`tag ${sheetStep ? (st.screen === 'sheet' ? 'next' : '') : guidance && next?.screen === st.screen ? 'next' : ''}`}>
             <Icon name={st.icon} size={18}/>{st.label}
           </span>
           <span className="stem" />
