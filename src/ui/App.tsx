@@ -133,7 +133,7 @@ export default function App() {
       {phase === 'hop' && (regionalHop ? <RegionalHop key={`${runId}-regional-hop`} /> : <Prologue key={`${runId}-hop`} hop />)}
       {phase === 'results' && <Results />}
       {tutorial && <Tutorial />}
-      {school && <FlightSchool recommendedChapter={school.chapter} onClose={() => useGame.setState({ schoolOpen: null })} />}
+      {school && <FlightSchool recommendedChapter={school.chapter} initialCrash={school.crash} onClose={() => useGame.setState({ schoolOpen: null })} />}
       {phase !== 'title' && phase !== 'prologue' && <StoryHost />}
       <CrewWelcomeHost />
       <DiscoveryMomentHost />
