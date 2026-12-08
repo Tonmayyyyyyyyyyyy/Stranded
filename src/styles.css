@@ -2037,3 +2037,22 @@ canvas.adventure-field { max-width:720px; max-height:none; margin-inline:auto; }
 .crew-briefing-words p>span { grid-area:1/1; }
 .crew-briefing-words p>.message-size { visibility:hidden; }
 @media (max-width:600px) { .crew-briefing-line { gap:10px; padding:12px; } .crew-briefing-words p { font-size:15px; } .crew-briefing-line .crew-portrait { width:52px; height:52px; } }
+
+/* Expedition menu: actions up top, everything else folded */
+.expedition-menu { max-width: 560px; }
+.expedition-menu .modal-actions { position: absolute; top: 14px; right: 14px; }
+.expedition-menu .expedition-menu-heading { padding-right: 40px; flex-wrap: wrap; }
+.expedition-menu .expedition-menu-heading h2 { margin: 0; font-size: 22px; }
+.expedition-menu-top { gap: 8px; flex-wrap: wrap; }
+.expedition-menu .menu-section { margin-top: 14px; padding-top: 12px; }
+.expedition-menu .menu-section>h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 8px; }
+.menu-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.menu-chips > .btn, .menu-chips .btn { font-size: 13px; padding: 6px 12px; min-height: 32px; border-radius: 999px; }
+.menu-fold { border-top: 1px solid var(--panel-border); }
+.menu-fold:first-of-type { margin-top: 14px; }
+.menu-fold > summary { cursor: pointer; padding: 12px 0; font-weight: 600; color: #cbdce7; list-style: none; display: flex; justify-content: space-between; }
+.menu-fold > summary::-webkit-details-marker { display: none; }
+.menu-fold > summary::after { content: '+'; color: var(--muted); font-weight: 400; }
+.menu-fold[open] > summary::after { content: '−'; }
+.menu-fold[open] { padding-bottom: 12px; }
+.menu-fold > .btn { margin-top: 8px; }
