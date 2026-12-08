@@ -1,4 +1,5 @@
 import { drawEquipment } from './materials';
+import kestrelUrl from '../assets/kestrel-sprites.webp';
 import { personalColors } from './personalColors';
 import type { SurfaceLighting } from './lighting';
 // The ship: a lander-starship drawn in vector, shared by the prologue, the
@@ -28,6 +29,78 @@ export interface ShipLook {
   now: number;
 }
 
+// The Kestrel, rendered from the same 3D model the prologue flies (scripts/kestrel/bakeSprites.ts).
+// Atlas: 3 × 2 cells of 384 × 576 px: landed, flight, shield; top row lit from the left.
+const CELL_W = 384, CELL_H = 576;
+const SPRITE = { nose: 11.1, feet: 564.9, bell: 545.1, shield: 496.8, navX: 145.1, navY: 442.5, band: 255 };
+// Same proportions as the old drawing: nose at −0.66 s, landing feet at 0.525 s.
+const K = (0.525 + 0.66) / (SPRITE.feet - SPRITE.nose);
+const localY = (px: number) => -0.66 + (px - SPRITE.nose) * K;
+let kestrel: HTMLImageElement | undefined;
+const spriteCache = new Map<string, HTMLCanvasElement>();
+function kestrelSprite(variant: 0 | 1 | 2, light: number, shade: number, tint?: number[], direct = 0) {
+  if (typeof Image === 'undefined') return null;
+  if (!kestrel) {
+    kestrel = new Image(); kestrel.decoding = 'async';
+    kestrel.onload = () => window.dispatchEvent(new Event('stranded-art-ready'));
+    kestrel.src = kestrelUrl;
+  }
+  if (!kestrel.complete || !kestrel.naturalWidth) return null;
+  const dark = Math.round(Math.max(0, Math.min(.95, shade)) * 16) / 16;
+  const tq = tint?.map(v => Math.round(v / 32) * 32);
+  const key = `${variant}:${light < 0 ? 'R' : 'L'}:${dark}:${tq?.join(',') ?? ''}`;
+  const prior = spriteCache.get(key); if (prior) { spriteCache.delete(key); spriteCache.set(key, prior); return prior; }
+  const canvas = document.createElement('canvas'); canvas.width = CELL_W; canvas.height = CELL_H;
+  const c = canvas.getContext('2d')!;
+  c.drawImage(kestrel, variant * CELL_W, (light < 0 ? 1 : 0) * CELL_H, CELL_W, CELL_H, 0, 0, CELL_W, CELL_H);
+  c.globalCompositeOperation = 'source-atop';
+  if (tq) { c.fillStyle = `rgba(${tq.join(',')},${Math.min(.18, direct * .18)})`; c.fillRect(0, 0, CELL_W, CELL_H); }
+  // Dim light darkens the hull, a little more on the side away from the light.
+  const g = c.createLinearGradient(light < 0 ? CELL_W : 0, 0, light < 0 ? 0 : CELL_W, 0);
+  g.addColorStop(0, `rgba(5,10,18,${dark * .8})`); g.addColorStop(1, `rgba(5,10,18,${.08 + dark * .85})`);
+  c.fillStyle = g; c.fillRect(0, 0, CELL_W, CELL_H);
+  spriteCache.set(key, canvas); if (spriteCache.size > 12) spriteCache.delete(spriteCache.keys().next().value!);
+  return canvas;
+}
+
+/** Draws the rendered Kestrel; returns false (old vector drawing) until the art has loaded. */
+function drawKestrel(ctx: CanvasRenderingContext2D, s: number, o: ShipLook, light: number, shade: number, lit: boolean): boolean {
+  const legs = o.legs ?? 0, shield = o.shield ?? true;
+  const variant = shield ? 2 : legs > 0.5 ? 0 : 1;
+  const image = kestrelSprite(variant, light, shade, o.lighting?.keyColor, o.lighting?.direct ?? 0);
+  if (!image) return false;
+  const t = o.now, thr = o.thrust ?? 0;
+  if (thr > 0 && !shield) { ctx.save(); ctx.translate(0, (localY(SPRITE.bell) - 0.38) * s); plume(ctx, s, thr, t, o.ambientDensity ?? 0); ctx.restore(); }
+  ctx.drawImage(image, -CELL_W / 2 * K * s, localY(0) * s, CELL_W * K * s, CELL_H * K * s);
+  // The navigator's paint: a thin band across the lower hull.
+  ctx.fillStyle = personalColors.accent; ctx.globalAlpha = .55;
+  ctx.fillRect(-0.15 * s, localY(SPRITE.band) * s, 0.3 * s, Math.max(1, 0.009 * s)); ctx.globalAlpha = 1;
+  if (shield) {
+    const heat = Math.max(0, Math.min(1, o.heat ?? 0));
+    if (heat > 0.05) {
+      const y = localY(SPRITE.shield) * s, g = ctx.createRadialGradient(0, y, 0, 0, y, 0.6 * s);
+      g.addColorStop(0, `rgba(255,200,120,${0.6 * heat})`); g.addColorStop(1, 'rgba(255,120,60,0)');
+      ctx.fillStyle = g; ctx.fillRect(-0.6 * s, y - 0.3 * s, 1.2 * s, 0.7 * s);
+    }
+  }
+  const rcs = o.rcs ?? 0;
+  if (Math.abs(rcs) > 0.1) {
+    const side = rcs > 0 ? -1 : 1;
+    for (let i = 0; i < 3; i++) {
+      const r = (0.04 + 0.03 * i + 0.01 * (1 + Math.sin(t / 71 + i * 2.3))) * s;
+      ctx.fillStyle = `rgba(230,240,255,${0.5 - i * 0.14})`;
+      ctx.beginPath(); ctx.arc(side * (0.2 + 0.08 * i) * s, -0.5 * s, r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (lit) {
+    const blink = Math.sin(t / 260) > 0.2 ? 1 : 0.25, nx = SPRITE.navX * K * s, ny = localY(SPRITE.navY) * s;
+    glowDot(ctx, -nx, ny, Math.max(1.2, 0.022 * s), [255, 70, 80], blink);
+    glowDot(ctx, nx, ny, Math.max(1.2, 0.022 * s), [80, 255, 140], blink);
+    glowDot(ctx, 0, localY(SPRITE.nose) * s, Math.max(1.2, 0.02 * s), [255, 255, 255], Math.sin(t / 700) > 0.85 ? 1 : 0);
+  }
+  return true;
+}
+
 export function drawStarship(ctx: CanvasRenderingContext2D, x: number, y: number, ang: number, size: number, o: ShipLook) {
   const s = size;
   const t = o.now;
@@ -37,6 +110,7 @@ export function drawStarship(ctx: CanvasRenderingContext2D, x: number, y: number
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ang);
+  if (drawKestrel(ctx, s, o, light, shade, lit)) { ctx.restore(); return; }
 
   // Engine plume (drawn first, behind the hull).
   const thr = o.thrust ?? 0;
