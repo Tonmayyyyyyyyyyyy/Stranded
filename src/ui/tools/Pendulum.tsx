@@ -1,3 +1,4 @@
+import { forecastsOn } from '../../game/cadetGuidance';
 import { drawFieldBeam } from '../../render/instrumentMaterials';
 import { AccessButton } from '../common/AccessButton';
 import { surfaceTexture } from '../../render/materials';
@@ -539,9 +540,9 @@ export function Pendulum() {
           <TimingComparison period={result?.T ?? latest?.pendulum?.period} swings={result?.N ?? latest?.pendulum?.swings} source={result ? 'Your current timing' : 'Your latest kept timing'} />
           <WindGauge />
           <TechniqueReview />
-          {!firstDiscovery && <ReadingPredictionPractice kind="pendulum" currentLength={lRead} resultPending={!!result || running || !!ask} />}
+ {!firstDiscovery && forecastsOn(useGame.getState()) && <ReadingPredictionPractice kind="pendulum" currentLength={lRead} resultPending={!!result || running || !!ask} />}
         </div></details>
-        <PendulumPrediction applyLength={(length) => { stopSwing(); setResult(null); setLRead(null); setNominal(length); }} busy={running || !!ask || !!result} />
+        {forecastsOn(useGame.getState()) && <PendulumPrediction applyLength={(length) => { stopSwing(); setResult(null); setLRead(null); setNominal(length); }} busy={running || !!ask || !!result} />}
       </div>
 
       {ask && (
@@ -682,7 +683,7 @@ function PendulumPrediction({ applyLength, busy }: { applyLength: (length: numbe
   if (s.tutorial.active || (!baseline && !pending && !last)) return null;
   return <section className="panel panel-pad stack" aria-label="Pendulum field trial">
     {last?.fieldTrial && <FieldTrialResult prediction={last} />}
-    <ForecastLog kind="pendulum" exclude={last?.fieldTrial ? last.id : undefined} />
+    {forecastsOn(useGame.getState()) && <ForecastLog kind="pendulum" exclude={last?.fieldTrial ? last.id : undefined} />}
     {pending?.fieldTrial ? <div className="stack">
       <b>Swing trial underway</b>
       <div>Forecast {fmt(pending.value, 3)} ± {fmt(pending.sigma, 3)} s · {fmt(pending.at!, 1)} m setting</div>

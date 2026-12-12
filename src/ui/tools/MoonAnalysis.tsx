@@ -1,3 +1,4 @@
+import { forecastsOn } from '../../game/cadetGuidance';
 import { ViewLabel } from '../common/ViewLabel';
 import { useMemo, useState, type ReactNode } from 'react';
 import { ARCSEC, DAY } from '../../engine/constants';
@@ -130,8 +131,8 @@ export function MoonAnalysisPanel({ renderPrediction }: { renderPrediction: (poi
       {studies.length >= 2 && <p>Overlapping intervals share observations. Agreement is a useful stability check, not independent confirmation. Different dated angular swings need not match because the planet’s distance changes.</p>}
       {studies.length > 0 && <button className="btn small" onClick={() => { s.set({ moonStudies: [] }); setNotice('Comparison fits cleared; your observations are unchanged.'); }}>Clear comparison fits</button>}
     </div></details>}
-    <ForecastLog kind="moon" />
-    {!s.tutorial.active && a.points.length >= 8 && <details><summary>Optional: predict the next eastern peak</summary>{renderPrediction(a.points, manual ? null : chosen)}</details>}
+    {forecastsOn(s) && <ForecastLog kind="moon" />}
+    {forecastsOn(s) && !s.tutorial.active && a.points.length >= 8 && <details><summary>Optional: predict the next eastern peak</summary>{renderPrediction(a.points, manual ? null : chosen)}</details>}
   </div>;
 }
 

@@ -100,6 +100,9 @@ export interface TimedValue {
 
 export interface Settings {
   difficulty: Difficulty;
+  /** Forecast and guessing exercises. Off by default in Cadet; offered once as a pop-up. */
+  forecasts?: boolean;
+  forecastOffer?: 'done';
   survival: boolean;
   formulas: boolean;
   sound: boolean;

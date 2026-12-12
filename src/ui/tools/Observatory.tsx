@@ -1,3 +1,5 @@
+import { ForecastOffer } from '../common/ForecastOffer';
+import { forecastsOn } from '../../game/cadetGuidance';
 import { ScienceTask } from '../common/ScienceTask';
 import { ObservationStrip } from '../common/ObservationStrip';
 import { ViewLabel } from '../common/ViewLabel';
@@ -1143,8 +1145,9 @@ function YearPanel({ canLog, reason, onLog, onPoint, locked = false, status }: {
       <Formula>{locked ? 'P₁ = 360° / (sky turn rate)' : 'P₁ = 360° / (daily drift)'}</Formula>
       </div>}
       {!simple && <YearInvestigation observations={obs} locked={locked} manual={manual} />}
-      {!locked && <ReadingPredictionPractice kind="star" />}
-      {!locked && <StarPrediction pts={analysis.used} ready={manual ? analysis.baseline >= .5 : !!fit} fit={manual ? null : fit} />}
+      {!locked && simple && fit && span >= 20 && <ForecastOffer what="the length of the year" />}
+      {!locked && forecastsOn(useGame.getState()) && <ReadingPredictionPractice kind="star" />}
+      {!locked && forecastsOn(useGame.getState()) && <StarPrediction pts={analysis.used} ready={manual ? analysis.baseline >= .5 : !!fit} fit={manual ? null : fit} />}
     </div>
   );
 }
@@ -1163,7 +1166,7 @@ function StarPrediction({ pts, fit, ready }: { pts: { x: number; y: number }[]; 
     <div className="stack">
       {latest?.missed && <p>The observing window passed without a kept sighting. You can pick another date when you have a usable drift record.</p>}
       {last?.fieldTrial && <FieldTrialResult prediction={last} />}
-      <ForecastLog kind="star" exclude={last?.fieldTrial ? last.id : undefined} />
+      {forecastsOn(useGame.getState()) && <ForecastLog kind="star" exclude={last?.fieldTrial ? last.id : undefined} />}
       {pending?.fieldTrial ? <div className="stack">
         <b>Forecast logged</b>
         <div>{fmt(pending.value, 2)}° ± {fmt(pending.sigma, 2)}° · elapsed day {pending.at}</div>
@@ -1307,7 +1310,8 @@ function TrackerPanel({ onWide, onFind }: { onWide: () => void; onFind: () => vo
         </div>
       )}
       <OutingPlanner />
-      {!inner && <><RetroInvestigation /><ForecastLog kind="retro" /><RetroPrediction pts={pts} /></>}
+      {!inner && picks.length > 0 && <ForecastOffer what="an opposition date" />}
+      {!inner && <><RetroInvestigation />{forecastsOn(s) && <><ForecastLog kind="retro" /><RetroPrediction pts={pts} /></>}</>}
     </div>
   );
 }
