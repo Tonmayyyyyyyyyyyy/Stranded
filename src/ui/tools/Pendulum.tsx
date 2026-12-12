@@ -183,14 +183,8 @@ export function Pendulum() {
       setNInput(counted ? String(counted) : '');
       const environment = timingConditions.current!;
       const endSpeed = windAt(useGame.getState(), clock.t);
-      const pending = { time, technique: { ...timingTechnique.current, turns: watch.current.motion.turns }, environment: { ...environment, wind: { ...environment.wind!, endSpeed, changed: Math.abs(endSpeed - environment.wind!.speed) > .1 } } };
+      setAsk({ time, technique: { ...timingTechnique.current, turns: watch.current.motion.turns }, environment: { ...environment, wind: { ...environment.wind!, endSpeed, changed: Math.abs(endSpeed - environment.wind!.speed) > .1 } } });
       flag('pend-timed');
-      // Only the automatic counter skips the question: hand counts often end with Stop on the last swing instead of +1.
-      const direct = watch.current.automatic && counted > 0 && lRead !== null && !useGame.getState().tutorial.active ? pendulumReading(lRead, time, counted) : null;
-      if (direct) {
-        setResult({ N: counted, T: direct.period, time, L: lRead!, amp: pending.technique.angle, technique: pending.technique, g: direct.gravity, environment: { ...pending.environment, rawValue: direct.gravity } });
-        flag('pend-result');
-      } else setAsk(pending);
       sfx('click');
     }
   };
@@ -552,7 +546,6 @@ export function Pendulum() {
           <p className="muted">
             You timed {fmt(ask.time, 2)} s. A full swing is there and back. {taps ? `${watch.current.automatic?'The automatic counter recorded':'You tapped'} ${taps}.` : ''} Count only complete cycles between matching endpoints; stopping partway through the next swing does not add a full cycle.
           </p>
-          {!watch.current.automatic && taps > 0 && <p className="muted" style={{ fontSize: 13 }}>If you pressed Stop on the last swing instead of +1, add that swing: {taps + 1}.</p>}
           <input aria-label="Number of full swings" className="input" autoFocus onFocus={e=>e.currentTarget.select()} inputMode="numeric" value={nInput} onChange={(e) => setNInput(e.target.value.replace(/\D/g, ''))} />
           {lRead === null && <p className="amber" style={{ fontSize: 13 }}>You haven’t measured the string length yet — cancel, measure it on the scale, then time the swings again.</p>}
           <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
