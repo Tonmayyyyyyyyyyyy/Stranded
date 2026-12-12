@@ -46,7 +46,7 @@ export function analyzeMoon(observations: TimedValue[], planetTrack: TimedValue[
   else if (used.length >= 12 && span <= 0) status = 'Distinct observing times are needed to establish a period.';
   else if (used.length >= 12 && span > MOON_LOCAL_DAYS) status = 'This interval exceeds the 50-day limit of the local changing-swing approximation.';
   else if (used.length >= 12 && Math.max(...used.map((p) => p.y)) - Math.min(...used.map((p) => p.y)) < .5 - 1e-9) status = 'These selected readings show no resolved swing at the tracker’s 0.5″ step.';
-  else if (used.length >= 12 && !coverage) status = 'The planet tracker does not support a viewing-direction correction across these dates.';
+  else if (used.length >= 12 && !coverage) status = 'To fit the wave, the planet tracker (Tracker tab) must also be logging on these days. Turn it on and log a few more days.';
   else if (used.length >= 12) {
     const x = used.map((p) => p.x), y = used.map((p) => p.y);
     const first = moonFit(x, y, .4, 60, phase, true);
