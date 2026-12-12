@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useRef } from 'react';
+import { CrewPop } from './CrewPop';
 import { useGame } from '../../game/store';
 import { discoveryProgress } from '../../game/engagement';
 import { startRun } from './widgets';
@@ -23,6 +23,7 @@ export function FirstDiscovery() {
   if (!active) return null;
   // On the real expedition the guide talks as a crew pop-up at the bottom of the screen; Flight School keeps the full card.
   if (s.journeyDiscovery && !s.firstDiscovery) {
+    if (s.echo.length) return null;
     const hide = () => s.set({ journeyDiscovery: false });
     return p.stage === 'measure'
       ? <CrewPop name="Saquibus" title="First, measure gravity" onClose={hide}
@@ -53,16 +54,3 @@ export function FirstDiscovery() {
   </section>;
 }
 
-/** A crew member speaking in a small pop-up at the bottom of the screen. */
-function CrewPop({ name, title, text, actions, onClose, done }: { done?: boolean; name: string; title: string; text: string; actions: ReactNode; onClose: () => void }) {
-  return createPortal(<section className={`crew-pop panel${done ? ' done' : ''}${document.querySelector('.pendulum-steps') ? ' over-controls' : ''}`} role="status" aria-label={`${name}: ${title}`}>
-    <CrewPortrait who="tomas" size={44} />
-    <div className="crew-pop-body">
-      <div className="crew-pop-name">{name}</div>
-      <b className="crew-pop-title">{title}</b>
-      <p>{text}</p>
-      <div className="row cruise-wrap">{actions}</div>
-    </div>
-    <button className="btn small ghost crew-pop-x" aria-label="Hide" onClick={onClose}>✕</button>
-  </section>, document.body);
-}

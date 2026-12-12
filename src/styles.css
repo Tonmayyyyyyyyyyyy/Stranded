@@ -2160,15 +2160,17 @@ canvas.adventure-field { max-width:720px; max-height:none; margin-inline:auto; }
 .tool-side:has(> .micro-main) > .micrometer-controls { order: -1; }
 .tool-side:has(> .micro-main) > .tool-header, .tool-side:has(> .micro-main) > .science-optical-status { order: -3; }
 /* Crew pop-up: a short line from the crew at the bottom of the screen. */
-.crew-pop { position: fixed; z-index: 40; bottom: calc(var(--nav-h, 76px) + 14px + var(--safe-bottom, 0px)); left: calc((100% - 380px) / 2); transform: translateX(-50%); width: min(560px, calc(100% - 420px)); display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-color: #739daf; background: rgba(12, 23, 38, .96); box-shadow: 0 10px 30px rgba(0,0,0,.5); animation: crew-pop-in .25s ease-out; }
+.crew-pop { position: fixed; z-index: 40; bottom: calc(var(--nav-h, 76px) + 14px + var(--safe-bottom, 0px)); left: 50%; transform: translateX(-50%); width: min(600px, calc(100% - 20px)); display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-color: #739daf; background: rgba(12, 23, 38, .96); box-shadow: 0 10px 30px rgba(0,0,0,.5); animation: crew-pop-in .25s ease-out; }
 .crew-pop-body { flex: 1; min-width: 0; }
 .crew-pop-name { font-size: 11px; color: var(--muted); }
 .crew-pop-title { display: block; font-size: 16px; margin: 1px 0 2px; }
 .crew-pop.done .crew-pop-title { color: #6fd39a; }
-.crew-pop p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; }
+.crew-pop-text { margin: 0 0 10px; font-size: 14px; line-height: 1.5; }
+.crew-pop { cursor: default; }
+.crew-pop.alert { border-color: var(--amber); }
+.crew-pop.alert .crew-pop-name { color: var(--amber); }
+body:has(.instrument-focus) .crew-pop, body:has([aria-modal="true"]) .crew-pop { display: none; }
 .crew-pop-x { padding: 4px 8px; }
 @keyframes crew-pop-in { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @media (max-width: 860px) { .crew-pop { left: 50%; width: calc(100% - 20px); } }
 @media (prefers-reduced-motion: reduce) { .crew-pop { animation: none; } }
-/* On the pendulum rig, sit above the stopwatch instead of over it. */
-@media (min-width: 861px) { .crew-pop.over-controls { bottom: calc(var(--nav-h, 76px) + 230px + var(--safe-bottom, 0px)); } }
