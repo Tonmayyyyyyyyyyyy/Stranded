@@ -199,6 +199,24 @@ function stepTo(t1Wanted: number, dtReal: number, hopping = false) {
     if (moon.length) patch.moonTrack = [...s.moonTrack, ...moon];
   }
 
+  // Year log on autopilot: one filtered sighting of the star per local day, at dawn or dusk when the sky allows.
+  if (s.yearAuto && !sys.features.locked && Number.isFinite(logDay)) {
+    const logged: TimedValue[] = [];
+    let lastDay = s.starObs.length ? Math.floor(s.starObs.at(-1)!.at / logDay) : -1;
+    const yearStep = logDay / 96;
+    for (let k = Math.floor(t0 / yearStep) + 1; k * yearStep <= t1; k++) {
+      const t = k * yearStep;
+      const day = Math.floor(t / logDay);
+      if (day <= lastDay || !trackerActive(t)) continue;
+      const status = opticalStatus(sys, s, t, 'solar-year');
+      if (!status.ok) continue;
+      lastDay = day;
+      const v = Math.round(eclLon(topocentric(sys, 'star', t, sys.site)) / TRACK_RES) * TRACK_RES;
+      logged.push({ at: t, v, observer: s.camp?.coordinate ?? siteLocation(sys, 'home', sys.site, 'camp'), source: 'tracker', environment: { instrument: 'telescope', at: t, rawValue: v, seeing: { factor: status.seeing, frozen: false } } });
+    }
+    if (logged.length) patch.starObs = [...s.starObs, ...logged];
+  }
+
   // Chapter 7: the giant tracker logs the giant nightly and its moon eight times a day.
   if (s.trackGOn && sys.giant) {
     const trackG: TimedValue[] = [];

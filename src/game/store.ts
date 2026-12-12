@@ -211,6 +211,8 @@ export interface GameState {
   readings: Reading[];
   sheet: Partial<Record<PrimaryKey, Estimate>>;
   starObs: TimedValue[]; // star longitude against background stars (rad)
+  /** Year log on autopilot: ECHO logs the star at each clear dawn or dusk. */
+  yearAuto?: boolean;
   skySightings: SkySighting[];
   relayTag: RelayTag | null;
   meteorPhotos: MeteorPhoto[];

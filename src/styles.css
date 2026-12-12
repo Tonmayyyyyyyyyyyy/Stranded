@@ -2147,3 +2147,11 @@ canvas.adventure-field { max-width:720px; max-height:none; margin-inline:auto; }
 .wind-warning { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-left: 3px solid var(--amber); font-size: 14px; }
 .first-discovery.done h2 { color: #6fd39a; }
 .first-discovery-who { gap: 8px; align-items: center; }
+
+/* In a tool, crew lines sit at the top of the view so they never cover the instrument controls */
+@media (min-width: 861px) {
+  .game-screen.full-bleed.full-bleed>.echo.in-tool { bottom: auto; top: calc(var(--hud-h, 70px) + 10px + var(--safe-top)); left: calc((100% - 380px) / 2); width: min(600px, calc(100% - 420px)); animation: none; }
+}
+.year-auto-status { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.year-auto-status b { color: #6fd39a; }
+.year-auto-status span { color: var(--muted); }

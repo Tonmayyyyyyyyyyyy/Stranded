@@ -24,7 +24,7 @@ import { eclLon, localFrame, toHorizontal, topocentric } from '../../engine/sky'
 import { starLongitude } from '../../engine/measure';
 import { angleBetween, dot, unit, type Vec3 } from '../../engine/vec';
 import { sfx, setInstrument, stopInstrument } from '../../game/audio';
-import { clock } from '../../game/clock';
+import { WARPS, clock } from '../../game/clock';
 import { ECHO } from '../../game/echo';
 import { MoonAnalysisPanel } from './MoonAnalysis';
 import { EclipseWatch, type EclipseView } from './EclipseWatch';
@@ -1084,10 +1084,30 @@ function YearPanel({ canLog, reason, onLog, onPoint, locked = false, status }: {
   const [band, setBand] = useState<[number, number] | null>(null);
   const manual = hasChallenge(useGame.getState(), 'handFit');
   const analysis = analyzeYear(obs, band), { fit } = analysis, pts = analysis.points;
+  const auto = useGame((s) => !!s.yearAuto);
+  const lesson = useGame((s) => s.tutorial.active);
+  const simple = !locked && !lesson;
+  const skipDays = (days: number) => { clock.stopAt = clock.t + days * DAY; clock.pauseAtStop = true; clock.warpIndex = WARPS.length - 1; clock.paused = false; clock.emit(); };
+  const days = new Set(obs.map((o) => Math.floor(o.at / DAY))).size;
+  const span = obs.length > 1 ? (obs.at(-1)!.at - obs[0].at) / DAY : 0;
   return (
     <div className="panel panel-pad stack">
       <b>Length of the year</b>
-      {locked ? (
+      {simple && (!auto ? <>
+        <div className="muted" style={{ fontSize: 13 }}>The star slides a little against the background stars every day. One full lap is one year. ECHO can log it at every clear sunrise or sunset for you.</div>
+        <button className="btn primary guide-glow" onClick={() => useGame.setState({ yearAuto: true })}>Start the year log</button>
+      </> : <>
+        <div className="year-auto-status"><b>Year log running ✓</b><span>{days} day{days === 1 ? '' : 's'} logged · {fmt(span, 0)}-day baseline</span></div>
+        <progress max={30} value={Math.min(30, span)} aria-label="Year log baseline" />
+        <div className="muted" style={{ fontSize: 13 }}>{fit && span >= 20 ? 'Enough to estimate the year. Send it below, or let it run longer for a better value.' : 'About 30 days of baseline gives a good line. Clear skies only; you can do other work meanwhile.'}</div>
+        <div className="row cruise-wrap"><button className="btn small" onClick={() => skipDays(5)}>Skip 5 days</button><button className="btn small ghost" onClick={() => useGame.setState({ yearAuto: false })}>Stop the log</button></div>
+      </>)}
+      {simple && <details className="measurement-help"><summary>Log by hand instead</summary><div className="stack">
+        <button className="btn" data-tut="year-point" onClick={onPoint}>Point at the star (solar filter)</button>
+        <button className="btn" disabled={!canLog} onClick={onLog} data-tut="year-log">Log star position</button>
+        {status ? <ObservingStatus status={status} /> : !canLog && <div className="amber" style={{ fontSize: 13 }}>{reason}</div>}
+      </div></details>}
+      {!simple && (locked ? (
         <div className="muted" style={{ fontSize: 13 }}>
           The star never moves here — this planet keeps one face to it. But it still turns once per orbit, so the whole starry sky wheels overhead
           once a year. Log where a reference star stands (its hour angle) now and again over days or weeks: it turns 360° per year.
@@ -1097,18 +1117,18 @@ function YearPanel({ canLog, reason, onLog, onPoint, locked = false, status }: {
           At sunrise or sunset, centre the star in the telescope and log its position against the background stars. Come back days or weeks later.
           The star drifts east by 360° per year.
         </div>
-      )}
-      {!locked && (
+      ))}
+      {!simple && !locked && (
         <button className="btn" data-tut="year-point" onClick={onPoint}>
           Point at the star (solar filter)
         </button>
       )}
-      <button className="btn primary" disabled={!canLog} onClick={onLog} data-tut="year-log">
+      {!simple && <button className="btn primary" disabled={!canLog} onClick={onLog} data-tut="year-log">
         {locked ? 'Log the sky’s turn' : 'Log star position'}
-      </button>
-      {status ? <ObservingStatus status={status} /> : !canLog && <div className="amber" style={{ fontSize: 13 }}>{reason}</div>}
+      </button>}
+      {!simple && (status ? <ObservingStatus status={status} /> : !canLog && <div className="amber" style={{ fontSize: 13 }}>{reason}</div>)}
       {locked && <MeasurementSources instrument="locked-year" />}
-      <div id="year-observations" tabIndex={-1} data-tut="year-fit" className="stack">
+      {(!simple || obs.length > 0) && <div id="year-observations" tabIndex={-1} data-tut="year-fit" className="stack">
       <YearPlot analysis={analysis} manual={manual} band={band} onBand={setBand} />
       {pts.length > 0 && <>
         <div className="faint">Drag across the chart to select dates, or use these range fields. Excluded observations remain visible.</div>
@@ -1119,8 +1139,8 @@ function YearPanel({ canLog, reason, onLog, onPoint, locked = false, status }: {
       <YearFitDetails analysis={analysis} manual={manual} send />
       <details className="measurement-help"><summary>What can these dates establish?</summary><p>One date provides no time baseline. Two dates define an early line but cannot establish scatter. More separated dates can test that line; extra readings at the same instant do not provide more time coverage.</p><p>The fitted rate assumes approximately steady angular drift over the selected interval. Curvature, shared centring offsets and changing image quality can make a straight line inadequate. The shortest-turn unwrap also assumes no unobserved extra revolutions between successive dates; very long gaps can hide a turn.</p><p>Keep your observations and choose another date if the drift is small relative to your aiming uncertainty. More observations do not guarantee a narrower or more accurate result.</p></details>
       <Formula>{locked ? 'P₁ = 360° / (sky turn rate)' : 'P₁ = 360° / (daily drift)'}</Formula>
-      </div>
-      <YearInvestigation observations={obs} locked={locked} manual={manual} />
+      </div>}
+      {!simple && <YearInvestigation observations={obs} locked={locked} manual={manual} />}
       {!locked && <ReadingPredictionPractice kind="star" />}
       {!locked && <StarPrediction pts={analysis.used} ready={manual ? analysis.baseline >= .5 : !!fit} fit={manual ? null : fit} />}
     </div>
