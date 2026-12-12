@@ -34,17 +34,16 @@ export function FirstDiscovery() {
     reflect: ['You have evidence to think about', 'Read the comparison below. Agreement supports this prediction under these conditions; disagreement is a reason to inspect the length, timing or model. You can revise and try again.'],
   }[p.stage];
   return <section className="panel panel-pad stack first-discovery" aria-label="Your first discovery">
-    <div className="row"><CrewPortrait who={p.stage === 'measure' ? 'tomas' : 'june'} size={48} /><span className="meter-label">{p.stage === 'measure' ? 'Saquibus' : 'Freyr'} · first discovery · {s.firstDiscovery ? 'unscored practice' : 'your expedition'}</span></div>
+    <div className="row first-discovery-who"><CrewPortrait who={p.stage === 'measure' ? 'tomas' : 'june'} size={36} /><span className="meter-label">{p.stage === 'measure' ? 'Saquibus' : 'Freyr'} · first discovery{s.firstDiscovery ? ' · practice' : ''}</span></div>
     <h2 ref={heading} tabIndex={-1}>{words[0]}</h2><p>{words[1]}</p>
     <button className="btn primary guide-glow" onClick={() => focusAndReveal(document.querySelector(p.stage === 'predict' || p.stage === 'reflect' ? '[aria-label="Pendulum field trial"]' : '[aria-label="Length scale hairline in metres"]'))}>{p.stage === 'predict' ? 'Open the swing trial' : p.stage === 'reflect' ? 'Review my comparison' : 'Find the ruler'}</button>
     {p.baseline && <p className="callout tip">From your first kept baseline reading, a 1 kg payload would weigh approximately {p.baseline.value.toFixed(2)} N here. Its mass remains 1 kg. This uses your estimate of gravity; it is not an independent accuracy check. Gravity helps us understand the thrust needed to leave.</p>}
-    <details><summary>Why this matters on the journey</summary><p>The crew needs a model they can trust to plan the journey home. You have already begun the same process: handle an instrument, record evidence, make a prediction and test it. For small swings at unchanged local gravity, the period scales with the square root of length; changing length, timing endpoints or amplitude carelessly can spoil the comparison.</p></details>
+    {s.firstDiscovery && <details><summary>Why this matters on the journey</summary><p>The crew needs a model they can trust to plan the journey home: handle an instrument, record evidence, make a prediction and test it.</p></details>}
     {s.firstDiscovery ? <>
       <div className="row cruise-wrap"><button className="btn small" onClick={leaveFlightPractice}>Return to my previous screen</button><button className="btn small ghost" onClick={() => s.set({ firstDiscovery: false, screen: 'hub' })}>Explore this practice camp freely</button></div>
       <p className="faint">No deadline or required pace. Access offers larger controls, swing counting and slow practice. Your previous expedition is kept separately. If you explore freely, the menu offers a return to it. This exercise supplies no measured answers.</p>
     </> : <>
-      <p className="faint">These are real observations for this expedition. Its clock, supplies and difficulty rules still apply. Repeat independent readings to judge scatter, then enter an uncertainty before using gravity in your model. The swing trial is optional.</p>
-      <div className="row cruise-wrap"><button className="btn small" onClick={()=>s.go('hub')}>Back to camp</button><button className="btn small ghost" onClick={()=>s.set({journeyDiscovery:false})}>Continue without this guide</button></div>
+      <div className="row cruise-wrap"><button className="btn small ghost" onClick={()=>s.set({journeyDiscovery:false})}>Hide this guide</button></div>
     </>}
   </section>;
 }

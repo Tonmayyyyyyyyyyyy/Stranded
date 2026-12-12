@@ -1,7 +1,6 @@
 import { drawFieldBeam } from '../../render/instrumentMaterials';
 import { AccessButton } from '../common/AccessButton';
 import { surfaceTexture } from '../../render/materials';
-import { ScienceTask } from '../common/ScienceTask';
 import { FirstDiscovery } from '../common/FirstDiscovery';
 import { experimentSpeed, canvasDpr, presentation } from '../../game/accessibility';
 import { presentationNow, isPresentationPaused } from '../../game/presentationPause';
@@ -10,7 +9,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DEG } from '../../engine/constants';
 import { surfaceGravity } from '../../engine/measure';
 import { hash32 } from '../../engine/rng';
-import { WARPS, clock } from '../../game/clock';
+import { clock } from '../../game/clock';
 import { fmt } from '../../game/format';
 import { currentWorld } from '../../game/sim';
 import { useGame } from '../../game/store';
@@ -96,7 +95,12 @@ export function Pendulum() {
   const [nInput, setNInput] = useState('');
   const timerFocus = useRef<HTMLDivElement>(null);
   const focusTimer = () => timerFocus.current?.focus({ preventScroll: true });
+  const resultCard = useRef<HTMLDivElement>(null);
+  const windNow = useGameTime(1);
+  const wind = windAt(useGame.getState(), windNow);
+  const screenFitted = !!useGame((st) => st.instrumentSetup?.pendulumScreen);
   const [result, setResult] = useState<null | { g: number; T: number; N: number; time: number; L: number; amp: number; environment: MeasurementEnvironment; technique: PendulumTechnique }>(null);
+  useEffect(() => { if (result) resultCard.current?.scrollIntoView({ block: 'nearest' }); }, [result]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const phys = useRef({ th: 0, om: 0, swinging: false, dragging: false, releaseAngle: 0, releaseId: '', trail: [] as { x: number; y: number }[] });
   const watch = useRef({ start: 0, running: false, motion: swingMotion(), counter: cycleCounter(), automatic: false, speed: 1 });
@@ -178,8 +182,14 @@ export function Pendulum() {
       setNInput(counted ? String(counted) : '');
       const environment = timingConditions.current!;
       const endSpeed = windAt(useGame.getState(), clock.t);
-      setAsk({ time, technique: { ...timingTechnique.current, turns: watch.current.motion.turns }, environment: { ...environment, wind: { ...environment.wind!, endSpeed, changed: Math.abs(endSpeed - environment.wind!.speed) > .1 } } });
+      const pending = { time, technique: { ...timingTechnique.current, turns: watch.current.motion.turns }, environment: { ...environment, wind: { ...environment.wind!, endSpeed, changed: Math.abs(endSpeed - environment.wind!.speed) > .1 } } };
       flag('pend-timed');
+      // Swings were counted already: go straight to the result. Ask only when nothing was counted (or in the lesson).
+      const direct = counted > 0 && lRead !== null && !useGame.getState().tutorial.active ? pendulumReading(lRead, time, counted) : null;
+      if (direct) {
+        setResult({ N: counted, T: direct.period, time, L: lRead!, amp: pending.technique.angle, technique: pending.technique, g: direct.gravity, environment: { ...pending.environment, rawValue: direct.gravity } });
+        flag('pend-result');
+      } else setAsk(pending);
       sfx('click');
     }
   };
@@ -409,10 +419,7 @@ export function Pendulum() {
         {celebrate && <div className="panel panel-pad pendulum-milestone" role="status" aria-label="Twenty-swing celebration"><b>✦ Twenty-swing observation kept</b><div>Technique milestone · cosmetic · 0 score points</div></div>}
         <div ref={timerFocus} tabIndex={0} role="group" aria-label="Pendulum stopwatch" aria-describedby="pendulum-shortcuts" className="panel panel-pad stage-bottom pendulum-watch" style={{ padding: '8px 12px' }} data-tut="pend-watch">
           <div className="science-release-row"><button className="btn small" onClick={release} disabled={running || !!ask}>Release bob</button>{focused&&<><button className="btn small pendulum-focus-toggle" aria-pressed="true" onClick={toggleFocus} disabled={running || !!ask}>Exit focus</button><AccessButton/></>}<span>{lRead === null ? 'Measure pivot to bob centre on the scale first.' : 'Time a full return to the same endpoint.'}</span></div>
-          <div className="pendulum-clock" aria-label="Pendulum clock status">
-            <b>Stopwatch: experiment seconds{speed === .5 ? " · ½× pace" : " · real time"}</b>
-            <span>{clock.paused ? 'Expedition paused' : `Expedition: ${speed}×`} · saved warp: {WARPS[clock.warpIndex].label}</span>
-          </div>
+          {speed === .5 && <div className="pendulum-clock" aria-label="Pendulum clock status"><b>½× practice pace</b></div>}
           <div className="pendulum-timer-actions">
             <div style={{ textAlign: 'center' }}>
               <div className="readout" style={{ minWidth: 120, fontSize: 24 }}>{fmtWatch(elapsed)}</div>
@@ -426,61 +433,14 @@ export function Pendulum() {
             </button>
           </div>
           {interrupted && <div className="amber" role="status" style={{ fontSize: 11, textAlign: 'center' }}>Timing interrupted while hidden. Release the bob and time again.</div>}
-          <div id="pendulum-shortcuts" className="faint" style={{ fontSize: 11, textAlign: 'center', marginTop: 4 }}>
-            With the stopwatch focused: Space = start/stop · C = count a swing
-          </div>
+          <div id="pendulum-shortcuts" className="sr-only">With the stopwatch focused: Space = start/stop · C = count a swing</div>
         </div>
       </div>
 
       <div className="tool-side"><FirstDiscovery />
         <ToolHeader practice="gravity" practiceKey="g" title="Pendulum rig" sub={`Surface gravity from timing a pendulum · ${speed === .5 ? "½× practice pace" : "real time"}.`} />
-        {!focused&&<button className="btn small pendulum-focus-toggle" aria-pressed="false" onClick={toggleFocus} disabled={running || !!ask}>Focus rig</button>}
-        <ScienceTask step={lRead === null ? '1 · Measure' : running ? '3 · Time' : '2 · Release'} action={lRead === null ? 'Place the hairline on the bob centre' : running ? 'Count complete returns to the same endpoint' : 'Release the bob, then start your watch'} detail={lRead === null ? 'The setting is approximate. Read your length from the physical scale below.' : 'Your timing and your counted cycles determine the period; no edge or endpoint is selected for you.'} state="live" />
-        <p className="panel panel-pad">{preferences.autoCount ? "Automatic full-cycle counter: choose the start and stop at the same swing endpoint. Partial cycles are not counted; a poorly aligned stop still biases the timing." : "Manual counting. You can enable a full-cycle counter in Access."} {speed === .5 && "Slow practice: bob, watch and expedition clock all advance at half pace; results are unscored practice."}</p>
-        <details className="panel panel-pad measurement-help"><summary>Time while measuring</summary><p>The bob and stopwatch use the same elapsed experiment time, even when the expedition clock is paused. Access and photography pause all three. Slow practice scales all three by ½. An unpaused expedition advances one game second per real second here, consuming its usual air/time. Warp controls are disabled while using the rig.</p><p>Leaving the rig restores the saved warp setting; the expedition keeps its current pause/resume state. Leaving during timing abandons that unfinished timing.</p></details>
-        <div className="panel panel-pad stack" aria-label="Pendulum conditions">
-          <b>Wind protection</b>
-          <button className="btn small" aria-pressed={screen} disabled={running || !!ask} onClick={() => { const s = useGame.getState(); s.set({ instrumentSetup: { ...s.instrumentSetup, pendulumScreen: !screen } }); stopSwing(); }}>{screen ? 'Remove windscreen' : 'Fit windscreen'}</button>
-          <div className="muted" style={{ fontSize: 12 }}>{screen ? 'The fitted screen shelters the bob from the modeled crosswind. Length, timing and release-angle errors still need care.' : 'A folding windscreen is in the instrument kit. Fit it before timing, or return in calmer conditions.'}</div>
-          <details className="measurement-help"><summary>Conditions and methods</summary><p>A steady wind tilts the swing and can bias gravity high. Compare sheltered and exposed timings at the same length, or return to camp and use the clock to wait for calmer conditions. Average independent timings for random scatter; shared ruler or counting errors need separate care.</p><p>Optional Sharp Eye recognition uses separate manual releases: exposed versus your windscreen, at least five counted swings, small releases (1–10°, within 2° of each other), measured lengths within 1%, and similar stable recorded strong wind. It gives 15 base points once for this investigation. No expected numerical shift or discarded reading is required.</p></details>
-        </div>
-        <div className="panel panel-pad stack">
-          <b>1 · Set the string length</b>
-          <input data-tut="pend-length" type="range" min={0.6} max={3} step={0.1} aria-label="String length setting" value={nominal} onChange={(e) => { stopSwing(); setNominal(Number(e.target.value)); }} disabled={running || !!ask} />
-          <div className="muted" style={{ fontSize: 13 }}>Knob setting ≈ {fmt(nominal, 1)} m — the exact length depends on the knot. Measure it:</div>
-          <b>2 · Measure it on the scale</b>
-          <div data-tut="pend-scale">
-            <Scale trueL={trueL} nominal={nominal} value={lRead} disabled={running || !!ask} onChange={(v) => (setLRead(v), flag('pend-measured'))} />
-          </div>
-          <div className="row between">
-            <span className="muted">Your reading (pivot → bob centre)</span>
-            <span className="readout small">{lRead === null ? '—' : `${fmt(lRead, 4)} m`}</span>
-          </div>
-          <b>3 · Release and time it</b>
-          <div className="row" data-tut="pend-release">
-            <span className="muted" style={{ fontSize: 13 }}>Release angle {fmt(amp, 1)}°</span>
-            <input type="range" aria-label="Release angle" disabled={running || !!ask} min={1} max={30} step={0.5} value={amp} onChange={(e) => setAmp(Number(e.target.value))} style={{ flex: 1 }} />
-          </div>
-          <div className="row" data-tut="pend-release">
-            <button className="btn primary" onClick={release} disabled={running || !!ask}>
-              Release
-            </button>
-            <button className="btn" onClick={stopSwing} disabled={running || !!ask}>
-              Stop bob motion
-            </button>
-          </div>
-          <div className="hint">
-            Start the watch as the bob passes one end, count full swings (there and back), stop on the same end. More swings → smaller error. Big
-            release angles make the swing slower than the simple formula predicts.
-          </div>
-          <Formula>g = 4π² L / T²,  T = time / N</Formula>
-          <div className="faint">Manual start/stop and swing counting · mouse, touch or keyboard</div>
-          <TimingComparison period={result?.T ?? latest?.pendulum?.period} swings={result?.N ?? latest?.pendulum?.swings} source={result ? 'Your current timing' : 'Your latest kept timing'} />
-          <WindGauge />
-        </div>
-
         {result && (
-          <div className="panel panel-pad stack" data-tut="pend-result">
+          <div ref={resultCard} tabIndex={-1} className="panel panel-pad stack result-card" data-tut="pend-result">
             <b>Result</b>
             <dl className="kv">
               <dt>Time for {result.N} swings</dt>
@@ -530,14 +490,57 @@ export function Pendulum() {
           </div>
         )}
 
+        {wind > 6 && !screenFitted && <div className="panel panel-pad wind-warning" role="status"><span>Strong wind ({fmt(wind, 0)} m/s) will push the bob.</span><button className="btn small" disabled={running || !!ask} onClick={() => { const st = useGame.getState(); st.set({ instrumentSetup: { ...st.instrumentSetup, pendulumScreen: true } }); stopSwing(); }}>Fit windscreen</button></div>}
+        <div className="panel panel-pad stack pendulum-steps">
+          <b>1 · Set the string length</b>
+          <input data-tut="pend-length" type="range" min={0.6} max={3} step={0.1} aria-label="String length setting" value={nominal} onChange={(e) => { stopSwing(); setNominal(Number(e.target.value)); }} disabled={running || !!ask} />
+          <div className="muted" style={{ fontSize: 13 }}>Knob setting ≈ {fmt(nominal, 1)} m — the exact length depends on the knot. Measure it:</div>
+          <b>2 · Measure it on the scale</b>
+          <div data-tut="pend-scale">
+            <Scale trueL={trueL} nominal={nominal} value={lRead} disabled={running || !!ask} onChange={(v) => (setLRead(v), flag('pend-measured'))} />
+          </div>
+          <div className="row between">
+            <span className="muted">Your reading (pivot → bob centre)</span>
+            <span className="readout small">{lRead === null ? '—' : `${fmt(lRead, 4)} m`}</span>
+          </div>
+          <b>3 · Release and time it</b>
+          <div className="row" data-tut="pend-release">
+            <span className="muted" style={{ fontSize: 13 }}>Release angle {fmt(amp, 1)}°</span>
+            <input type="range" aria-label="Release angle" disabled={running || !!ask} min={1} max={30} step={0.5} value={amp} onChange={(e) => setAmp(Number(e.target.value))} style={{ flex: 1 }} />
+          </div>
+          <div className="row" data-tut="pend-release">
+            <button className="btn primary" onClick={release} disabled={running || !!ask}>
+              Release
+            </button>
+            <button className="btn" onClick={stopSwing} disabled={running || !!ask}>
+              Stop bob motion
+            </button>
+          </div>
+          <div className="hint">Start the watch as the bob passes one end, tap +1 each time it comes back, stop on the same end. Ten swings or more. Keep the release angle small.</div>
+        </div>
+
         <div id="swing-observations" tabIndex={-1} className="panel panel-pad" data-tut="pend-log">
           <b>Gravity log</b>
           <ReadingsTable k="g" />
           {!firstDiscovery && <SendReadings k="g" tut="pend-send" />}
           {(estimate || latest) && <GravityMeaning value={(estimate ?? latest)!.value} sigma={estimate?.sigma} source={estimate ? 'Your progress-sheet estimate' : 'Your latest kept reading'} />}
         </div>
-        <TechniqueReview />
-        {!firstDiscovery && <ReadingPredictionPractice kind="pendulum" currentLength={lRead} resultPending={!!result || running || !!ask} />}
+        <details className="panel panel-pad tool-extra"><summary>Extra · wind, timing notes, forecasts</summary><div className="stack">
+        {!focused&&<button className="btn small pendulum-focus-toggle" aria-pressed="false" onClick={toggleFocus} disabled={running || !!ask}>Focus rig</button>}
+        <p className="panel panel-pad">{preferences.autoCount ? "Automatic full-cycle counter: choose the start and stop at the same swing endpoint. Partial cycles are not counted; a poorly aligned stop still biases the timing." : "Manual counting. You can enable a full-cycle counter in Access."} {speed === .5 && "Slow practice: bob, watch and expedition clock all advance at half pace; results are unscored practice."}</p>
+        <details className="panel panel-pad measurement-help"><summary>Time while measuring</summary><p>The bob and stopwatch use the same elapsed experiment time, even when the expedition clock is paused. Access and photography pause all three. Slow practice scales all three by ½. An unpaused expedition advances one game second per real second here, consuming its usual air/time. Warp controls are disabled while using the rig.</p><p>Leaving the rig restores the saved warp setting; the expedition keeps its current pause/resume state. Leaving during timing abandons that unfinished timing.</p></details>
+        <div className="panel panel-pad stack" aria-label="Pendulum conditions">
+          <b>Wind protection</b>
+          <button className="btn small" aria-pressed={screen} disabled={running || !!ask} onClick={() => { const s = useGame.getState(); s.set({ instrumentSetup: { ...s.instrumentSetup, pendulumScreen: !screen } }); stopSwing(); }}>{screen ? 'Remove windscreen' : 'Fit windscreen'}</button>
+          <div className="muted" style={{ fontSize: 12 }}>{screen ? 'The fitted screen shelters the bob from the modeled crosswind. Length, timing and release-angle errors still need care.' : 'A folding windscreen is in the instrument kit. Fit it before timing, or return in calmer conditions.'}</div>
+          <details className="measurement-help"><summary>Conditions and methods</summary><p>A steady wind tilts the swing and can bias gravity high. Compare sheltered and exposed timings at the same length, or return to camp and use the clock to wait for calmer conditions. Average independent timings for random scatter; shared ruler or counting errors need separate care.</p><p>Optional Sharp Eye recognition uses separate manual releases: exposed versus your windscreen, at least five counted swings, small releases (1–10°, within 2° of each other), measured lengths within 1%, and similar stable recorded strong wind. It gives 15 base points once for this investigation. No expected numerical shift or discarded reading is required.</p></details>
+        </div>
+          <Formula>g = 4π² L / T²,  T = time / N</Formula>
+          <TimingComparison period={result?.T ?? latest?.pendulum?.period} swings={result?.N ?? latest?.pendulum?.swings} source={result ? 'Your current timing' : 'Your latest kept timing'} />
+          <WindGauge />
+          <TechniqueReview />
+          {!firstDiscovery && <ReadingPredictionPractice kind="pendulum" currentLength={lRead} resultPending={!!result || running || !!ask} />}
+        </div></details>
         <PendulumPrediction applyLength={(length) => { stopSwing(); setResult(null); setLRead(null); setNominal(length); }} busy={running || !!ask || !!result} />
       </div>
 

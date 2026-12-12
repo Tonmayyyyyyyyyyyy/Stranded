@@ -2138,3 +2138,12 @@ canvas.adventure-field { max-width:720px; max-height:none; margin-inline:auto; }
 .launch-verdict-row span { color: var(--muted); }
 .launch-verdict p { margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
 .launch-verdict .btn { justify-self: start; }
+
+/* Tool panels: result first, then steps, then one Extra fold */
+.result-card { border: 1px solid rgba(120, 190, 255, .45); box-shadow: 0 0 0 1px rgba(120, 190, 255, .12); }
+.tool-extra > summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+.tool-extra[open] > summary { margin-bottom: 10px; }
+.tool-extra > .stack > .panel { background: transparent; border: 0; padding: 0; box-shadow: none; }
+.wind-warning { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-left: 3px solid var(--amber); font-size: 14px; }
+.first-discovery.done h2 { color: #6fd39a; }
+.first-discovery-who { gap: 8px; align-items: center; }
