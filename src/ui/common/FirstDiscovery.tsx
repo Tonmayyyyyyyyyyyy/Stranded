@@ -20,8 +20,15 @@ export function FirstDiscovery() {
     if (active && p.stage !== 'measure' && !document.querySelector('[aria-modal="true"]')) { heading.current?.focus({preventScroll:true}); heading.current?.scrollIntoView({block:'start'}); }
   }, [p.stage, active]);
   if (!active) return null;
+  // On the real expedition the first discovery ends with the first kept reading; the forecast experiment is Flight School's.
+  if (s.journeyDiscovery && !s.firstDiscovery && p.stage !== 'measure') return <section className="panel panel-pad stack first-discovery done" aria-label="Your first discovery">
+    <div className="row"><CrewPortrait who="tomas" size={48} /><span className="meter-label">Saquibus · first discovery</span></div>
+    <h2 ref={heading} tabIndex={-1}>Gravity measured ✓</h2>
+    <p>That's your first real number. Two or three more readings make the average more trustworthy. When you're happy, send gravity to the Sheet.</p>
+    <div className="row cruise-wrap"><button className="btn primary guide-glow" onClick={() => focusAndReveal(document.querySelector('[data-send-sheet="g"]'))}>Send gravity to the Sheet</button><button className="btn small" onClick={()=>s.go('hub')}>Back to camp</button></div>
+  </section>;
   const words = {
-    measure: ['Make one measurement', 'Place the ruler hairline at the bob’s centre. Use a small release, start the watch at one endpoint, count full there-and-back swings, then stop at that endpoint. Calculate and keep your reading. Take your time.'],
+    measure: ['Make one measurement', 'Set the string, read its length on the ruler, release the bob and time about 10 full swings. Then keep the reading.'],
     predict: ['Ask a question you can test', 'You saved a measurement yourself. In “Try a different swing” below, choose a different string length and make a forecast. A longer string should swing more slowly.'],
     test: ['Try your prediction with the real rig', 'Measure the changed string, release the bob and time another run. Keep the new reading to compare it with your forecast. Matching endpoints and a small release still matter.'],
     reflect: ['You have evidence to think about', 'Read the comparison below. Agreement supports this prediction under these conditions; disagreement is a reason to inspect the length, timing or model. You can revise and try again.'],
