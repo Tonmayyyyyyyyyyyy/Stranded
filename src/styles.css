@@ -2155,3 +2155,7 @@ canvas.adventure-field { max-width:720px; max-height:none; margin-inline:auto; }
 .year-auto-status { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 14px; }
 .year-auto-status b { color: #6fd39a; }
 .year-auto-status span { color: var(--muted); }
+/* Micrometer: instructions first, then wire controls, then everything else. */
+.tool-side:has(> .micro-main) > .micro-main { order: -2; }
+.tool-side:has(> .micro-main) > .micrometer-controls { order: -1; }
+.tool-side:has(> .micro-main) > .tool-header, .tool-side:has(> .micro-main) > .science-optical-status { order: -3; }

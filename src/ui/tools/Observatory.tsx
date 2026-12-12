@@ -22,7 +22,7 @@ import { ARCSEC, DAY, DEG, TAU } from '../../engine/constants';
 import { linearFit } from '../../engine/solver';
 import { eclLon, localFrame, toHorizontal, topocentric } from '../../engine/sky';
 import { starLongitude } from '../../engine/measure';
-import { angleBetween, dot, unit, type Vec3 } from '../../engine/vec';
+import { angleBetween, dot, norm, unit, type Vec3 } from '../../engine/vec';
 import { sfx, setInstrument, stopInstrument } from '../../game/audio';
 import { WARPS, clock } from '../../game/clock';
 import { ECHO } from '../../game/echo';
@@ -849,7 +849,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
       </div>}
 
       <div className="tool-side">
-        {!watching && !wideWatch && !phaseWatching && (tab === 'micro' || tab === 'sky') && <ScienceTask step={tab === 'micro' ? 'Angular size' : 'Sky'} action={tab === 'micro' ? 'Put the two wires on the edges of the disk' : mode === 'sky' ? 'Tap a light, then look at it through the telescope' : 'Is it a disk or a point? Compare it with the stars around it'} state="live" />}
+        {!watching && !wideWatch && !phaseWatching && tab === 'sky' && <ScienceTask step="Sky" action={mode === 'sky' ? 'Tap a light, then look at it through the telescope' : 'Is it a disk or a point? Compare it with the stars around it'} state="live" />}
         {mode === 'scope' && tab === 'micro' && <div className="panel micrometer-controls" role="group" aria-label="Micrometer wire controls">
           <div className="row">{(['A', 'B', 'pan'] as const).map((value) => <button key={value} className="btn small" aria-pressed={wire === value} onClick={() => { chooseWire(value); sfx('detent'); }}>{value === 'pan' ? 'Pan image' : `Wire ${value}`}</button>)}</div>
           <div className="row"><button className="btn small" aria-label={sys.features.inner ? 'Decrease selected wire position' : 'Move selected wire left'} disabled={wire === 'pan'} onClick={() => { adjustWire(-1); sfx('detent'); }}>{sys.features.inner ? '− Wire' : '← Wire'}</button><button className="btn small" aria-label={sys.features.inner ? 'Increase selected wire position' : 'Move selected wire right'} disabled={wire === 'pan'} onClick={() => { adjustWire(1); sfx('detent'); }}>{sys.features.inner ? '+ Wire' : 'Wire →'}</button><select className="input" aria-label="Wire step in arcseconds" value={wireStep} onChange={(e) => setWireStep(Number(e.target.value))}><option value={1}>1″</option><option value={.1}>0.1″</option><option value={.01}>0.01″</option></select></div>
@@ -986,19 +986,20 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
         {tab === 'transit' && <TransitPanel onPoint={() => pointAt('star', 1.2)} onTracker={() => { setTab('track'); setMode('sky'); }} />}
 
         {tab === 'micro' && (
-          <div className="panel panel-pad stack">
-            <b>Filar micrometer</b>
+          <div className="panel panel-pad stack micro-main">
+            <b>Angular size</b>
             <div className="row"><button className={`btn small ${mode === 'sky' ? 'primary' : ''}`} onClick={() => setMode('sky')}>Wide sky</button><button data-tut="obs-scope-btn" className={`btn small ${mode === 'scope' ? 'primary' : ''}`} onClick={() => sel ? setMode('scope') : toast('Point at a light first')}>Telescope</button></div>
             <div className="muted" style={{ fontSize: 13 }}>
-              {sys.features.inner ? 'Frame the disk, then place the wires across the two tips of the lit limb. The wires follow the phase axis so you can measure the full diameter.' : 'Frame the whole disk first; widen the field if a limb is off-screen. Then place A and B on opposite edges.'} Drag either wire or use the fine controls. Keyboard 1/2 selects a wire, 0 pans the image, and Shift makes smaller adjustments.
+              {sys.features.inner ? 'Point at the planet, then drag the two wires onto the two tips of the lit crescent.' : 'Point at the planet, then drag wire A onto one edge of the disk and wire B onto the other.'} The edge is blurry: put each wire where the brightness falls to about half, not out at the faint glow.
             </div>
+            <span className="sr-only">Keyboard 1/2 selects a wire, 0 pans the image, and Shift makes smaller adjustments.</span>
             <button className="btn" data-tut="micro-point" onClick={() => { centrePhase(true); flag('micro-ready'); }} disabled={!s.identified}>
               Point at the blue planet
             </button>
-            <div className="stack" data-tut="obs-fov">
+            <details className="measurement-help" open={s.tutorial.active || undefined}><summary>Zoom and nudge</summary><div className="stack" data-tut="obs-fov">
               <label className="field">Field of view · {fmt(fov / ARCSEC, 1)}″<input type="range" aria-label="Telescope field of view" aria-valuetext={`${Math.pow(10, fovLog).toFixed(3)} degrees`} min={Math.log10(sys.features.inner ? .001 : .015)} max={Math.log10(4)} step={.01} value={fovLog} onChange={(e) => setFovLog(Number(e.target.value))} /></label>
               <div className="row sky-pan"><button className="btn small" aria-label="Move telescope image left" onClick={() => nudgeImage(1, 0)}>◀</button><button className="btn small" aria-label="Move telescope image up" onClick={() => nudgeImage(0, -1)}>▲</button><button className="btn small" aria-label="Move telescope image down" onClick={() => nudgeImage(0, 1)}>▼</button><button className="btn small" aria-label="Move telescope image right" onClick={() => nudgeImage(-1, 0)}>▶</button></div>
-            </div>
+            </div></details>
             <MicroReadout calip={calip} />
             <button
               data-tut="micro-log"
@@ -1027,8 +1028,10 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
                   acknowledgeObservation(s.readings, useGame.getState().readings, s.runId);
                 }
                 else s.addReading(reading);
+                const trueSize = 2 * Math.asin(Math.min(1, sysNow.target.radius / norm(topocentric(sysNow, 'target', sample.at, sysNow.site))));
+                const sizeWarn = s.tutorial.active || Math.abs(a / trueSize - 1) <= 0.2 ? '' : (a > trueSize ? 'Logged, but it looks too wide. The blur makes the disk look bigger than it is: move the wires in to where the brightness drops to half, then log again.' : 'Logged, but it looks too narrow. Move the wires out to the edges of the disk, then log again.');
                 const warn = outlierNote(a, s.readings.filter((r) => r.key === 'alpha2' && r.kept && r.id !== prior?.id).map((r) => r.value), 0.15);
-                toast(warn ? `${prior ? 'Revised' : 'Logged'} ${fmt(a / ARCSEC, 2)}″ — far from your other sightings. Check the wires.` : `${prior ? 'Sighting revised' : 'Diameter logged'}: ${fmt(a / ARCSEC, 2)}″`);
+                toast(sizeWarn || (warn ? `${prior ? 'Revised' : 'Logged'} ${fmt(a / ARCSEC, 2)}″ — far from your other sightings. Check the wires.` : `${prior ? 'Sighting revised' : 'Diameter logged'}: ${fmt(a / ARCSEC, 2)}″`));
                 sfx('shutter');
               }}
             >
@@ -1036,8 +1039,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
             </button>
             {mode === 'scope' && sel?.kind === 'target' && s.identified ? <ObservingStatus status={diameterStatus} /> : <div className="faint">Point the telescope at the identified blue planet to measure its diameter.</div>}
             {innerDiameter?.reason && mode === 'scope' && <div className="faint">{innerDiameter.reason}</div>}
-            <div className="faint">At a paused observation time, logging again updates that sighting. New dates alone do not guarantee independent errors.</div>
-            <details className="measurement-help"><summary>Optional: diameter, distance and repeat observations</summary><p>Separate sights after the image changes can test repeatability. Re-marking the same observation time updates one reading. Shared blur, limb judgement and alignment offsets remain even with many dates. Fine wire steps improve control; they do not certify that precision.</p><p>Use the distance at the diameter’s date to infer radius. Distance uncertainty and angular uncertainty both matter; Flight School offers optional practice with their contributions.</p></details>
+            <details className="measurement-help"><summary>Optional: diameter, distance and repeat observations</summary><p>At a paused observation time, logging again updates that sighting.</p><p>Separate sights after the image changes can test repeatability. Re-marking the same observation time updates one reading. Shared blur, limb judgement and alignment offsets remain even with many dates. Fine wire steps improve control; they do not certify that precision.</p><p>Use the distance at the diameter’s date to infer radius. Distance uncertainty and angular uncertainty both matter; Flight School offers optional practice with their contributions.</p></details>
             <Formula>R₂ = d(t) · sin(α₂/2)</Formula>
             <ReadingsTable k="alpha2" render={(v) => `${fmt(v / ARCSEC, 2)}″`} />
             <SendReadings k="alpha2" tut="micro-send" />
