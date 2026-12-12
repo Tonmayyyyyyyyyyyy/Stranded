@@ -240,6 +240,8 @@ export interface GameState {
   foldJump: { location: string; at: number } | null;
   identified: boolean;
   oppPicks: number[]; // times the player marked as oppositions
+  /** Turning points of the backward loop the player marked; each pair gives an opposition at its middle. */
+  turnPicks?: number[];
   rover: { dist: number; target: number; departAt: number; arriveAt: number; trip?: RoverTrip };
   missionsDone: string[];
   cadetHelp: { warnings: Record<string, number>; offered: string[] };

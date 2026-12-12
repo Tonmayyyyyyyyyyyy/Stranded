@@ -1192,6 +1192,22 @@ function TrackerPanel({ onWide, onFind }: { onWide: () => void; onFind: () => vo
   const cadence = sysT.features.locked ? DAY / 8 : currentWorld().solarDay;
   const replay = observedMotion(transformed, cadence), pts = replay.map(({ x, y }) => ({ x, y }));
   const picks = [...new Set(s.oppPicks.filter(Number.isFinite))].sort((a, b) => a - b);
+  const turns = s.turnPicks ?? [];
+  const waitingForSecondTurn = !inner && turns.length % 2 === 1;
+  const markTurn = (day: number) => {
+    const at = day * DAY;
+    if (turns.some((x) => Math.abs(x - at) < DAY / 2)) return;
+    if (!waitingForSecondTurn) { s.set({ turnPicks: [...turns, at] }); toast('Turning point marked. Now mark where it turns forward again.'); return; }
+    const first = turns.at(-1)!;
+    const [a, b] = first < at ? [first, at] : [at, first];
+    const inside = pts.filter((p) => p.x >= a / DAY && p.x <= b / DAY);
+    if (inside.length >= 2 && inside.at(-1)!.y >= inside[0].y) return toast('Between these two points the planet moves forward. Pick the two ends of the backward stretch.');
+    const opp = (a + b) / 2;
+    s.set({ turnPicks: [...turns, at], oppPicks: [...s.oppPicks, opp] });
+    toast(`Opposition ≈ day ${fmt(opp / DAY, 0)}, the middle of the backward stretch`);
+    sfx('good');
+    setTimeout(checkMissions, 0);
+  };
   const S = picks.length >= 2 && picks.at(-1)! > picks[0] ? (picks.at(-1)! - picks[0]) / (picks.length - 1) : null;
   return (
     <div className="panel panel-pad stack">
@@ -1222,7 +1238,7 @@ function TrackerPanel({ onWide, onFind }: { onWide: () => void; onFind: () => vo
       {pts.length > 1 && (
         <Chart
           series={[{ pts, color: '#6cc4ff', kind: 'dots' }]}
-          markers={picks.map((p, i) => ({ x: p / DAY, color: '#5be3a4', label: `${inner ? 'alignment' : 'opp'} ${i + 1}` }))}
+          markers={[...picks.map((p, i) => ({ x: p / DAY, color: '#5be3a4', label: `${inner ? 'alignment' : 'opposition'} ${i + 1}` })), ...(inner ? [] : turns.map((p) => ({ x: p / DAY, color: '#9aa7b8', label: '' })))]}
           cursor={cursor}
           onCursor={setCursor}
           xLabel="elapsed days"
@@ -1233,9 +1249,9 @@ function TrackerPanel({ onWide, onFind }: { onWide: () => void; onFind: () => vo
       )}
       {pts.length > 1 && (
         <div className="faint" style={{ fontSize: 12 }}>
-          Chart dates start at zero. Drag to zoom or tap a date. {inner
-            ? 'Successive alignments of the same type occur about one synodic period apart.'
-            : 'Opposition lies in the backward interval, between its two turning points. With near-circular orbits it is often close to the middle.'}
+          {inner
+            ? 'Chart dates start at zero. Drag to zoom or tap a date. Successive alignments of the same type occur about one synodic period apart.'
+            : waitingForSecondTurn ? 'Now tap where the line turns upward again, the end of the backward stretch.' : 'When the line starts going down, the planet is moving backward. Tap the day it turns down, then the day it turns up again. Opposition is the middle.'}
         </div>
       )}
       {inner && pts.length > 1 && (
@@ -1251,6 +1267,7 @@ function TrackerPanel({ onWide, onFind }: { onWide: () => void; onFind: () => vo
           <button
             className="btn primary small"
             onClick={() => {
+              if (!inner) { markTurn(cursor); setCursor(null); return; }
               if (s.oppPicks.some((at) => Math.abs(at - cursor * DAY) < 1)) return;
               s.set({ oppPicks: [...s.oppPicks, cursor * DAY] });
               setCursor(null);
@@ -1258,11 +1275,12 @@ function TrackerPanel({ onWide, onFind }: { onWide: () => void; onFind: () => vo
               setTimeout(checkMissions, 0);
             }}
           >
-            {inner ? 'Mark candidate alignment' : 'Mark opposition here'}
+            {inner ? 'Mark candidate alignment' : waitingForSecondTurn ? 'Mark where it turns forward' : 'Mark where it turns backward'}
           </button>
         </div>
       )}
       </div>
+      {waitingForSecondTurn && <div className="row between"><span>Turned backward: <span className="mono">day {fmt(turns.at(-1)! / DAY, 0)}</span></span><button className="btn small ghost" aria-label="Remove" onClick={() => s.set({ turnPicks: turns.slice(0, -1) })}>✕</button></div>}
       {picks.length > 0 && (
         <div className="stack">
           {picks.map((p, i) => (
@@ -1270,7 +1288,7 @@ function TrackerPanel({ onWide, onFind }: { onWide: () => void; onFind: () => vo
               <span>
                 {inner ? 'Candidate alignment' : 'Opposition'} {i + 1}: <span className="mono">elapsed day {fmt(p / DAY, 2)}</span>
               </span>
-              <button className="btn small ghost" onClick={() => s.set({ oppPicks: s.oppPicks.filter((x) => x !== p) })}>
+              <button className="btn small ghost" aria-label="Remove" onClick={() => s.set({ oppPicks: s.oppPicks.filter((x) => x !== p), turnPicks: inner ? s.turnPicks : (() => { const k = turns.findIndex((x, j) => j % 2 === 0 && turns[j + 1] !== undefined && Math.abs((x + turns[j + 1]) / 2 - p) < 1); return k < 0 ? turns : turns.filter((_, j) => j !== k && j !== k + 1); })() })}>
                 ✕
               </button>
             </div>
