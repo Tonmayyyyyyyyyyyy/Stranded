@@ -117,6 +117,9 @@ it('does not create solar-camera observations through an opaque weather interval
 it('retains usable tracker data when fewer than two transit events can be photographed', () => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
   useGame.getState().newGame(22, { difficulty: 'cadet', survival: true, freeRoam: true, sound: false, formulas: true }, 5);
+  // Clouds over the second transit (about day 513), clear otherwise: only one event can be photographed.
+  const realCloudy = survival.isCloudy;
+  vi.spyOn(survival, 'isCloudy').mockImplementation((seed, t) => Math.abs(t - 44312400) < 8 * DAY || realCloudy(seed, t));
   const { system } = currentWorld();clock.t = 0;
   useGame.setState({ phase: 'play', identified: true, trackOn: true, sunCamOn: true });
   fastForward(system.lifeSupport);

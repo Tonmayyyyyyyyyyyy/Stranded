@@ -27,11 +27,12 @@ export const UPGRADES: Upgrade[] = [
 
 const rand = (seed: number, day: number, salt: number) => hash32(seed, day, salt) / 4294967296;
 
-/** Dust storms last a few days, black out the sky and starve the solar panels. */
+/** Dust storms last two to four days, black out the sky and starve the solar panels. */
 export function inStorm(seed: number, day: number) {
   for (let d = day; d > day - 7; d--) {
-    if (unitHash(seed, d, 11) < 0.025) {
-      const len = 3 + Math.floor(unitHash(seed, d, 12) * 5);
+    // Rare and short: a storm is an event, not the weather (about 3% of days).
+    if (unitHash(seed, d, 11) < 0.009) {
+      const len = 2 + Math.floor(unitHash(seed, d, 12) * 3);
       if (day - d < len) return true;
     }
   }
@@ -41,7 +42,7 @@ export function inStorm(seed: number, day: number) {
 /** Deterministic weather: is the sky clouded over at time t? (Survival mode only.) */
 export function isCloudy(seed: number, t: number) {
   const day = Math.floor(t / DAY);
-  return inStorm(seed, day) || unitHash(seed, day, 77) < 0.18;
+  return inStorm(seed, day) || unitHash(seed, day, 77) < 0.06;
 }
 
 export const o2Rate = (sv: SurvivalState) => (sv.upgrades.includes('recycler') ? 0.8 : 1) * (sv.power <= 0 ? 1.5 : 1) + (sv.leak ? 0.5 : 0);
@@ -78,6 +79,7 @@ export function survivalDay(s: GameState, _sys: StarSystem, d0: number, d1: numb
     if (!sv.leak && rand(s.seed, day, 31) < leakChance) {
       sv.leak = true;
       sv.log.unshift(`Day ${day}: micrometeorite! Oxygen tank leaking — repair it in the workshop.`);
+      sv.leakSince = day;
     }
     if (sv.power <= 0 && !wasFlat) sv.log.unshift(`Day ${day}: batteries flat — scrubbers struggling, oxygen use up 50%. Turn off trackers or build panels.`);
     if (sv.power > 0 && wasFlat) sv.log.unshift(`Day ${day}: power restored.`);

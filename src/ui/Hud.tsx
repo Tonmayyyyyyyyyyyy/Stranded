@@ -157,7 +157,8 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
             <span className={`mono ${s.survival.power < 15 ? 'red' : ''}`} style={{ fontSize: 12 }}>
               <Icon name="power" size={15}/>{fmt(s.survival.power, 0)}%
             </span>
-            {s.survival.leak && <span className="red"><Icon name="warning" size={16}/></span>}
+            {s.survival.leak && <span className="red hud-alert"><Icon name="warning" size={16}/>Leak · repair</span>}
+            {!s.survival.leak && s.survival.power <= 0 && <span className="red hud-alert"><Icon name="warning" size={16}/>No power</span>}
           </button>
         )}
         {s.settings.survival && (
@@ -170,7 +171,7 @@ export function Hud({ onLaunchWindow }: { onLaunchWindow: (at: number) => void }
           >
             <span className="mono" style={{ fontSize: 12 }}>
               O₂ <span className="mobile-supply-value">{fmt(Math.max(0, s.survival.o2), 0)}</span>
-              {s.survival.leak || s.survival.power < 15 ? ' ⚠' : ''}
+              {s.survival.leak ? ' ⚠ leak' : s.survival.power < 15 ? ' ⚠' : ''}
             </span>
           </button>
         )}

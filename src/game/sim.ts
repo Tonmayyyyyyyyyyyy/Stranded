@@ -271,6 +271,18 @@ function stepTo(t1Wanted: number, dtReal: number, hopping = false) {
     const d0 = Math.floor(t0 / DAY);
     const d1 = Math.floor(t1 / DAY);
     if (d1 > d0) Object.assign(patch, survivalDay({ ...s, ...patch }, sys, d0, d1));
+    // A new leak or a flat battery is loud: stop the clock and say it, with what to do.
+    const sv1 = patch.survival, sv0 = s.survival;
+    if (sv1 && sv1.leak && !sv0.leak) {
+      clock.paused = true; clock.stopAt = Infinity; clock.emit();
+      s.say({ id: `leak-${sv1.leakSince ?? d1}`, speaker: 'ada', mood: 'alert',
+        text: sv1.parts > 0 ? 'Oxygen leak. We are using air 1.5 times as fast until it is sealed. Go to the Workshop and repair it, it takes one spare part.'
+          : 'Oxygen leak. We are using air 1.5 times as fast until it is sealed. We need a spare part: salvage the wreck, then repair it in the Workshop.' });
+    }
+    if (sv1 && sv1.power <= 0 && sv0.power > 0) {
+      clock.paused = true; clock.stopAt = Infinity; clock.emit();
+      s.say({ id: `flat-${d1}`, speaker: 'tomas', mood: 'alert', text: 'Batteries are flat, so the scrubbers use more air. Switch off the trackers for a while or wait for the storm to pass.' });
+    }
   }
 
   Object.assign(patch, advanceSurface({ ...s, ...patch }, sys, t0, t1));

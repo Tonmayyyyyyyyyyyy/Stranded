@@ -135,6 +135,8 @@ export interface SurvivalState {
   upgrades: string[];
   greenhouseSince: number | null;
   leak: boolean;
+  /** Day the current leak started, for the alert. */
+  leakSince?: number;
   lastDay: number;
   /** Cabin supplies paid for hops during the current expedition day. */
   hopUpkeep?: { air: number; food: number };

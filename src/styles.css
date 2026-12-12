@@ -2127,3 +2127,14 @@ canvas.adventure-field { max-width:720px; max-height:none; margin-inline:auto; }
 .welcome-sign { color: #ffd27a; font-weight: 600; margin-top: 4px !important; }
 .welcome-actions { justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
 @media (max-width: 600px) { .welcome-card { padding: 20px; } .welcome-actions .btn { flex: 1 1 100%; } .welcome-actions { flex-direction: column-reverse; } }
+
+/* Supplies alert in the HUD: says what is wrong, not just a sign */
+.hud-alert { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; padding: 2px 6px; border-radius: 6px; background: rgba(255, 90, 90, .14); }
+
+/* Launch planner: window against air, always on top */
+.launch-verdict { display: grid; gap: 6px; border-left: 3px solid var(--green, #6fd39a); }
+.launch-verdict.bad { border-left-color: var(--red); background: rgba(255, 90, 90, .07); }
+.launch-verdict-row { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.launch-verdict-row span { color: var(--muted); }
+.launch-verdict p { margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
+.launch-verdict .btn { justify-self: start; }

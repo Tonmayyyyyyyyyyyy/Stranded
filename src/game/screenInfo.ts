@@ -76,6 +76,8 @@ export function nextStep(s: GameState): NextStep | null {
   if (s.settings.freeRoam && !s.settings.freeRoamGuidance) return null;
   if (sheetStepActive(s)) return { text: 'Open the Sheet to see what the flight home needs.', screen: 'sheet' };
   if (s.journeyDiscovery && !s.readings.length) return { text: 'Measure gravity at the pendulum rig.', screen: 'pendulum' };
+  // A leak outranks any measurement: every day it runs costs half a day of air.
+  if (s.settings.survival && s.survival.leak) return { text: 'Seal the oxygen leak in the Workshop.', screen: 'workshop' };
   if (modeOf(s.settings.difficulty).missions === 'off') return null;
   const m = activeMission(s);
   if (!m) return { text: 'Your model is ready. Choose your departure in the launch planner.', screen: 'launch' };
