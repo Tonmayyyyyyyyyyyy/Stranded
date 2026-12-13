@@ -250,7 +250,8 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
   // The one thing a player must never miss: is there a window they can afford before the air runs out?
   const nextFit = affordable.find((w) => w >= t - DAY);
   const afterAir = nextFit === undefined && !s.settings.freeRoam ? routeWindows(model, end, end + 2 * sys.synodic, 1)[0] : undefined;
-  const overBudget = !!plan && !s.tutorial.active && plan.total > guidedBudget;
+  // Block only when the route itself needs more fuel than the ship has; wind on the day is a risk, shown above, not a hard stop.
+  const overBudget = !!plan && !s.tutorial.active && plan.total > budget;
   if (ready && dep !== 'now') setTimeout(() => flag('launch-ready'), 0);
   const leadNow = (((TAU_DEG * (t - model.tOpp)) / model.P2 - (TAU_DEG * (t - model.tOpp)) / model.P1) % 360 + 360) % 360;
   const margin = plan ? budget - plan.total : NaN;
