@@ -3,3 +3,5 @@ dist
 *.log
 .DS_Store
 reports/*.json
+__pycache__/
+*.py[cod]
