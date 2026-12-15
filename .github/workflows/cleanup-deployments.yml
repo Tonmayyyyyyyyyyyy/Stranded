@@ -6,6 +6,7 @@ on:
 permissions:
   contents: read
   deployments: write
+  pages: write
 
 jobs:
   cleanup:
@@ -30,9 +31,23 @@ jobs:
                 throw new Error(`Refusing to delete protected deployment ${deployment_id}`);
               }
               const statuses = (await github.rest.repos.listDeploymentStatuses({ ...repo, deployment_id, per_page: 1 })).data;
-              if (statuses[0]?.state !== 'inactive') {
-                throw new Error(`Deployment ${deployment_id} is not inactive`);
+              const state = statuses[0]?.state;
+              if (state === 'error' || state === 'failure') {
+                await github.rest.repos.createDeploymentStatus({ ...repo, deployment_id, state: 'inactive', auto_inactive: false });
+              } else if (state !== 'inactive') {
+                throw new Error(`Deployment ${deployment_id} is not inactive or failed`);
               }
               await github.rest.repos.deleteDeployment({ ...repo, deployment_id });
               core.info(`Deleted approved inactive deployment ${deployment_id}`);
             }
+            const before = (await github.request('GET /repos/{owner}/{repo}/pages', repo)).data;
+            await github.request('PUT /repos/{owner}/{repo}/pages', {
+              ...repo,
+              build_type: 'workflow',
+              source: { branch: 'main', path: '/' }
+            });
+            const after = (await github.request('GET /repos/{owner}/{repo}/pages', repo)).data;
+            if (after.source?.branch !== 'main' || after.build_type !== 'workflow' || after.cname !== before.cname || after.https_enforced !== before.https_enforced) {
+              throw new Error('Pages configuration did not match the requested settings');
+            }
+            core.info('Verified Pages uses main with the existing custom domain and HTTPS settings');
