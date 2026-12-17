@@ -20,6 +20,8 @@ export interface SkyOptions {
   starColor: RGB; // colour of the system's star
   starAngularRadius: number;
   showGround?: boolean;
+  /** Draws the air itself (the desert sky); returning false falls back to the plain gradient. */
+  drawAir?: (P: Projector, sunAltDeg: number) => { sun: RGB } | false;
   /** Draws the land itself (camp); returning false falls back to the plain ridges. */
   drawGround?: (P: Projector, look: { ground: RGB; horizon: RGB; zenith: RGB }, sunAltDeg: number, lighting?: SurfaceLighting) => boolean;
   showEcliptic?: boolean;
@@ -41,7 +43,9 @@ export function drawSky(ctx: CanvasRenderingContext2D, cam: Camera, scene: Scene
   const sunAlt = scene.sunAltDeg;
   const col = worldSkyColors(sunAlt, o.mars, o.lighting?.keyColor ?? o.starColor);
 
+  const air = o.drawAir?.(P, sunAlt) || null;
   // Atmosphere: vertical gradient keyed to projected altitudes.
+  if (!air) {
   const yH = P.project(dirFromAltAz(0, cam.az))?.y ?? h;
   const yZ = P.project(dirFromAltAz(Math.min(cam.alt + cam.fov * 0.6, 89 * DEG), cam.az))?.y ?? 0;
   const g = ctx.createLinearGradient(0, Math.min(yZ, yH - 1), 0, yH);
@@ -50,10 +54,11 @@ export function drawSky(ctx: CanvasRenderingContext2D, cam: Camera, scene: Scene
   g.addColorStop(1, css(col.horizon));
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
+  }
 
   // Glow around the star (also lights the horizon during twilight).
   const sp = P.project(scene.sun);
-  if (sp && sunAlt > -18) {
+  if (!air && sp && sunAlt > -18) {
     const strength = Math.max(0, Math.min(1, (sunAlt + 18) / 24));
     const rad = P.scale * (sunAlt > 0 ? 0.6 : 0.9);
     const glow = ctx.createRadialGradient(sp.x, sp.y, 0, sp.x, sp.y, rad);
@@ -69,7 +74,7 @@ export function drawSky(ctx: CanvasRenderingContext2D, cam: Camera, scene: Scene
 
   // Milky Way: faint, only under a properly dark sky.
   const lim = limitingMag(sunAlt);
-  if (lim > 4.5) {
+  if (!air && lim > 4.5) {
     const a0 = Math.min(1, (lim - 4.5) / 1.9) * 0.16;
     const m = scene.milky;
     const sz = Math.max(1, o.dpr * Math.min(2.2, P.scale / 700));
@@ -173,13 +178,14 @@ export function drawSky(ctx: CanvasRenderingContext2D, cam: Camera, scene: Scene
   if (sp) {
     const rDisk = Math.max(3 * o.dpr, o.starAngularRadius * P.scale);
     const bloom = ctx.createRadialGradient(sp.x, sp.y, rDisk * 0.5, sp.x, sp.y, rDisk * 6);
-    bloom.addColorStop(0, css(mix(o.starColor, [255, 255, 255], 0.6), 0.9));
-    bloom.addColorStop(1, css(o.starColor, 0));
+    const body = air?.sun ?? o.starColor;
+    bloom.addColorStop(0, css(mix(body, [255, 255, 255], 0.6), 0.9)); if (air) bloom.addColorStop(0.25, css(body, 0.30));
+    bloom.addColorStop(1, css(body, 0));
     ctx.fillStyle = bloom;
     ctx.beginPath();
     ctx.arc(sp.x, sp.y, rDisk * 6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = css(mix(o.starColor, [255, 255, 255], 0.8));
+    ctx.fillStyle = css(mix(body, [255, 255, 255], 0.8));
     ctx.beginPath();
     ctx.arc(sp.x, sp.y, rDisk, 0, Math.PI * 2);
     ctx.fill();

@@ -138,7 +138,8 @@ function schedule() {
     const fade = Math.min(1, Math.max(0.15, (ctx.currentTime - fadeFrom) / 2));
     const hushed = !!hushProbe?.();
     const base = speechActive() ? 0.22 : story ? 0.38 : hushed ? 0.06 : SCENE_LEVEL[scene] ?? 1;
-    music.out.gain.setTargetAtTime(score ? 0 : 1.8 * base * fade, ctx.currentTime, score ? 0.4 : hushed ? 0.5 : 0.25);
+    const under = ctx.currentTime < duckUntil ? 0.3 : 1;
+    music.out.gain.setTargetAtTime(score ? 0 : 1.8 * base * fade * under, ctx.currentTime, score ? 0.4 : hushed ? 0.5 : 0.25);
     while (next < ctx.currentTime + 0.15) {
       scoreStep(scene, step++, context.intensity).forEach((n) => music.note(n, next));
       next += STEP_SECONDS;
@@ -232,11 +233,45 @@ export function stopRumble() {
   engine = null;
 }
 
+// Short recordings, for sounds the synth can't make. Loaded once sound is on.
+const takes = new Map<string, AudioBuffer | 'loading' | 'failed'>();
+const playing = new Set<{ source: AudioBufferSourceNode; gain: GainNode }>();
+let duckUntil = -Infinity;
+/** Nothing at camp should speak over a story line, a timing, a pause or the opening. */
+export const campQuiet = () => !document.hidden && !isPresentationPaused() && !audibleStory() && !speechActive() && !hushProbe?.() && !score;
+export function loadTakes(urls: string[]) {
+  if (!ctx || !useGame.getState().settings.sound) return;
+  for (const url of urls) {
+    if (takes.has(url)) continue;
+    takes.set(url, 'loading'); const c = ctx;
+    // Older Safari only has the callback form of decodeAudioData.
+    void fetch(url).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then((data) => new Promise<AudioBuffer>((ok, no) => { void c.decodeAudioData(data, ok, no)?.catch?.(no); })).then((b) => { takes.set(url, b); }, () => { takes.set(url, 'failed'); });
+  }
+}
+/** `mirror` swaps left and right; `duck` lowers the music for that many seconds. */
+export function playTake(url: string, o: { level: number; pitch?: number; mirror?: boolean; duck?: number }) {
+  const a = ac(), buffer = takes.get(url);
+  if (!a || !buffer || typeof buffer === 'string') return false;
+  const source = a.createBufferSource(), gain = a.createGain(), nodes: AudioNode[] = [source, gain], voice = { source, gain };
+  source.buffer = buffer; source.playbackRate.value = o.pitch ?? 1; gain.gain.value = o.level;
+  if (o.mirror && buffer.numberOfChannels === 2) { const split = a.createChannelSplitter(2), merge = a.createChannelMerger(2); source.connect(split); split.connect(merge, 0, 1); split.connect(merge, 1, 0); merge.connect(gain); nodes.push(split, merge); } else source.connect(gain);
+  gain.connect(effectsGain); playing.add(voice); source.onended = () => { playing.delete(voice); nodes.forEach((n) => n.disconnect()); }; source.start();
+  if (o.duck) duckUntil = a.currentTime + o.duck;
+  return true;
+}
+/** Walking away from camp: let whatever is sounding fade out. */
+export function stopTakes() {
+  duckUntil = -Infinity; if (!ctx) return;
+  for (const { source, gain } of playing) { gain.gain.setTargetAtTime(0, ctx.currentTime, 0.35); source.stop(ctx.currentTime + 1.8); }
+}
+
 /** Release timers, subscriptions and voices on app teardown / hot replacement. */
 export function disposeAudio() {
   stopAmbient();
   stopRumble();
   stopInstrument();
+  stopTakes();
+  takes.clear();
   unsubscribe?.();
   unsubscribe = null;
   document.removeEventListener('visibilitychange', onVisibility);

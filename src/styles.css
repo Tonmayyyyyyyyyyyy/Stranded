@@ -1828,7 +1828,7 @@ canvas.adventure-field { max-width:720px; max-height:none; margin-inline:auto; }
 .parallax-stage .parallax-stage-controls { position:relative; inset:auto; flex-shrink:0; margin:6px; max-height:42%; overflow:auto; }
 
 /* Home screen (reworked Dec 2026): one clear start, four routes, sky stays visible. */
-.title-wrap.home { justify-content: space-between; gap: 20px; padding-inline: 20px; background: linear-gradient(180deg, #05070f00 35%, #05070fb3 72%, #05070fe6 100%); }
+.title-wrap.home { justify-content: space-between; gap: 20px; padding-inline: 20px; background: linear-gradient(180deg, #05070f00 45%, #05070f4d 80%, #05070fb3 100%); }
 .home-top { align-self: flex-end; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .home-top .btn { background: #05070f8c; }
 .home-hero { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: auto; }
