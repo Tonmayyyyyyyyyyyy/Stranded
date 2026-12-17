@@ -131,6 +131,13 @@ export function starCatalog(seed: number, count = 2600): CatalogStar[] {
 
 export const distance = (v: Vec3) => norm(v);
 
+/** The Milky Way's own axes (towards its centre, a quarter turn along it, and its pole), matching milkyWay(). */
+export function milkyWayFrame(seed: number): [Vec3, Vec3, Vec3] {
+  const rng = makeRng(hash32(seed, 0x6a1a)), tilt = rng.range(50, 70) * (Math.PI / 180), node = rng.range(0, TAU), cn = Math.cos(node), sn = Math.sin(node);
+  const turn = (v: Vec3): Vec3 => { const q = rotX(v, tilt); return [q[0] * cn - q[1] * sn, q[0] * sn + q[1] * cn, q[2]]; };
+  return [turn([1, 0, 0]), turn([0, 1, 0]), turn([0, 0, 1])];
+}
+
 /**
  * Faint unresolved stars concentrated along a great circle tilted to the
  * ecliptic: this system's Milky Way. Returns [x, y, z, brightness] tuples.

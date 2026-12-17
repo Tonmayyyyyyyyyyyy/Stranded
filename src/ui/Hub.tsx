@@ -14,6 +14,7 @@ import { paintSky } from '../render/paint';
 import { drawCampLight, drawRocks, drawStation, type Station, type StationKind } from '../render/stations';
 import { makeLandscape } from '../render/terrain';
 import { drawCampGround } from '../render/campGround';
+import { desertOptions, inDesertLight } from '../render/desertScene';
 import { CanvasView } from './common/CanvasView';
 import { glowScreen } from '../game/screenInfo';
 import { navigationProgress } from '../game/readiness';
@@ -109,18 +110,23 @@ export function Hub() {
           const state = useGame.getState();
           const aurora = state.tutorial.active || !auroraStorm(sys, clock.t) ? [] : auroraView(sys, state, land, clock.t, reduceMotion ? 0 : now / 1000).ribbons;
           let detailed = false;
-          const { scene, P, lighting, colors } = paintSky(ctx, camera, sys, catalog, land, clock.t, now, dpr, { aurora,
+          // Chapter 1 is a desert: its sky and ground share one light.
+          const desert = chapter === 1 ? desertOptions(ctx, camera, sys, catalog, land, clock.t, now, stations) : null;
+          const { scene, P, lighting, colors } = paintSky(ctx, camera, sys, catalog, land, clock.t, now, dpr, desert ? { aurora, ...desert.options } : { aurora,
             drawGround: (proj, look, sunAlt, light) => (detailed = !!light && drawCampGround(ctx, camera, proj.scale, land, look, light, sunAlt, stations)) });
+          if (desert) detailed = desert.drawn.ground;
           cam.current.scale = P.scale;
           const ground = colors.ground;
           // The detailed ground brings its own stones, shadows and lamplight.
           if (!detailed) { drawRocks(ctx, P, sys.seed, ground, scene.sunAltDeg, lighting); drawCampLight(ctx, P, 166 * DEG, scene.sunAltDeg); }
-          const anchors=stations.map((st) => {
+          const drawStations=(ctx: CanvasRenderingContext2D)=>stations.map((st) => {
             const e = state.surface.economy;
             const station = st.kind === 'solar' && e ? { ...st, panelAngle: e.panelAngle ?? undefined, dust: e.dust } : st;
             const top = drawStation(ctx, P, station, ground, scene.sunAltDeg, now, lighting, colors);
             return top && top.x>=-30*dpr && top.x<=w+30*dpr ? top : null;
           });
+          let anchors: ReturnType<typeof drawStations> = [];
+          if (desert?.drawn.sky) inDesertLight(ctx, w, h, scene.sunAltDeg, desert.star, (c) => { anchors = drawStations(c); }); else anchors = drawStations(ctx);
           // The label preference changes annotations only, never station access or scene geometry.
           const visible = anchors.map((anchor, i) => labelMode === 'all' || labelMode === 'contextual' && !!anchor && (stations[i].screen === glow || stations[i].screen === next?.screen || stations[i].screen === 'sheet' || stations[i].screen === 'pendulum' || Math.abs(anchor.x - w / 2) < w * .17));
           const labeledAnchors = anchors.map((anchor, i) => visible[i] ? anchor : null);
