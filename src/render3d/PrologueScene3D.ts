@@ -227,7 +227,7 @@ export class PrologueScene3D {
       uniforms: { uI: { value: 0 }, uT: { value: 0 } },
       vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix*vec4(position,1.); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }`,
       fragmentShader: noiseGLSL + `varying vec2 vUv; varying vec3 vN; varying vec3 vV; uniform float uI; uniform float uT;
-        void main(){ float along = 1. - vUv.y; float n = fbm(vec3(vUv.x*9., along*5. - uT*4., uT*.9));
+        void main(){ float along = clamp(1. - vUv.y, 0., 1.); float n = fbm(vec3(vUv.x*9., along*5. - uT*4., uT*.9));
           float edge = pow(1. - abs(dot(normalize(vN), normalize(vV))), 2.2);
           float a = pow(1.-along, 2.2) * (.35+.8*max(n,0.)) * edge * uI * .55;
           vec3 hot = vec3(1., .86, .62), warm = vec3(1., .42, .16), pink = vec3(.95, .3, .55);
@@ -285,7 +285,9 @@ export class PrologueScene3D {
     this.scene.environmentIntensity = 0.7;
 
     // Post: bloom for the sun, nav lights and plasma.
-    this.composer = new EffectComposer(this.renderer);
+    // Edge smoothing has to happen in the buffer the bloom reads, not on the canvas.
+    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
+    this.composer.setPixelRatio(this.renderer.getPixelRatio());
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.6, 0.82);
     this.composer.addPass(this.bloom);

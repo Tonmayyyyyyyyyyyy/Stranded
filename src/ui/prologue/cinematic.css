@@ -11,6 +11,7 @@
 .cold-flash { position: absolute; inset: 0; background: #f4f8ff; }
 .cold-title { position: absolute; inset: 0; background: #000; display: grid; place-items: center; }
 .cold-title h1 { font-family: var(--display); font-weight: 700; font-size: clamp(38px, 9vw, 110px); letter-spacing: .38em; margin-right: -.38em; color: #e9f0f8; }
+.landing-skip { position: absolute; z-index: 12; right: 16px; bottom: calc(16px + var(--safe-bottom, 0px)); color: #f1e6d6; background: #0007; }
 .cold-skip { position: absolute; right: 16px; bottom: calc(11vh + 14px); pointer-events: auto; color: #b9c8d8; background: #0008; }
 
 /* ECHO in the opening: one line at a time, fading in. */

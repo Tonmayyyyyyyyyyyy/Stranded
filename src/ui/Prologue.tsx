@@ -64,8 +64,9 @@ import { LandingScan, landingSiteName } from './common/LandingScan';
 import { Blackout, COLD, ColdOpen, DayOne, drawFold } from './prologue/Cinematic';
 import { OpeningHud } from './prologue/OpeningHud';
 import type { PrologueScene3D } from '../render3d/PrologueScene3D';
-import type { DescentScene3D } from '../render3d/DescentScene3D';
+import type { LandingScene3D } from '../render3d/LandingScene3D';
 import { starCatalog } from '../engine/sky';
+import { presentation } from '../game/accessibility';
 
 /** 3D for the opening: WebGL2 on a capable device, or forced with ?3d=1 / disabled with ?3d=0. */
 function want3D() {
@@ -92,7 +93,7 @@ const SITE_TEXT: Record<SiteKind, string> = {
 
 const ENTRY_TOP = 120_000;
 /** Opening: the landing after entry plays by itself in this many seconds. */
-const AUTO_LAND = 4.6;
+const AUTO_LAND = 9;
 /** Opening landing starts this high, just under the cloud base the entry ended in. */
 const AUTO_LAND_FROM = 300;
 /** 0..1 over the last tenth of entry (about 3 s): shield away, turn upright, engine on, into cloud. */
@@ -270,7 +271,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   const opening = !later && !arrival && !hop && !s.settings.flightPractice;
   const host3d = useRef<HTMLDivElement>(null);
   const scene3d = useRef<PrologueScene3D | null>(null);
-  const descent3d = useRef<DescentScene3D | null>(null);
+  const descent3d = useRef<LandingScene3D | null>(null);
   const [lost3d, setLost3d] = useState(false);
   const use3D = useMemo(() => opening && want3D(), [opening]) && !lost3d;
   const drop3D = () => { scene3d.current?.dispose(); scene3d.current = null; descent3d.current?.dispose(); descent3d.current = null; setLost3d(true); };
@@ -358,15 +359,15 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   useEffect(() => {
     if (!use3D || !ground3d || !host3d.current || descent3d.current) return;
     let live = true;
-    void import('../render3d/DescentScene3D').then(({ DescentScene3D }) => {
+    void import('../render3d/LandingScene3D').then(({ LandingScene3D }) => {
       if (!live || !host3d.current || descent3d.current) return;
       if (sim.current.stage !== 'entry') { scene3d.current?.dispose(); scene3d.current = null; }
       try {
-        descent3d.current = new DescentScene3D(host3d.current, {
-          height: (x: number) => terrain.height(x), features: terrain.features,
-          ground: mars ? ['#b0623f', '#3a231b'] : ['#8b7451', '#2c241a'],
-          sky: mars ? ['#2b2538', '#a76e55', '#e2ae81'] : ['#152550', '#7b8fb0', '#e6bd8e'],
-          sunAltitude: sceneLighting.sunAltitude, sunSide: sceneLighting.screenX || -0.5, seed: sys.seed, reducedMotion, onLost: () => setTimeout(drop3D),
+        // Phones and small laptops get the lighter version unless the player asks for high quality.
+        const modest = window.matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency ?? 4) <= 4;
+        descent3d.current = new LandingScene3D(host3d.current, {
+          height: (x: number) => terrain.height(x), mars, seed: sys.seed, reducedMotion,
+          low: presentation.quality === 'low' || (presentation.quality !== 'high' && modest), onLost: () => setTimeout(drop3D),
         });
         if (sim.current.stage === 'entry') {
           descent3d.current.renderer.domElement.style.display = 'none';
@@ -429,6 +430,12 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   /** Opening: line up ECHO's next few sentences, timed from the current stage start. */
   const queueLines = (lines: [number, string][]) => {
     sim.current.queue = lines.map(([at, text]) => ({ at, text }));
+  };
+  /** Opening: jump past the landing shots, first to touchdown, then to the camp choice. */
+  const skipLanding = () => {
+    const S = sim.current;
+    if (S.stage === 'descent' && S.stageT < AUTO_LAND) { S.stageT = AUTO_LAND; S.thr = 0; S.d = { ...S.d, y: terrain.height(S.d.x) + 0.3, vy: -1.5 }; }
+    else if (S.stage === 'landed') { S.queue = []; S.stageT = Math.max(S.stageT, 10.9); }
   };
   const endCold = () => {
     const S = sim.current;
@@ -978,7 +985,6 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           S.dust.push({ x: S.d.x + (Math.random() - 0.5) * 4, y: ground + 0.5, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.35, life: 1.2 + Math.random() * 0.8 });
         }
         S.d = { ...S.d, y: ground };
-        descent3d.current?.puff(S.d.x, ground, 260, 1.4 + impact);
         const judged = judgeTouchdown(terrain, S.d, assist);
         // The prologue can't kill you: a crash counts as a rescue (with its damage).
         const touch = S.rescued ? 'rescued' : judged === 'crash' ? (opening && Math.abs(S.d.vy) <= 9 && Math.abs(S.d.vx) <= 12 ? 'rough' : 'rescued') : judged;
@@ -1040,7 +1046,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     if (S.stage === 'descent' || S.stage === 'landed') setThrusters(0);
     if (opening && use3D && !ground3dNow && (S.stage === 'descent' || S.stage === 'landed')) { drawCloud(ctx, w, h, 1, now / 1000 + 3); return; }
     if (space3d) { draw3D(ctx, w, h, dpr, dt, now, S); return; }
-    if (ground3dNow) { drawDescent3D(ctx, w, h, dpr, dt, now, S); return; }
+    if (ground3dNow) { drawDescent3D(ctx, w, h, dt, now, S); return; }
     if (S.cold !== undefined && S.cold < COLD.flash) drawFold(ctx, w, h, now, S.cold);
     else if (S.stage === 'tumble' || S.stage === 'stabilize' || S.stage === 'deorbit') drawSpace(ctx, w, h, dpr, now, S);
     else if (S.stage === 'entry') { thrusterSound(S); drawEntry(ctx, w, h, dpr, now, S); }
@@ -1090,35 +1096,13 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     ctx.setLineDash([]);
   }
 
-  /** 3D descent: the scene renders behind; this canvas carries the site names, braking line and waypoint. */
-  function drawDescent3D(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number, dt: number, now: number, S: Sim) {
-    const d = S.d, ground = terrain.height(d.x), hAlt = Math.max(0, d.y - ground);
-    const thr = S.stage === 'descent' && !controls.paused && !assistDialog ? S.thr : 0;
-    const P = descent3d.current!.frame({ x: d.x, y: d.y, vx: d.vx, vy: d.vy, th: d.th, thrust: thr, chute: d.chute,
-      legs: S.stage === 'landed' || opening ? 1 : Math.max(0, Math.min(1, (450 - hAlt) / 250)), shake: S.shake, landed: S.stage === 'landed',
-      sinceShield: S.stage === 'descent' && S.shieldDrop && !opening ? S.stageT : -1, cinematic: opening, cineT: S.stage === 'descent' ? S.stageT : 99, storm: opening ? 0.8 : 0, now }, Math.min(0.05, dt));
+  /** 3D landing (opening only): the scene renders behind this canvas, which adds the last wisps of cloud. */
+  function drawDescent3D(ctx: CanvasRenderingContext2D, w: number, h: number, dt: number, now: number, S: Sim) {
+    const thr = S.stage === 'descent' && !controls.paused && !assistDialog ? S.thr : 0, down = S.stage === 'landed';
+    descent3d.current!.frame({ x: S.d.x, y: S.d.y, thrust: thr, shake: S.shake, t: down ? AUTO_LAND : S.stageT, landed: down ? S.stageT : -1 }, Math.min(0.05, dt));
     ctx.clearRect(0, 0, w, h);
     // The haze entry faded into clears over the first second, on the game clock.
     if (opening && S.stage === 'descent' && S.stageT < 1.5) drawCloud(ctx, w, h, 1 - smooth(S.stageT / 1.4), now / 1000 + 3 + S.stageT * 2.2);
-    if (S.stage === 'landed' || opening) return;
-    ctx.font = `600 ${11.5 * dpr}px Inter, sans-serif`; ctx.textAlign = 'center';
-    const used: [number, number, number, number][] = [];
-    for (const f of terrain.features) {
-      const mid = (f.x0 + f.x1) / 2, a = P(mid, terrain.height(mid) + 4);
-      if (!a.visible || a.x < 0.04 || a.x > 0.96 || a.y < 0.12 || a.y > 0.95) continue;
-      const col = f.kind === 'ice' ? '#bfe6ff' : f.kind === 'hill' ? '#ffc46b' : '#5be3a4';
-      ctx.fillStyle = '#05090fb0'; const label = f.label.split(' — ')[0]; const tw = ctx.measureText(label).width + 14 * dpr;
-      const box: [number, number, number, number] = [a.x * w - tw / 2, a.y * h - 26 * dpr, tw, 18 * dpr];
-      if (used.some(([x, y, bw, bh]) => box[0] < x + bw && x < box[0] + box[2] && box[1] < y + bh && y < box[1] + box[3])) continue;
-      used.push(box);
-      ctx.fillRect(...box);
-      ctx.fillStyle = col; ctx.fillText(label, a.x * w, a.y * h - 13 * dpr);
-    }
-    if (waypoint) {
-      const a = P(waypoint.x, terrain.height(waypoint.x));
-      if (a.visible) { ctx.strokeStyle = '#5be3a4'; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.moveTo(a.x * w, a.y * h); ctx.lineTo(a.x * w, a.y * h - 30 * dpr); ctx.stroke();
-        ctx.fillStyle = '#5be3a4'; ctx.beginPath(); ctx.moveTo(a.x * w, a.y * h - 30 * dpr); ctx.lineTo(a.x * w + 14 * dpr, a.y * h - 25 * dpr); ctx.lineTo(a.x * w, a.y * h - 20 * dpr); ctx.fill(); }
-    }
   }
 
   function drawSpace(ctx: CanvasRenderingContext2D, w: number, h: number, dpr: number, now: number, S: Sim) {
@@ -1779,6 +1763,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           <button className="btn primary" autoFocus onClick={() => controls.pause(false)}>▶ Resume</button>
         </div>
       )}
+      {opening && (stage === 'descent' || (aftermath && hud.st < 10)) && <button className="btn small ghost landing-skip" onClick={skipLanding}>Skip landing</button>}
       {opening && !coldOn && hud.blackout && <Blackout />}
       {opening && ((stage === 'entry' && hud.st < 4.5) || (stage === 'descent' && hud.timelapse)) && <div className="timelapse mono" aria-live="polite">TIME-LAPSE ▸▸</div>}
       {opening && stage === 'entry' && hud.asking >= 0 && (

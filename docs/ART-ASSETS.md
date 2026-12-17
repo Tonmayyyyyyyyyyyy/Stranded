@@ -21,3 +21,9 @@ SHA-256:
 - Crew: `c6cd34655d97c058c0089964069fecfcb765a339f19d564d50abbe4e5c01e5df`
 - Equipment: `15f80fef9d84216de77c81d587c28998f66e71430f965d957eaa8f955167d2e5`
 - Terrain: `360c342d05c83c9a437da77503d73ea806ecb4de02da2607226dd2748183db0f`
+
+## Opening landing (17 December 2026)
+
+`src/assets/ground/` holds tiling regolith and rock textures with normal maps for the 3D landing. They are cut from the terrain atlas above by `scripts/make_ground_textures.py`; no outside assets are used. The sky, haze, dust, rocks, mountains and the navigator figure are made in code (`src/render3d/landing*.ts`, `navigator.ts`).
+
+The low sun in this scene is staged for the shot. It does not follow the star's real altitude at the landing site, and nothing in the scene is a measurement. The figure is the navigator: the four crew are in cryo at touchdown.

@@ -35,11 +35,11 @@ export function makeEngineFlame(size = 1, opts: { glow?: boolean; light?: boolea
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
     fragmentShader: frag,
   });
-  const flameMat = shader(`varying vec2 vUv; uniform float uI; uniform float uT; void main(){ float along = 1.-vUv.y;
+  const flameMat = shader(`varying vec2 vUv; uniform float uI; uniform float uT; void main(){ float along = clamp(1.-vUv.y, 0., 1.);
     float flick = .75+.25*sin(uT*47.+vUv.x*31.+along*13.)*sin(uT*23.-along*9.);
     float a = pow(1.-along,1.25)*uI*flick*.85;
     vec3 c = mix(vec3(1.,.86,.55), vec3(1.,.38,.08), smoothstep(.05,.7,along)); gl_FragColor = vec4(c*a*1.7, a); }`);
-  const coreMat = shader(`varying vec2 vUv; uniform float uI; uniform float uT; void main(){ float along = 1.-vUv.y; float a = pow(1.-along,2.5)*uI*(.9+.1*sin(uT*90.));
+  const coreMat = shader(`varying vec2 vUv; uniform float uI; uniform float uT; void main(){ float along = clamp(1.-vUv.y, 0., 1.); float a = pow(1.-along,2.5)*uI*(.9+.1*sin(uT*90.));
     gl_FragColor = vec4(vec3(.85,.92,1.)*a*2.2, a); }`);
   const group = new THREE.Group();
   const fg = new THREE.ConeGeometry(1.25, 11, 32, 12, true); fg.translate(0, -5.5 - 1.0, 0);
