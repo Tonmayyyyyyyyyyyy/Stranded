@@ -97,6 +97,8 @@ const SITE_TEXT: Record<SiteKind, string> = {
 const ENTRY_TOP = 120_000;
 /** Opening: the landing after entry plays by itself in this many seconds. */
 const AUTO_LAND = 9;
+/** Seconds after touchdown when "Day 1" shows and when the camp choice appears. The 3D landing first opens the door. */
+const AFTER_2D = { day: 7.4, panel: 10.9 }, AFTER_3D = { day: 14.6, panel: 18.1 }, DOOR_OPENS = 7.1;
 /** Opening landing starts this high, just under the cloud base the entry ended in. */
 const AUTO_LAND_FROM = 300;
 /** 0..1 over the last tenth of entry (about 3 s): shield away, turn upright, engine on, into cloud. */
@@ -433,10 +435,11 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     sim.current.queue = lines.map(([at, text]) => ({ at, text }));
   };
   /** Opening: jump past the landing shots, first to touchdown, then to the camp choice. */
+  const after = () => (descent3d.current ? AFTER_3D : AFTER_2D);
   const skipLanding = () => {
     const S = sim.current;
     if (S.stage === 'descent' && S.stageT < AUTO_LAND) { S.stageT = AUTO_LAND; S.thr = 0; S.d = { ...S.d, y: terrain.height(S.d.x) + 0.3, vy: -1.5 }; }
-    else if (S.stage === 'landed') { S.queue = []; S.stageT = Math.max(S.stageT, 10.9); }
+    else if (S.stage === 'landed') { S.queue = []; S.stageT = Math.max(S.stageT, after().panel); }
   };
   const endCold = () => {
     const S = sim.current;
@@ -1031,7 +1034,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       if (S.d.chute === 'open' && h > 900) return ['chute', 0];
       return ['descent', Math.max(0.25, Math.min(1, 1 - (h - 60) / 900))];
     }
-    return [S.stageT < 7.4 ? 'silence' : 'day1', 0];
+    return [S.stageT < after().day ? 'silence' : 'day1', 0];
   }
 
   function draw({ ctx, w, h, dpr, dt, now }: { ctx: CanvasRenderingContext2D; w: number; h: number; dpr: number; dt: number; now: number }) {
@@ -1045,7 +1048,12 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     if (ground3dNow && scene3d.current) { scene3d.current.dispose(); scene3d.current = null; }
     if (descent3d.current) descent3d.current.renderer.domElement.style.display = ground3dNow ? '' : 'none';
     // Opening in 3D: never flash the 2D landing while the 3D one is still loading.
-    if (S.stage === 'descent' || S.stage === 'landed') setThrusters(0);
+    if (S.stage === 'descent' || S.stage === 'landed') {
+      // The airlock: a clunk as the seal lets go, then a hiss that dies away as the door swings.
+      const e = opening && ground3dNow && S.stage === 'landed' && !controls.paused ? S.stageT - DOOR_OPENS : -1;
+      if (e >= 0 && e < 1 && !S.said.has('door')) { S.said.add('door'); sfx('metal'); }
+      setThrusters(e >= 0 && e < 3.5 ? 0.3 * Math.min(1, e * 5) * (1 - e / 3.5) ** 1.5 : 0);
+    }
     if (opening && use3D && !ground3dNow && (S.stage === 'descent' || S.stage === 'landed')) { drawCloud(ctx, w, h, 1, now / 1000 + 3); return; }
     if (cabin3d) { scene3d.current!.fold(S.cold!, now, Math.min(0.05, dt)); ctx.clearRect(0, 0, w, h); return; }
     if (space3d) { draw3D(ctx, w, h, dpr, dt, now, S); return; }
@@ -1708,7 +1716,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   const STAGE_LABEL: Record<Stage, string> = { tumble: 'Fold exit', stabilize: 'Stop the spin', deorbit: 'Deorbit burn', entry: 'Entry', descent: 'Descent', landed: 'Landed' };
   const flightStage = STAGE_LABEL[stage];
   const coldOn = opening && hud.cold >= 0;
-  const aftermath = opening && stage === 'landed' && hud.st < 10.9;
+  const aftermath = opening && stage === 'landed' && hud.st < after().panel;
   // Once the shield separates there is nothing left to steer; the controls step aside for the shot.
   const entryOutro = opening && stage === 'entry' && outroOf(sim.current.alt) >= 0.25;
   const flightStatus = s.settings.flightPractice ? 'Practice · unscored'
@@ -1766,7 +1774,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           <button className="btn primary" autoFocus onClick={() => controls.pause(false)}>▶ Resume</button>
         </div>
       )}
-      {opening && (stage === 'descent' || (aftermath && hud.st < 10)) && <button className="btn small ghost landing-skip" onClick={skipLanding}>Skip landing</button>}
+      {opening && (stage === 'descent' || (aftermath && hud.st < after().panel - 0.9)) && <button className="btn small ghost landing-skip" onClick={skipLanding}>Skip landing</button>}
       {opening && !coldOn && hud.blackout && <Blackout />}
       {opening && ((stage === 'entry' && hud.st < 4.5) || (stage === 'descent' && hud.timelapse)) && <div className="timelapse mono" aria-live="polite">TIME-LAPSE ▸▸</div>}
       {opening && stage === 'entry' && hud.asking >= 0 && (
@@ -1779,7 +1787,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           <div className="power-timer"><i style={{ width: `${Math.max(0, 100 - hud.asking / 8 * 100)}%` }} /></div>
         </div>
       )}
-      {opening && stage === 'landed' && hud.st >= 7.4 && hud.st < 10.8 && <DayOne t={hud.st - 7.4} />}
+      {opening && stage === 'landed' && hud.st >= after().day && hud.st < after().day + 3.4 && <DayOne t={hud.st - after().day} />}
       {(stage==='entry'||stage==='descent'||stage==='deorbit')&&!opening&&<FlightReadings pause={()=>controls.pause(true)} values={stage==='entry'?[
         {label:'Altitude',value:`${(sim.current.alt/1000).toFixed(1)} km`},
         {label:'Flight path',value:`${hud.gamma.toFixed(1)}°`},

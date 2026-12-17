@@ -11,7 +11,7 @@ import { loadKestrel } from './kestrelModel';
 import { groundTextures, LandingGround } from './landingGround';
 import { LandingDust } from './landingDust';
 import { airy, makeAir, skyDome, type Air } from './landingSky';
-import { makeNavigator } from './navigator';
+import { cutDoorway, LandingDoor } from './landingDoor';
 import { GRADE, makePlume } from './filmLook';
 
 export interface LandingLook {
@@ -34,7 +34,7 @@ export interface LandingIn {
 }
 
 /** When each shot starts: seconds into the descent, then seconds after touchdown. */
-export const SHOTS = { hull: 2.7, ground: 4.9, legs: 7.9, reveal: 1.9 } as const;
+export const SHOTS = { hull: 2.7, ground: 4.9, legs: 7.9, reveal: 1.9, door: 6.8, wide: 14.2 } as const;
 
 const smooth = (v: number, a: number, b: number) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
 
@@ -56,7 +56,7 @@ export class LandingScene3D {
   private plume = makePlume();
   private fire = new THREE.PointLight(0xff8a3a, 0, 70, 1.7);
   private glow: THREE.Sprite;
-  private navigator: THREE.Group;
+  private door = new LandingDoor();
   private env: THREE.WebGLRenderTarget | null = null;
   private built = NaN;
   private disposed = false;
@@ -95,7 +95,7 @@ export class LandingScene3D {
     gr.addColorStop(0, 'rgba(255,236,205,1)'); gr.addColorStop(0.2, 'rgba(255,170,90,.5)'); gr.addColorStop(1, 'rgba(255,100,30,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
     this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(gl), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     this.glow.position.y = -1.4; this.body.add(this.glow);
-    this.navigator = makeNavigator(this.air); this.navigator.visible = false; this.scene.add(this.navigator);
+    this.body.add(this.door.group);
     this.loadModel();
     this.lightFromSky();
 
@@ -126,7 +126,10 @@ export class LandingScene3D {
       if (this.disposed) return;
       m.getObjectByName('HeatShield')?.removeFromParent(); m.getObjectByName('LegsStowed')?.removeFromParent();
       this.legs = m.getObjectByName('LegsDeployed') ?? null;
-      m.traverse((o) => { const q = o as THREE.Mesh; if (!q.isMesh) return; q.castShadow = q.receiveShadow = true; (Array.isArray(q.material) ? q.material : [q.material]).forEach((x) => { if ((x as THREE.MeshStandardMaterial).isMeshStandardMaterial) airy(x as THREE.MeshStandardMaterial, this.air); }); });
+      let leaf: THREE.Mesh | null = null, dark: THREE.Material | null = null;
+      m.traverse((o) => { const q = o as THREE.Mesh; if (!q.isMesh) return; q.castShadow = q.receiveShadow = true; const name = (q.material as THREE.Material).name; if (name === 'Door') leaf = q; if (name === 'DarkMetal' && q.name.startsWith('Hull')) dark = q.material as THREE.Material;
+        const hull = q.name.startsWith('Hull') && !['Door', 'FinTiles', 'Ablative'].includes(name); (Array.isArray(q.material) ? q.material : [q.material]).forEach((x) => { if ((x as THREE.MeshStandardMaterial).isMeshStandardMaterial) airy(x as THREE.MeshStandardMaterial, this.air, hull ? cutDoorway : undefined, hull ? 'hull' : ''); }); });
+      if (leaf && dark) this.door.hang(leaf, airy((dark as THREE.MeshStandardMaterial).clone(), this.air));
       this.body.add(m);
     }).catch(() => {});
   }
@@ -146,8 +149,13 @@ export class LandingScene3D {
   private frameShot(f: LandingIn, g: number) {
     const { x, y, t } = f, calm = this.look.reducedMotion, down = f.landed >= 0, wob = calm ? 0 : 1;
     const n = (s: number) => wob * (Math.sin(t * 7.3 * s + s) * 0.6 + Math.sin(t * 17.1 * s) * 0.4);
+    if (down && f.landed >= SHOTS.door && f.landed < SHOTS.wide) { // 6. the door opens
+      const k = calm ? 0.6 : smooth(f.landed, SHOTS.door, SHOTS.wide), y0 = this.body.position.y + this.ship.position.y, c = Math.cos(0.9), s = Math.sin(0.9);
+      const w = (px: number, py: number, pz: number): [number, number, number] => [x + px * c + pz * s, y0 + py, -px * s + pz * c]; // ship model -> world
+      return this.shoot(w(0.5 - 0.2 * k, 3.05, 6.7 - 1.7 * k), w(0.02, 2.52, 1.7), 31);
+    }
     if (down && f.landed >= SHOTS.reveal) { // 5. the new world
-      const k = smooth(f.landed, SHOTS.reveal, SHOTS.reveal + 9), e = calm ? 0.5 : k;
+      const k = f.landed >= SHOTS.wide ? 0.75 + 0.25 * smooth(f.landed, SHOTS.wide, SHOTS.wide + 5) : 0.75 * smooth(f.landed, SHOTS.reveal, SHOTS.door), e = calm ? 0.5 : k;
       return this.shoot([x + 11.5 + 3.5 * e, g + 2.0 + 1.2 * e, 24 + 5 * e], [x - 4.6, g + 5.0, -8], 46);
     }
     if (down || t >= SHOTS.legs) { // 4. contact
@@ -183,11 +191,12 @@ export class LandingScene3D {
     this.ground.ship.set(f.x, g, 0, smooth(14 - h, 0, 13));
     this.dust.step(dt, { x: f.x, ground: g, h, thrust: f.thrust, storm: this.storm, touched: down && f.landed < 0.12, now });
 
-    this.navigator.visible = down && f.landed >= SHOTS.reveal;
-    if (this.navigator.visible) { const tall = this.aspect < 1, nx = f.x - (tall ? 0.6 : 6.6), nz = tall ? 12.4 : 9.2; this.navigator.position.set(nx, this.ground.at(nx, nz) - 0.03, nz); this.navigator.rotation.y = 0.28 + (this.look.reducedMotion ? 0 : 0.03 * Math.sin(now * 0.5)); const head = this.navigator.getObjectByName('head'); if (head) head.rotation.y = this.look.reducedMotion ? 0 : 0.3 * smooth(f.landed, 4, 6.5); }
+    this.door.step(down ? f.landed - SHOTS.door : -1, now, this.look.reducedMotion);
 
     this.sun.target.position.set(f.x + 3, g + 2, 5); this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunDir, 200);
     this.frameShot(f, g);
+    // Expose for the doorway in the close shot: the hull's shaded side falls darker and the light inside reads.
+    this.renderer.toneMappingExposure = down && f.landed >= SHOTS.door && f.landed < SHOTS.wide ? 0.5 : 0.92;
     this.dust.light(this.camera, f.thrust, f.x, g + Math.min(h, 60));
     this.dome.mesh.position.copy(this.camera.position);
     this.grade.uniforms.uT.value = now;
@@ -200,12 +209,12 @@ export class LandingScene3D {
   warm(x: number) {
     const g = this.look.height(x);
     this.frame({ x, y: g + 3, thrust: 1, shake: 0, t: 6, landed: -1 }, 0.016);
-    this.frame({ x, y: g, thrust: 0, shake: 0, t: 9, landed: 3 }, 0.016);
+    this.frame({ x, y: g, thrust: 0, shake: 0, t: 9, landed: 11 }, 0.016);
     this.dust.clear();
   }
 
   dispose() {
-    this.disposed = true; this.resizeObs.disconnect(); this.ground.dispose(); this.dust.dispose(); this.env?.dispose(); this.air.sky.dispose();
+    this.disposed = true; this.resizeObs.disconnect(); this.ground.dispose(); this.dust.dispose(); this.door.dispose(); this.env?.dispose(); this.air.sky.dispose();
     this.composer.passes.forEach((p) => p.dispose()); this.composer.dispose();
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const a = m.material as THREE.Material | THREE.Material[] | undefined; (Array.isArray(a) ? a : a ? [a] : []).forEach((x) => x.dispose()); });
     this.renderer.dispose(); this.renderer.domElement.remove();

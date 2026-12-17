@@ -219,4 +219,4 @@ const HERO: [number, number, number, number][] = [
   [10.9, 14.6, 0.42, 0], [16.9, 14.2, 0.36, 1], [9.9, 14.9, 0.2, 2], [17.8, 15.2, 0.2, 3], [-15, -2, 1.0, 4], [-18, 1.5, 0.5, 1], [13, -14, 1.3, 2], [19, 17, 0.5, 3], [2, 19, 0.28, 0],
 ];
 /** Keep the legs' footprints, cameras and the navigator clear: x, z, radius. */
-const CLEAR: [number, number, number][] = [[0, 0, 5.2], [14.5, 17, 1.6], [5.5, 6.6, 1.4], [-6.6, 9.2, 1.4], [-0.6, 12.4, 1.4], [15, 28, 5]];
+const CLEAR: [number, number, number][] = [[0, 0, 5.2], [14.5, 17, 1.6], [5.5, 6.6, 1.4], [15, 28, 5]];
