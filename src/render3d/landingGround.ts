@@ -28,7 +28,7 @@ function fbm(x: number, z: number, s: number, oct = 5) {
 function ridged(x: number, z: number, s: number, oct = 6) {
   let a = 0.5, t = 0, w = 1;
   for (let i = 0; i < oct; i++) {
-    const v = noise(x, z, s + i * 31); let n = 1 - Math.sqrt(v * v + 0.006); n *= n * w; w = Math.min(1, Math.max(0, n * 1.7));
+    const v = noise(x, z, s + i * 31); let n = 1 - Math.sqrt(v * v + 0.02); n *= n * w; w = Math.min(1, Math.max(0, n * 1.7));
     t += a * n; const nx = 1.6 * x + 1.2 * z; z = -1.2 * x + 1.6 * z; x = nx; a *= 0.5;
   }
   return t;
@@ -143,7 +143,7 @@ export class LandingGround {
 
   build(cx: number, sun: THREE.Vector3) {
     this.cx = cx;
-    const C = this.low ? 170 : 300, B = this.low ? 110 : 190, F = this.low ? 26 : 44, R = B + F;
+    const C = this.low ? 170 : 300, B = this.low ? 130 : 250, F = this.low ? 26 : 44, R = B + F;
     const n = (C + 1) * (R + 1), pos = new Float32Array(n * 3), bake = new Float32Array(n * 2);
     // Coarse map of the land, to find which slopes the low sun can't reach.
     const MX = 200, MZ = 130, ex = 9500, map = new Float32Array(MX * MZ);
@@ -169,7 +169,12 @@ export class LandingGround {
       }
     }
     const idx = new Uint32Array(C * R * 6); let k = 0;
-    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const a = r * (C + 1) + c, b = a + 1, d = a + C + 1, e = d + 1; idx[k++] = a; idx[k++] = b; idx[k++] = d; idx[k++] = b; idx[k++] = e; idx[k++] = d; }
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) { const a = r * (C + 1) + c, b = a + 1, d = a + C + 1, e = d + 1; 
+      // Split each quad along its flatter diagonal, so crests run along edges and the skyline has no saw teeth.
+      const Y = (q: number) => pos[q * 3 + 1];
+      if (Math.abs(Y(a) - Y(e)) < Math.abs(Y(b) - Y(d))) { idx[k++] = a; idx[k++] = b; idx[k++] = e; idx[k++] = a; idx[k++] = e; idx[k++] = d; }
+      else { idx[k++] = a; idx[k++] = b; idx[k++] = d; idx[k++] = b; idx[k++] = e; idx[k++] = d; }
+    }
     const g = this.mesh.geometry; g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aBake', new THREE.BufferAttribute(bake, 2)); g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeVertexNormals();
     this.scatter(cx);
