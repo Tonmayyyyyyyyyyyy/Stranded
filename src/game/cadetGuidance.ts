@@ -44,3 +44,6 @@ export function walkthroughFor(m: Mission): string[] {
   // locked, probe and giant scenarios. Keep those instructions authoritative.
   return [m.goal, 'Compare repeated observations and the information in the tool before committing your estimate. You can return to camp or explore another activity at any time.'];
 }
+
+/** Forecast exercises: on in Navigator and harder modes and in lessons; Cadet gets them only after saying yes. */
+export const forecastsOn = (s: Pick<GameState, 'settings' | 'tutorial'>) => s.tutorial.active || (s.settings.forecasts ?? s.settings.difficulty !== 'cadet');

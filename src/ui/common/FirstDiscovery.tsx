@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { CrewPop } from './CrewPop';
 import { useGame } from '../../game/store';
 import { discoveryProgress } from '../../game/engagement';
 import { startRun } from './widgets';
@@ -20,24 +21,36 @@ export function FirstDiscovery() {
     if (active && p.stage !== 'measure' && !document.querySelector('[aria-modal="true"]')) { heading.current?.focus({preventScroll:true}); heading.current?.scrollIntoView({block:'start'}); }
   }, [p.stage, active]);
   if (!active) return null;
+  // On the real expedition the guide talks as a crew pop-up at the bottom of the screen; Flight School keeps the full card.
+  if (s.journeyDiscovery && !s.firstDiscovery) {
+    if (s.echo.length) return null;
+    const hide = () => s.set({ journeyDiscovery: false });
+    return p.stage === 'measure'
+      ? <CrewPop name="Saquibus" title="First, measure gravity" onClose={hide}
+          text="Time about 10 full swings, then keep the reading. Set the string and read its length on the ruler first."
+          actions={<button className="btn primary small" onClick={() => focusAndReveal(document.querySelector('[aria-label="Length scale hairline in metres"]'))}>Find the ruler</button>} />
+      : <CrewPop done name="Saquibus" title="Gravity measured ✓" onClose={hide}
+          text="Send it to the Sheet when you're happy. Two or three more readings make the average more trustworthy."
+          actions={<><button className="btn primary small" onClick={() => focusAndReveal(document.querySelector('[data-send-sheet="g"]'))}>Send gravity to the Sheet</button><button className="btn small" onClick={() => s.go('hub')}>Back to camp</button></>} />;
+  }
   const words = {
-    measure: ['Make one measurement', 'Place the ruler hairline at the bob’s centre. Use a small release, start the watch at one endpoint, count full there-and-back swings, then stop at that endpoint. Calculate and keep your reading. Take your time.'],
+    measure: ['Make one measurement', 'Set the string, read its length on the ruler, release the bob and time about 10 full swings. Then keep the reading.'],
     predict: ['Ask a question you can test', 'You saved a measurement yourself. In “Try a different swing” below, choose a different string length and make a forecast. A longer string should swing more slowly.'],
     test: ['Try your prediction with the real rig', 'Measure the changed string, release the bob and time another run. Keep the new reading to compare it with your forecast. Matching endpoints and a small release still matter.'],
     reflect: ['You have evidence to think about', 'Read the comparison below. Agreement supports this prediction under these conditions; disagreement is a reason to inspect the length, timing or model. You can revise and try again.'],
   }[p.stage];
   return <section className="panel panel-pad stack first-discovery" aria-label="Your first discovery">
-    <div className="row"><CrewPortrait who={p.stage === 'measure' ? 'tomas' : 'june'} size={48} /><span className="meter-label">{p.stage === 'measure' ? 'Saquibus' : 'Freyr'} · first discovery · {s.firstDiscovery ? 'unscored practice' : 'your expedition'}</span></div>
+    <div className="row first-discovery-who"><CrewPortrait who={p.stage === 'measure' ? 'tomas' : 'june'} size={36} /><span className="meter-label">{p.stage === 'measure' ? 'Saquibus' : 'Freyr'} · first discovery{s.firstDiscovery ? ' · practice' : ''}</span></div>
     <h2 ref={heading} tabIndex={-1}>{words[0]}</h2><p>{words[1]}</p>
     <button className="btn primary guide-glow" onClick={() => focusAndReveal(document.querySelector(p.stage === 'predict' || p.stage === 'reflect' ? '[aria-label="Pendulum field trial"]' : '[aria-label="Length scale hairline in metres"]'))}>{p.stage === 'predict' ? 'Open the swing trial' : p.stage === 'reflect' ? 'Review my comparison' : 'Find the ruler'}</button>
     {p.baseline && <p className="callout tip">From your first kept baseline reading, a 1 kg payload would weigh approximately {p.baseline.value.toFixed(2)} N here. Its mass remains 1 kg. This uses your estimate of gravity; it is not an independent accuracy check. Gravity helps us understand the thrust needed to leave.</p>}
-    <details><summary>Why this matters on the journey</summary><p>The crew needs a model they can trust to plan the journey home. You have already begun the same process: handle an instrument, record evidence, make a prediction and test it. For small swings at unchanged local gravity, the period scales with the square root of length; changing length, timing endpoints or amplitude carelessly can spoil the comparison.</p></details>
+    {s.firstDiscovery && <details><summary>Why this matters on the journey</summary><p>The crew needs a model they can trust to plan the journey home: handle an instrument, record evidence, make a prediction and test it.</p></details>}
     {s.firstDiscovery ? <>
       <div className="row cruise-wrap"><button className="btn small" onClick={leaveFlightPractice}>Return to my previous screen</button><button className="btn small ghost" onClick={() => s.set({ firstDiscovery: false, screen: 'hub' })}>Explore this practice camp freely</button></div>
       <p className="faint">No deadline or required pace. Access offers larger controls, swing counting and slow practice. Your previous expedition is kept separately. If you explore freely, the menu offers a return to it. This exercise supplies no measured answers.</p>
     </> : <>
-      <p className="faint">These are real observations for this expedition. Its clock, supplies and difficulty rules still apply. Repeat independent readings to judge scatter, then enter an uncertainty before using gravity in your model. The swing trial is optional.</p>
-      <div className="row cruise-wrap"><button className="btn small" onClick={()=>s.go('hub')}>Back to camp</button><button className="btn small ghost" onClick={()=>s.set({journeyDiscovery:false})}>Continue without this guide</button></div>
+      <div className="row cruise-wrap"><button className="btn small ghost" onClick={()=>s.set({journeyDiscovery:false})}>Hide this guide</button></div>
     </>}
   </section>;
 }
+

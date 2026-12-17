@@ -23,7 +23,7 @@ export interface Accessibility {
 export const freshAccessibility = (): Accessibility => ({
   textSize: 1, comfortableText: false, highContrast: false, palette: 'standard',
   reducedMotion: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches,
-  reducedFlicker: false, largeTargets: false, captions: true, haptics: false,
+  reducedFlicker: false, largeTargets: false, captions: false, haptics: false,
   speech: false, speechVolume: .8, speechVoice: '', autoCount: false,
   steadyPointing: false, toggleHolds: false, practiceSpeed: 1, quality: 'auto',
 });

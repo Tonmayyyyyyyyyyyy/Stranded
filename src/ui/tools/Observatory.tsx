@@ -1,3 +1,5 @@
+import { ForecastOffer } from '../common/ForecastOffer';
+import { forecastsOn } from '../../game/cadetGuidance';
 import { ScienceTask } from '../common/ScienceTask';
 import { ObservationStrip } from '../common/ObservationStrip';
 import { ViewLabel } from '../common/ViewLabel';
@@ -22,9 +24,9 @@ import { ARCSEC, DAY, DEG, TAU } from '../../engine/constants';
 import { linearFit } from '../../engine/solver';
 import { eclLon, localFrame, toHorizontal, topocentric } from '../../engine/sky';
 import { starLongitude } from '../../engine/measure';
-import { angleBetween, dot, unit, type Vec3 } from '../../engine/vec';
+import { angleBetween, dot, norm, unit, type Vec3 } from '../../engine/vec';
 import { sfx, setInstrument, stopInstrument } from '../../game/audio';
-import { clock } from '../../game/clock';
+import { WARPS, clock } from '../../game/clock';
 import { ECHO } from '../../game/echo';
 import { MoonAnalysisPanel } from './MoonAnalysis';
 import { EclipseWatch, type EclipseView } from './EclipseWatch';
@@ -849,7 +851,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
       </div>}
 
       <div className="tool-side">
-        {!watching && !wideWatch && !phaseWatching && <ScienceTask step={tab === 'micro' ? 'Frame · place wires · keep' : tab === 'sky' ? 'Find · inspect · identify' : 'Observe · compare · infer'} action={tab === 'micro' ? 'Place the two wires on the visible disk edges' : mode === 'sky' ? 'Point at a light and inspect it through the telescope' : 'Compare the visible image with the reference stars'} detail={tab === 'micro' ? 'Select A or B, then drag its handle or use fine steps. The step size is a control increment, not optical accuracy.' : 'Keep original observations before drawing a conclusion.'} state={['year','track','orbit','giant','stars','moon','transit'].includes(tab) ? undefined : 'live'} />}
+        {!watching && !wideWatch && !phaseWatching && tab === 'sky' && <ScienceTask step="Sky" action={mode === 'sky' ? 'Tap a light, then look at it through the telescope' : 'Is it a disk or a point? Compare it with the stars around it'} state="live" />}
         {mode === 'scope' && tab === 'micro' && <div className="panel micrometer-controls" role="group" aria-label="Micrometer wire controls">
           <div className="row">{(['A', 'B', 'pan'] as const).map((value) => <button key={value} className="btn small" aria-pressed={wire === value} onClick={() => { chooseWire(value); sfx('detent'); }}>{value === 'pan' ? 'Pan image' : `Wire ${value}`}</button>)}</div>
           <div className="row"><button className="btn small" aria-label={sys.features.inner ? 'Decrease selected wire position' : 'Move selected wire left'} disabled={wire === 'pan'} onClick={() => { adjustWire(-1); sfx('detent'); }}>{sys.features.inner ? '− Wire' : '← Wire'}</button><button className="btn small" aria-label={sys.features.inner ? 'Increase selected wire position' : 'Move selected wire right'} disabled={wire === 'pan'} onClick={() => { adjustWire(1); sfx('detent'); }}>{sys.features.inner ? '+ Wire' : 'Wire →'}</button><select className="input" aria-label="Wire step in arcseconds" value={wireStep} onChange={(e) => setWireStep(Number(e.target.value))}><option value={1}>1″</option><option value={.1}>0.1″</option><option value={.01}>0.01″</option></select></div>
@@ -986,19 +988,20 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
         {tab === 'transit' && <TransitPanel onPoint={() => pointAt('star', 1.2)} onTracker={() => { setTab('track'); setMode('sky'); }} />}
 
         {tab === 'micro' && (
-          <div className="panel panel-pad stack">
-            <b>Filar micrometer</b>
+          <div className="panel panel-pad stack micro-main">
+            <b>Angular size</b>
             <div className="row"><button className={`btn small ${mode === 'sky' ? 'primary' : ''}`} onClick={() => setMode('sky')}>Wide sky</button><button data-tut="obs-scope-btn" className={`btn small ${mode === 'scope' ? 'primary' : ''}`} onClick={() => sel ? setMode('scope') : toast('Point at a light first')}>Telescope</button></div>
             <div className="muted" style={{ fontSize: 13 }}>
-              {sys.features.inner ? 'Frame the disk, then place the wires across the two tips of the lit limb. The wires follow the phase axis so you can measure the full diameter.' : 'Frame the whole disk first; widen the field if a limb is off-screen. Then place A and B on opposite edges.'} Drag either wire or use the fine controls. Keyboard 1/2 selects a wire, 0 pans the image, and Shift makes smaller adjustments.
+              {sys.features.inner ? 'Point at the planet, then drag the two wires onto the two tips of the lit crescent.' : 'Point at the planet, then drag wire A onto one edge of the disk and wire B onto the other.'} The edge is blurry: put each wire where the brightness falls to about half, not out at the faint glow.
             </div>
+            <span className="sr-only">Keyboard 1/2 selects a wire, 0 pans the image, and Shift makes smaller adjustments.</span>
             <button className="btn" data-tut="micro-point" onClick={() => { centrePhase(true); flag('micro-ready'); }} disabled={!s.identified}>
               Point at the blue planet
             </button>
-            <div className="stack" data-tut="obs-fov">
+            <details className="measurement-help" open={s.tutorial.active || undefined}><summary>Zoom and nudge</summary><div className="stack" data-tut="obs-fov">
               <label className="field">Field of view · {fmt(fov / ARCSEC, 1)}″<input type="range" aria-label="Telescope field of view" aria-valuetext={`${Math.pow(10, fovLog).toFixed(3)} degrees`} min={Math.log10(sys.features.inner ? .001 : .015)} max={Math.log10(4)} step={.01} value={fovLog} onChange={(e) => setFovLog(Number(e.target.value))} /></label>
               <div className="row sky-pan"><button className="btn small" aria-label="Move telescope image left" onClick={() => nudgeImage(1, 0)}>◀</button><button className="btn small" aria-label="Move telescope image up" onClick={() => nudgeImage(0, -1)}>▲</button><button className="btn small" aria-label="Move telescope image down" onClick={() => nudgeImage(0, 1)}>▼</button><button className="btn small" aria-label="Move telescope image right" onClick={() => nudgeImage(-1, 0)}>▶</button></div>
-            </div>
+            </div></details>
             <MicroReadout calip={calip} />
             <button
               data-tut="micro-log"
@@ -1027,8 +1030,10 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
                   acknowledgeObservation(s.readings, useGame.getState().readings, s.runId);
                 }
                 else s.addReading(reading);
+                const trueSize = 2 * Math.asin(Math.min(1, sysNow.target.radius / norm(topocentric(sysNow, 'target', sample.at, sysNow.site))));
+                const sizeWarn = s.tutorial.active || Math.abs(a / trueSize - 1) <= 0.2 ? '' : (a > trueSize ? 'Logged, but it looks too wide. The blur makes the disk look bigger than it is: move the wires in to where the brightness drops to half, then log again.' : 'Logged, but it looks too narrow. Move the wires out to the edges of the disk, then log again.');
                 const warn = outlierNote(a, s.readings.filter((r) => r.key === 'alpha2' && r.kept && r.id !== prior?.id).map((r) => r.value), 0.15);
-                toast(warn ? `${prior ? 'Revised' : 'Logged'} ${fmt(a / ARCSEC, 2)}″ — far from your other sightings. Check the wires.` : `${prior ? 'Sighting revised' : 'Diameter logged'}: ${fmt(a / ARCSEC, 2)}″`);
+                toast(sizeWarn || (warn ? `${prior ? 'Revised' : 'Logged'} ${fmt(a / ARCSEC, 2)}″ — far from your other sightings. Check the wires.` : `${prior ? 'Sighting revised' : 'Diameter logged'}: ${fmt(a / ARCSEC, 2)}″`));
                 sfx('shutter');
               }}
             >
@@ -1036,8 +1041,7 @@ export function Observatory({ startOnStars = false }: { startOnStars?: boolean }
             </button>
             {mode === 'scope' && sel?.kind === 'target' && s.identified ? <ObservingStatus status={diameterStatus} /> : <div className="faint">Point the telescope at the identified blue planet to measure its diameter.</div>}
             {innerDiameter?.reason && mode === 'scope' && <div className="faint">{innerDiameter.reason}</div>}
-            <div className="faint">At a paused observation time, logging again updates that sighting. New dates alone do not guarantee independent errors.</div>
-            <details className="measurement-help"><summary>Optional: diameter, distance and repeat observations</summary><p>Separate sights after the image changes can test repeatability. Re-marking the same observation time updates one reading. Shared blur, limb judgement and alignment offsets remain even with many dates. Fine wire steps improve control; they do not certify that precision.</p><p>Use the distance at the diameter’s date to infer radius. Distance uncertainty and angular uncertainty both matter; Flight School offers optional practice with their contributions.</p></details>
+            <details className="measurement-help"><summary>Optional: diameter, distance and repeat observations</summary><p>At a paused observation time, logging again updates that sighting.</p><p>Separate sights after the image changes can test repeatability. Re-marking the same observation time updates one reading. Shared blur, limb judgement and alignment offsets remain even with many dates. Fine wire steps improve control; they do not certify that precision.</p><p>Use the distance at the diameter’s date to infer radius. Distance uncertainty and angular uncertainty both matter; Flight School offers optional practice with their contributions.</p></details>
             <Formula>R₂ = d(t) · sin(α₂/2)</Formula>
             <ReadingsTable k="alpha2" render={(v) => `${fmt(v / ARCSEC, 2)}″`} />
             <SendReadings k="alpha2" tut="micro-send" />
@@ -1084,10 +1088,30 @@ function YearPanel({ canLog, reason, onLog, onPoint, locked = false, status }: {
   const [band, setBand] = useState<[number, number] | null>(null);
   const manual = hasChallenge(useGame.getState(), 'handFit');
   const analysis = analyzeYear(obs, band), { fit } = analysis, pts = analysis.points;
+  const auto = useGame((s) => !!s.yearAuto);
+  const lesson = useGame((s) => s.tutorial.active);
+  const simple = !locked && !lesson;
+  const skipDays = (days: number) => { clock.stopAt = clock.t + days * DAY; clock.pauseAtStop = true; clock.warpIndex = WARPS.length - 1; clock.paused = false; clock.emit(); };
+  const days = new Set(obs.map((o) => Math.floor(o.at / DAY))).size;
+  const span = obs.length > 1 ? (obs.at(-1)!.at - obs[0].at) / DAY : 0;
   return (
     <div className="panel panel-pad stack">
       <b>Length of the year</b>
-      {locked ? (
+      {simple && (!auto ? <>
+        <div className="muted" style={{ fontSize: 13 }}>The star slides a little against the background stars every day. One full lap is one year. ECHO can log it at every clear sunrise or sunset for you.</div>
+        <button className="btn primary guide-glow" onClick={() => useGame.setState({ yearAuto: true })}>Start the year log</button>
+      </> : <>
+        <div className="year-auto-status"><b>Year log running ✓</b><span>{days} day{days === 1 ? '' : 's'} logged · {fmt(span, 0)}-day baseline</span></div>
+        <progress max={30} value={Math.min(30, span)} aria-label="Year log baseline" />
+        <div className="muted" style={{ fontSize: 13 }}>{fit && span >= 20 ? 'Enough to estimate the year. Send it below, or let it run longer for a better value.' : 'About 30 days of baseline gives a good line. Clear skies only; you can do other work meanwhile.'}</div>
+        <div className="row cruise-wrap"><button className="btn small" onClick={() => skipDays(5)}>Skip 5 days</button><button className="btn small ghost" onClick={() => useGame.setState({ yearAuto: false })}>Stop the log</button></div>
+      </>)}
+      {simple && <details className="measurement-help"><summary>Log by hand instead</summary><div className="stack">
+        <button className="btn" data-tut="year-point" onClick={onPoint}>Point at the star (solar filter)</button>
+        <button className="btn" disabled={!canLog} onClick={onLog} data-tut="year-log">Log star position</button>
+        {status ? <ObservingStatus status={status} /> : !canLog && <div className="amber" style={{ fontSize: 13 }}>{reason}</div>}
+      </div></details>}
+      {!simple && (locked ? (
         <div className="muted" style={{ fontSize: 13 }}>
           The star never moves here — this planet keeps one face to it. But it still turns once per orbit, so the whole starry sky wheels overhead
           once a year. Log where a reference star stands (its hour angle) now and again over days or weeks: it turns 360° per year.
@@ -1097,18 +1121,18 @@ function YearPanel({ canLog, reason, onLog, onPoint, locked = false, status }: {
           At sunrise or sunset, centre the star in the telescope and log its position against the background stars. Come back days or weeks later.
           The star drifts east by 360° per year.
         </div>
-      )}
-      {!locked && (
+      ))}
+      {!simple && !locked && (
         <button className="btn" data-tut="year-point" onClick={onPoint}>
           Point at the star (solar filter)
         </button>
       )}
-      <button className="btn primary" disabled={!canLog} onClick={onLog} data-tut="year-log">
+      {!simple && <button className="btn primary" disabled={!canLog} onClick={onLog} data-tut="year-log">
         {locked ? 'Log the sky’s turn' : 'Log star position'}
-      </button>
-      {status ? <ObservingStatus status={status} /> : !canLog && <div className="amber" style={{ fontSize: 13 }}>{reason}</div>}
+      </button>}
+      {!simple && (status ? <ObservingStatus status={status} /> : !canLog && <div className="amber" style={{ fontSize: 13 }}>{reason}</div>)}
       {locked && <MeasurementSources instrument="locked-year" />}
-      <div id="year-observations" tabIndex={-1} data-tut="year-fit" className="stack">
+      {(!simple || obs.length > 0) && <div id="year-observations" tabIndex={-1} data-tut="year-fit" className="stack">
       <YearPlot analysis={analysis} manual={manual} band={band} onBand={setBand} />
       {pts.length > 0 && <>
         <div className="faint">Drag across the chart to select dates, or use these range fields. Excluded observations remain visible.</div>
@@ -1119,10 +1143,11 @@ function YearPanel({ canLog, reason, onLog, onPoint, locked = false, status }: {
       <YearFitDetails analysis={analysis} manual={manual} send />
       <details className="measurement-help"><summary>What can these dates establish?</summary><p>One date provides no time baseline. Two dates define an early line but cannot establish scatter. More separated dates can test that line; extra readings at the same instant do not provide more time coverage.</p><p>The fitted rate assumes approximately steady angular drift over the selected interval. Curvature, shared centring offsets and changing image quality can make a straight line inadequate. The shortest-turn unwrap also assumes no unobserved extra revolutions between successive dates; very long gaps can hide a turn.</p><p>Keep your observations and choose another date if the drift is small relative to your aiming uncertainty. More observations do not guarantee a narrower or more accurate result.</p></details>
       <Formula>{locked ? 'P₁ = 360° / (sky turn rate)' : 'P₁ = 360° / (daily drift)'}</Formula>
-      </div>
-      <YearInvestigation observations={obs} locked={locked} manual={manual} />
-      {!locked && <ReadingPredictionPractice kind="star" />}
-      {!locked && <StarPrediction pts={analysis.used} ready={manual ? analysis.baseline >= .5 : !!fit} fit={manual ? null : fit} />}
+      </div>}
+      {!simple && <YearInvestigation observations={obs} locked={locked} manual={manual} />}
+      {!locked && simple && fit && span >= 20 && <ForecastOffer what="the length of the year" />}
+      {!locked && forecastsOn(useGame.getState()) && <ReadingPredictionPractice kind="star" />}
+      {!locked && forecastsOn(useGame.getState()) && <StarPrediction pts={analysis.used} ready={manual ? analysis.baseline >= .5 : !!fit} fit={manual ? null : fit} />}
     </div>
   );
 }
@@ -1141,7 +1166,7 @@ function StarPrediction({ pts, fit, ready }: { pts: { x: number; y: number }[]; 
     <div className="stack">
       {latest?.missed && <p>The observing window passed without a kept sighting. You can pick another date when you have a usable drift record.</p>}
       {last?.fieldTrial && <FieldTrialResult prediction={last} />}
-      <ForecastLog kind="star" exclude={last?.fieldTrial ? last.id : undefined} />
+      {forecastsOn(useGame.getState()) && <ForecastLog kind="star" exclude={last?.fieldTrial ? last.id : undefined} />}
       {pending?.fieldTrial ? <div className="stack">
         <b>Forecast logged</b>
         <div>{fmt(pending.value, 2)}° ± {fmt(pending.sigma, 2)}° · elapsed day {pending.at}</div>
@@ -1172,6 +1197,22 @@ function TrackerPanel({ onWide, onFind }: { onWide: () => void; onFind: () => vo
   const cadence = sysT.features.locked ? DAY / 8 : currentWorld().solarDay;
   const replay = observedMotion(transformed, cadence), pts = replay.map(({ x, y }) => ({ x, y }));
   const picks = [...new Set(s.oppPicks.filter(Number.isFinite))].sort((a, b) => a - b);
+  const turns = s.turnPicks ?? [];
+  const waitingForSecondTurn = !inner && turns.length % 2 === 1;
+  const markTurn = (day: number) => {
+    const at = day * DAY;
+    if (turns.some((x) => Math.abs(x - at) < DAY / 2)) return;
+    if (!waitingForSecondTurn) { s.set({ turnPicks: [...turns, at] }); toast('Turning point marked. Now mark where it turns forward again.'); return; }
+    const first = turns.at(-1)!;
+    const [a, b] = first < at ? [first, at] : [at, first];
+    const inside = pts.filter((p) => p.x >= a / DAY && p.x <= b / DAY);
+    if (inside.length >= 2 && inside.at(-1)!.y >= inside[0].y) return toast('Between these two points the planet moves forward. Pick the two ends of the backward stretch.');
+    const opp = (a + b) / 2;
+    s.set({ turnPicks: [...turns, at], oppPicks: [...s.oppPicks, opp] });
+    toast(`Opposition ≈ day ${fmt(opp / DAY, 0)}, the middle of the backward stretch`);
+    sfx('good');
+    setTimeout(checkMissions, 0);
+  };
   const S = picks.length >= 2 && picks.at(-1)! > picks[0] ? (picks.at(-1)! - picks[0]) / (picks.length - 1) : null;
   return (
     <div className="panel panel-pad stack">
@@ -1202,7 +1243,7 @@ function TrackerPanel({ onWide, onFind }: { onWide: () => void; onFind: () => vo
       {pts.length > 1 && (
         <Chart
           series={[{ pts, color: '#6cc4ff', kind: 'dots' }]}
-          markers={picks.map((p, i) => ({ x: p / DAY, color: '#5be3a4', label: `${inner ? 'alignment' : 'opp'} ${i + 1}` }))}
+          markers={[...picks.map((p, i) => ({ x: p / DAY, color: '#5be3a4', label: `${inner ? 'alignment' : 'opposition'} ${i + 1}` })), ...(inner ? [] : turns.map((p) => ({ x: p / DAY, color: '#9aa7b8', label: '' })))]}
           cursor={cursor}
           onCursor={setCursor}
           xLabel="elapsed days"
@@ -1213,9 +1254,9 @@ function TrackerPanel({ onWide, onFind }: { onWide: () => void; onFind: () => vo
       )}
       {pts.length > 1 && (
         <div className="faint" style={{ fontSize: 12 }}>
-          Chart dates start at zero. Drag to zoom or tap a date. {inner
-            ? 'Successive alignments of the same type occur about one synodic period apart.'
-            : 'Opposition lies in the backward interval, between its two turning points. With near-circular orbits it is often close to the middle.'}
+          {inner
+            ? 'Chart dates start at zero. Drag to zoom or tap a date. Successive alignments of the same type occur about one synodic period apart.'
+            : waitingForSecondTurn ? 'Now tap where the line turns upward again, the end of the backward stretch.' : 'When the line starts going down, the planet is moving backward. Tap the day it turns down, then the day it turns up again. Opposition is the middle.'}
         </div>
       )}
       {inner && pts.length > 1 && (
@@ -1231,6 +1272,7 @@ function TrackerPanel({ onWide, onFind }: { onWide: () => void; onFind: () => vo
           <button
             className="btn primary small"
             onClick={() => {
+              if (!inner) { markTurn(cursor); setCursor(null); return; }
               if (s.oppPicks.some((at) => Math.abs(at - cursor * DAY) < 1)) return;
               s.set({ oppPicks: [...s.oppPicks, cursor * DAY] });
               setCursor(null);
@@ -1238,11 +1280,12 @@ function TrackerPanel({ onWide, onFind }: { onWide: () => void; onFind: () => vo
               setTimeout(checkMissions, 0);
             }}
           >
-            {inner ? 'Mark candidate alignment' : 'Mark opposition here'}
+            {inner ? 'Mark candidate alignment' : waitingForSecondTurn ? 'Mark where it turns forward' : 'Mark where it turns backward'}
           </button>
         </div>
       )}
       </div>
+      {waitingForSecondTurn && <div className="row between"><span>Turned backward: <span className="mono">day {fmt(turns.at(-1)! / DAY, 0)}</span></span><button className="btn small ghost" aria-label="Remove" onClick={() => s.set({ turnPicks: turns.slice(0, -1) })}>✕</button></div>}
       {picks.length > 0 && (
         <div className="stack">
           {picks.map((p, i) => (
@@ -1250,7 +1293,7 @@ function TrackerPanel({ onWide, onFind }: { onWide: () => void; onFind: () => vo
               <span>
                 {inner ? 'Candidate alignment' : 'Opposition'} {i + 1}: <span className="mono">elapsed day {fmt(p / DAY, 2)}</span>
               </span>
-              <button className="btn small ghost" onClick={() => s.set({ oppPicks: s.oppPicks.filter((x) => x !== p) })}>
+              <button className="btn small ghost" aria-label="Remove" onClick={() => s.set({ oppPicks: s.oppPicks.filter((x) => x !== p), turnPicks: inner ? s.turnPicks : (() => { const k = turns.findIndex((x, j) => j % 2 === 0 && turns[j + 1] !== undefined && Math.abs((x + turns[j + 1]) / 2 - p) < 1); return k < 0 ? turns : turns.filter((_, j) => j !== k && j !== k + 1); })() })}>
                 ✕
               </button>
             </div>
@@ -1267,7 +1310,8 @@ function TrackerPanel({ onWide, onFind }: { onWide: () => void; onFind: () => vo
         </div>
       )}
       <OutingPlanner />
-      {!inner && <><RetroInvestigation /><ForecastLog kind="retro" /><RetroPrediction pts={pts} /></>}
+      {!inner && picks.length > 0 && <ForecastOffer what="an opposition date" />}
+      {!inner && <><RetroInvestigation />{forecastsOn(s) && <><ForecastLog kind="retro" /><RetroPrediction pts={pts} /></>}</>}
     </div>
   );
 }

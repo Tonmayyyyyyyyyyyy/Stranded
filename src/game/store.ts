@@ -100,6 +100,9 @@ export interface TimedValue {
 
 export interface Settings {
   difficulty: Difficulty;
+  /** Forecast and guessing exercises. Off by default in Cadet; offered once as a pop-up. */
+  forecasts?: boolean;
+  forecastOffer?: 'done';
   survival: boolean;
   formulas: boolean;
   sound: boolean;
@@ -135,6 +138,8 @@ export interface SurvivalState {
   upgrades: string[];
   greenhouseSince: number | null;
   leak: boolean;
+  /** Day the current leak started, for the alert. */
+  leakSince?: number;
   lastDay: number;
   /** Cabin supplies paid for hops during the current expedition day. */
   hopUpkeep?: { air: number; food: number };
@@ -209,6 +214,8 @@ export interface GameState {
   readings: Reading[];
   sheet: Partial<Record<PrimaryKey, Estimate>>;
   starObs: TimedValue[]; // star longitude against background stars (rad)
+  /** Year log on autopilot: ECHO logs the star at each clear dawn or dusk. */
+  yearAuto?: boolean;
   skySightings: SkySighting[];
   relayTag: RelayTag | null;
   meteorPhotos: MeteorPhoto[];
@@ -236,6 +243,8 @@ export interface GameState {
   foldJump: { location: string; at: number } | null;
   identified: boolean;
   oppPicks: number[]; // times the player marked as oppositions
+  /** Turning points of the backward loop the player marked; each pair gives an opposition at its middle. */
+  turnPicks?: number[];
   rover: { dist: number; target: number; departAt: number; arriveAt: number; trip?: RoverTrip };
   missionsDone: string[];
   cadetHelp: { warnings: Record<string, number>; offered: string[] };
@@ -461,7 +470,7 @@ const initial = {
   adventures: freshAdventures(),
   appearance: freshAppearance(),
   memories: freshMemories(),
-  storyPreference: 'scenes' as const,
+  storyPreference: 'logs' as const,
   checkpointsUsed: 0,
   rewindsUsed: 0,
   debriefSeen: false,
@@ -495,7 +504,7 @@ export const useGame = create<GameState>()(
           appearance: get().appearance ?? freshAppearance(),
           accessibility: normalizeAccessibility(get().accessibility),
           memories: freshMemories(),
-          storyPreference: get().storyPreference ?? 'scenes',
+          storyPreference: get().storyPreference ?? 'logs',
           phase: 'prologue',
           runId: Date.now(),
           chapter,

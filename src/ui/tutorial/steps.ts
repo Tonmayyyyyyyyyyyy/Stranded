@@ -739,7 +739,7 @@ export const STEPS: TutStep[] = [
     title: 'Fit the moon’s swing',
     target: 'moon-chart obs-tab-moon',
     screen: 'observatory',
-    body: ['Open **Moon** and try **Last 20 days**, or choose dates near opposition. Inspect the swing, then open **Use this fit** to send θₘ and Pₘ with your uncertainties. The optional investigation lets you keep and compare intervals at your own pace.'],
+    body: ['Open **Moon**. Look at the swing, then send θₘ and Pₘ with your uncertainties. The optional investigation lets you keep and compare intervals at your own pace.'],
     warn: 'Start with a few weeks. The fit adjusts the swing and viewing direction locally; 50 days is this model’s limit, not a physical limit on observations.',
     done: (s) => !!s.sheet.thetaM && !!s.sheet.Pm,
     doIt: { run: doMoonFit },

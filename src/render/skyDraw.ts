@@ -20,6 +20,8 @@ export interface SkyOptions {
   starColor: RGB; // colour of the system's star
   starAngularRadius: number;
   showGround?: boolean;
+  /** Draws the land itself (camp); returning false falls back to the plain ridges. */
+  drawGround?: (P: Projector, look: { ground: RGB; horizon: RGB; zenith: RGB }, sunAltDeg: number, lighting?: SurfaceLighting) => boolean;
   showEcliptic?: boolean;
   eclipticDirs?: [number, number, number][];
   highlightTarget?: boolean;
@@ -184,7 +186,7 @@ export function drawSky(ctx: CanvasRenderingContext2D, cam: Camera, scene: Scene
   }
 
   if (o.meteors?.length) drawMeteorTrails(ctx, P, o.meteors, o.dpr);
-  if (land && o.showGround !== false) drawLandscape(ctx, P, cam, land, col.ground, col.horizon, sunAlt, o.lighting);
+  if (land && o.showGround !== false && !o.drawGround?.(P, col, sunAlt, o.lighting)) drawLandscape(ctx, P, cam, land, col.ground, col.horizon, sunAlt, o.lighting);
   return P;
 }
 
