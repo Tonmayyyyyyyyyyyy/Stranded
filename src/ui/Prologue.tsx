@@ -63,6 +63,9 @@ import { surveyLandingSites, type LandingSite } from '../engine/landingScan';
 import { LandingScan, landingSiteName } from './common/LandingScan';
 import { Blackout, COLD, ColdOpen, DayOne, drawFold } from './prologue/Cinematic';
 import { OpeningHud } from './prologue/OpeningHud';
+import { CabinHud } from './prologue/CabinHud';
+import { drawWake2D } from './prologue/wake2d';
+import { DARK, newWake, stepWake, wakeThrust, type WakeState } from '../game/wakeCabin';
 import type { PrologueScene3D } from '../render3d/PrologueScene3D';
 import type { LandingScene3D } from '../render3d/LandingScene3D';
 import { milkyWay, starCatalog } from '../engine/sky';
@@ -85,7 +88,10 @@ const lightGraphics = () => presentation.quality === 'low' || (presentation.qual
   && (window.matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency ?? 4) <= 4));
 import './prologue/cinematic.css';
 
-type Stage = 'tumble' | 'stabilize' | 'deorbit' | 'entry' | 'descent' | 'landed';
+/** The playable cabin opening is on trial: add ?opening=new to the address to play it. */
+const wantCabin = () => { try { return new URLSearchParams(location.search).get('opening') === 'new'; } catch { return false; } };
+
+type Stage = 'cabin' | 'tumble' | 'stabilize' | 'deorbit' | 'entry' | 'descent' | 'landed';
 
 const SITE_TEXT: Record<SiteKind, string> = {
   flat: 'A flat plain. Easy ground for the camp and the rover.',
@@ -168,6 +174,9 @@ interface Sim {
   result: { touch: 'clean' | 'rough' | 'rescued'; site: SiteKind } | null;
   /** Opening only: seconds into the cold open (absent once it has played). */
   cold?: number;
+  /** Opening only: the playable cabin, and then ECHO flying the burn by itself. */
+  wake?: WakeState;
+  auto?: boolean;
   /** Opening only: ECHO lines waiting for their moment, timed in stage seconds. */
   queue?: { at: number; text: string }[];
   /** Opening only: radio blackout during entry. */
@@ -274,6 +283,8 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   // Later chapters arrive by a (mostly) controlled fold: no tumble.
   const later = s.chapter > 1 && !arrival && !hop;
   const opening = !later && !arrival && !hop && !s.settings.flightPractice;
+  const cabinStart = useMemo(() => opening && wantCabin(), [opening]);
+  const cabinInput = useRef({ hold: false, call: false });
   const host3d = useRef<HTMLDivElement>(null);
   const scene3d = useRef<PrologueScene3D | null>(null);
   const descent3d = useRef<LandingScene3D | null>(null);
@@ -290,6 +301,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
           planet: scenery.planet, air: mars ? '#e39a72' : '#78b8ff', airStrength: mars ? 0.8 : 1.15,
           stars: starCatalog(sys.seed, 2600), milky: milkyWay(sys.seed), seed: sys.seed, reducedMotion, low: lightGraphics(), onLost: () => setTimeout(drop3D),
         });
+        if (sim.current.stage === 'cabin' || (cabinStart && sim.current.cold !== undefined)) scene3d.current.prepareWake();
       } catch { scene3d.current = null; }
     });
     return () => { live = false; scene3d.current?.dispose(); scene3d.current = null; };
@@ -409,7 +421,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       : recoveredControls?.line ?? 'Attitude control is down. Restarting it. Hold on.',
   );
   recoveredUi.current.line = line;
-  const [hud, setHud] = useState({ alt: 0, vs: 0, hs: 0, tilt: 0, fuel: 1, chute: 'stowed' as DescentState['chute'], site: 'rough' as SiteKind, q: 0, x: 1, heat: 0, gamma: 0, cold: sim.current.cold ?? -1, st: 0, blackout: false, timelapse: false, shake: 0, asking: -1, power: '' as '' | 'computer' | 'pods' });
+  const [hud, setHud] = useState({ alt: 0, vs: 0, hs: 0, tilt: 0, fuel: 1, chute: 'stowed' as DescentState['chute'], site: 'rough' as SiteKind, q: 0, x: 1, heat: 0, gamma: 0, cold: sim.current.cold ?? -1, st: 0, blackout: false, timelapse: false, shake: 0, asking: -1, power: '' as '' | 'computer' | 'pods', wake: { phase: 'dark' as WakeState['phase'], t: 0, pull: 0, calls: [] as number[] } });
 
   const closeScan = () => {
     setScan(null);
@@ -447,6 +459,12 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     S.cold = undefined;
     S.said.add('cold-flash');
     S.stageT = 0;
+    if (cabinStart) {
+      S.wake = newWake(); S.shake = 0; setLine('');
+      goStage('cabin');
+      setHud((h) => ({ ...h, cold: -1, wake: { phase: 'dark', t: 0, pull: 0, calls: [] } }));
+      return;
+    }
     S.shake = Math.max(S.shake, 0.3);
     setLine('Attitude control is down. Restarting it. Hold on.');
     setHud((h) => ({ ...h, cold: -1 }));
@@ -475,6 +493,18 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     sim.current.stageT = 0;
     setStage(st);
   };
+
+  /** After the cabin: the ship from outside, turning its back to the fall and burning. ECHO flies it. */
+  const startBurnShot = () => {
+    const S = sim.current;
+    S.wake = undefined; S.auto = true; S.burn = 0; S.spin = 0; S.ang = DEORBIT_RETROGRADE + 0.9; S.appliedTurn = 0;
+    setThrusters(0);
+    goStage('deorbit');
+    setLine('Turning us round. We fall backwards, then we burn.');
+    queueLines([[3.4, 'Burning.']]);
+  };
+  /** Is the deorbit burn firing, by the player's hand or ECHO's? */
+  const burning = (S: Sim) => (S.auto ? S.stage === 'deorbit' && S.burn > 0 : !!input.current.thrust);
 
   // Test hook (dev server only).
   useEffect(() => {
@@ -506,6 +536,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         asking: S.power && !S.power.picked ? S.stageT - S.power.askedAt : -1,
         power: S.power?.picked ?? '',
         shake: S.shake,
+        wake: { phase: S.wake?.phase ?? 'dark', t: S.wake?.t ?? 0, pull: S.wake?.pull ?? 0, calls: S.wake?.calls ?? [] },
       });
     }, 100);
     return () => {
@@ -707,7 +738,20 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       if (q.y < terrain.height(q.x) - 50) S.shieldDrop = null;
     }
 
-    if (S.stage === 'tumble') {
+    if (S.stage === 'cabin') {
+      const W = (S.wake ??= newWake()), before = W.t;
+      const out = stepWake(W, dt, cabinInput.current);
+      cabinInput.current.call = false;
+      out.sounds.forEach((q) => sfx(q));
+      for (const text of out.lines) setLine(text);
+      // The fault tone, once per beat of the red lamp.
+      if (W.phase === 'dark' && W.t > DARK.lamp + 1 && Math.floor((W.t - DARK.lamp) / 1.96) !== Math.floor((before - DARK.lamp) / 1.96)) sfx('tick');
+      const thrust = wakeThrust(W);
+      setThrusters(thrust * 0.7);
+      // The hull hums quietly; it comes up a little when ECHO is back.
+      setRumble(0.05 + (W.phase === 'dark' || W.phase === 'handle' ? 0 : 0.03) + 0.10 * thrust, 0.08, false);
+      if (out.done) startBurnShot();
+    } else if (S.stage === 'tumble') {
       S.ang += S.spin * dt;
       setRumble(0.15, 0.1, !opening);
       if (S.stageT > 6) {
@@ -740,6 +784,13 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       }
     } else if (S.stage === 'deorbit') {
       const angularAcceleration = 1.6;
+      if (S.auto) {
+        const k = smooth((S.stageT - 0.4) / 2.5);
+        S.ang = DEORBIT_RETROGRADE + 0.9 * (1 - k);
+        S.appliedTurn = S.stageT > 0.4 && S.stageT < 1.2 ? -0.5 : S.stageT > 2 && S.stageT < 2.8 ? 0.5 : 0;
+        if (S.stageT > 3.4) S.burn = Math.min(1, S.burn + dt / 4.4);
+        setRumble(S.burn > 0 ? 0.6 : 0.05, S.burn > 0 ? 0.35 : 0.2, false);
+      } else {
       S.appliedTurn = steering ? turn : attitudeHoldTurn(S.hold, S.ang, S.spin, angularAcceleration, DEORBIT_RETROGRADE);
       S.spin += S.appliedTurn * angularAcceleration * dt;
       if (!steering) S.spin *= Math.exp(-0.6 * dt);
@@ -755,6 +806,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       } else {
         setRumble(u.thrust ? 0.2 : 0.05, 0.2, !opening);
         if (u.thrust && !aligned) say('align', 'Not yet. Line up with the marker first.');
+      }
       }
       if (S.burn >= 1) {
         goStage('entry');
@@ -1016,8 +1068,9 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   /** Opening: which part of the score fits this moment. Presentation only. */
   function scoreCue(S: Sim): [ScoreCue, number] {
     if (S.cold !== undefined) return [S.cold < COLD.log2 ? 'transit' : S.cold < COLD.flash ? 'warning' : S.cold < COLD.title ? 'impact' : 'tumble', 0];
+    if (S.stage === 'cabin') { const q = S.wake?.phase; return [q === 'wake' || q === 'stop' ? 'resolve' : q === 'call' ? 'transit' : 'silence', 0]; }
     if (S.stage === 'tumble' || S.stage === 'stabilize') return ['tumble', 0];
-    if (S.stage === 'deorbit') return S.burn > 0 ? ['burn', input.current.thrust ? 1 : 0.4] : ['resolve', 0];
+    if (S.stage === 'deorbit') return S.burn > 0 ? ['burn', burning(S) ? 1 : 0.4] : ['resolve', 0];
     if (S.stage === 'entry') {
       const f = Math.max(0, Math.min(1, (S.alt - ENTRY_BOTTOM) / (ENTRY_TOP - ENTRY_BOTTOM)));
       const push = Math.pow(Math.sin(Math.PI * (1 - f)), 0.6);
@@ -1044,7 +1097,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     const space3d = scene3d.current && (S.stage === 'tumble' || S.stage === 'stabilize' || S.stage === 'deorbit' || S.stage === 'entry') && !(S.cold !== undefined && S.cold < COLD.flash);
     const ground3dNow = descent3d.current && (S.stage === 'descent' || S.stage === 'landed');
     const cabin3d = !!scene3d.current && S.cold !== undefined && S.cold < COLD.flash;
-    if (host3d.current) host3d.current.style.visibility = space3d || cabin3d || ground3dNow ? 'visible' : 'hidden';
+    if (host3d.current) host3d.current.style.visibility = space3d || cabin3d || ground3dNow || (S.stage === 'cabin' && scene3d.current) ? 'visible' : 'hidden';
     if (ground3dNow && scene3d.current) { scene3d.current.dispose(); scene3d.current = null; }
     if (descent3d.current) descent3d.current.renderer.domElement.style.display = ground3dNow ? '' : 'none';
     // Opening in 3D: never flash the 2D landing while the 3D one is still loading.
@@ -1055,6 +1108,12 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       setThrusters(e >= 0 && e < 3.5 ? 0.3 * Math.min(1, e * 5) * (1 - e / 3.5) ** 1.5 : 0);
     }
     if (opening && use3D && !ground3dNow && (S.stage === 'descent' || S.stage === 'landed')) { drawCloud(ctx, w, h, 1, now / 1000 + 3); return; }
+    if (S.stage === 'cabin' && S.wake) {
+      if (scene3d.current) { scene3d.current.wake(S.wake, now, controls.paused ? 0 : Math.min(0.05, dt)); ctx.clearRect(0, 0, w, h); }
+      else if (use3D) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, h); }
+      else drawWake2D(ctx, w, h, now, S.wake, scenery.planet, stars);
+      return;
+    }
     if (cabin3d) { scene3d.current!.fold(S.cold!, now, Math.min(0.05, dt)); ctx.clearRect(0, 0, w, h); return; }
     if (space3d) { draw3D(ctx, w, h, dpr, dt, now, S); return; }
     if (ground3dNow) { drawDescent3D(ctx, w, h, dt, now, S); return; }
@@ -1067,7 +1126,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   /** Thruster hiss: full on the held burn, softer through entry (the jets stay lit), a puff for attitude turns. */
   function thrusterSound(S: Sim) {
     if (controls.paused) return setThrusters(0);
-    if (S.stage === 'deorbit' && input.current.thrust) return setThrusters(1);
+    if (S.stage === 'deorbit' && burning(S)) return setThrusters(1);
     if (S.stage === 'entry') return setThrusters(0.55 * (1 - Math.max(0, Math.min(1, ((opening ? outroOf(S.alt) : 0) - 0.5) / 0.1))));
     setThrusters(S.stage !== 'tumble' && Math.abs(S.appliedTurn) > 0.05 ? 0.35 : 0);
   }
@@ -1079,7 +1138,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     const heat = S.stage === 'entry' ? Math.min(1, band * (0.45 + S.heat / 140)) : 0;
     const at = scene3d.current!.frame({
       stage: S.stage as 'tumble' | 'stabilize' | 'deorbit' | 'entry', ang: S.ang, gamma: S.gamma, heat, alt01: f,
-      thrust: S.stage === 'deorbit' && input.current.thrust ? 1 : 0, rcs: controls.paused ? 0 : S.appliedTurn,
+      thrust: S.stage === 'deorbit' && burning(S) ? 1 : 0, rcs: controls.paused ? 0 : S.appliedTurn,
       shake: S.shake, timelapse: S.stage === 'entry' && S.stageT < 4.5, stageT: S.stageT, now,
       outro: opening && S.stage === 'entry' ? outroOf(S.alt) : 0,
     }, Math.min(0.05, dt));
@@ -1094,7 +1153,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       vg.addColorStop(0, 'rgba(255,40,60,0)'); vg.addColorStop(1, `rgba(255,40,60,${a})`);
       ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
     }
-    if (S.stage !== 'deorbit' || !at) return;
+    if (S.stage !== 'deorbit' || !at || S.auto) return;
     const sx = at.x * w, sy = at.y * h, r = Math.min(150 * dpr, w * 0.28, h * 0.36);
     ctx.lineWidth = 2 * dpr; ctx.strokeStyle = '#5be3a4';
     ctx.beginPath(); ctx.arc(sx - r, sy, 14 * dpr, 0, Math.PI * 2); ctx.stroke();
@@ -1205,7 +1264,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     const sy = scene.y + scene.height*.48;
     const size = Math.min(70*dpr,scene.width*.18,scene.height*.25);
     // Markers for the deorbit burn.
-    if (S.stage === 'deorbit') {
+    if (S.stage === 'deorbit' && !S.auto) {
       const r = Math.min(130*dpr,scene.width*.3,scene.height*.45);
       ctx.lineWidth = 2 * dpr;
       ctx.strokeStyle = '#5be3a4';
@@ -1235,7 +1294,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     thrusterSound(S);
     drawStarship(ctx, sx, sy, S.ang, size, {
       now,
-      thrust: S.stage === 'deorbit' && input.current.thrust ? 1 : 0,
+      thrust: S.stage === 'deorbit' && burning(S) ? 1 : 0,
       rcs: S.stage === 'tumble' || controls.paused ? 0 : S.appliedTurn,
       shield: true,
       lighting:sceneLighting, ambientDensity:0,
@@ -1713,9 +1772,11 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
   }
 
   const waypointRange = waypoint === null ? null : waypoint.x - sim.current.d.x;
-  const STAGE_LABEL: Record<Stage, string> = { tumble: 'Fold exit', stabilize: 'Stop the spin', deorbit: 'Deorbit burn', entry: 'Entry', descent: 'Descent', landed: 'Landed' };
+  const STAGE_LABEL: Record<Stage, string> = { cabin: 'Cabin', tumble: 'Fold exit', stabilize: 'Stop the spin', deorbit: 'Deorbit burn', entry: 'Entry', descent: 'Descent', landed: 'Landed' };
   const flightStage = STAGE_LABEL[stage];
   const coldOn = opening && hud.cold >= 0;
+  const inCabin = stage === 'cabin';
+  const echoFlies = stage === 'deorbit' && !!sim.current.auto; // the burn shot: nothing to steer
   const aftermath = opening && stage === 'landed' && hud.st < after().panel;
   // Once the shield separates there is nothing left to steer; the controls step aside for the shot.
   const entryOutro = opening && stage === 'entry' && outroOf(sim.current.alt) >= 0.25;
@@ -1765,10 +1826,13 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     <div ref={deck} className={`screen prologue flight-screen${opening ? ' opening' : ''}`} role="region" aria-label="Landing flight" tabIndex={-1}>
       {use3D && <div ref={host3d} className="scene3d" aria-hidden="true" />}
       <CanvasView draw={draw} transparent={use3D} />
-      <div className={`flight-caption-slot${coldOn ? ' cold-hidden' : ''}`} data-feedback-slot role="region" aria-label="Flight feedback" tabIndex={0} />
+      <div className={`flight-caption-slot${coldOn || inCabin ? ' cold-hidden' : ''}`} data-feedback-slot role="region" aria-label="Flight feedback" tabIndex={0} />
       {!opening && <div className="flight-view-label">{stage==='landed'?'Touchdown · local terrain':'Live flight · external guidance view · craft enlarged'}</div>}
       {coldOn && <ColdOpen t={hud.cold} onSkip={endCold} reducedMotion={reducedMotion} />}
-      {opening && controls.paused && (coldOn || stage === 'landed') && (
+      {inCabin && !coldOn && <CabinHud phase={hud.wake.phase} t={hud.wake.t} pull={hud.wake.pull} calls={hud.wake.calls.length} gaps={hud.wake.calls.slice(1).map((c, i) => c - hud.wake.calls[i])}
+        line={line} paused={controls.paused} toggleHolds={s.accessibility.toggleHolds}
+        onHold={(on) => { cabinInput.current.hold = on; }} onCall={() => { cabinInput.current.call = true; }} onSkip={startBurnShot} onPause={() => controls.pause(true)} />}
+      {opening && controls.paused && (coldOn || stage === 'cabin' || stage === 'landed') && (
         <div className="opening-paused panel" role="dialog" aria-label="Paused">
           <span className="meter-label">Paused</span>
           <button className="btn primary" autoFocus onClick={() => controls.pause(false)}>▶ Resume</button>
@@ -1820,7 +1884,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         {opening&&<button className="btn" onClick={()=>{close();openScan();}}>Scan landing terrain</button>}
       </>}
       </FlightReadings>}
-      {stage !== 'landed' && !coldOn && <FlightToolbar title={hop ? 'Surface hop' : arrival ? (sys.features.real ? 'Earth landing' : 'Destination landing') : mars ? 'Mars arrival' : 'Arrival'}
+      {stage !== 'landed' && !coldOn && !inCabin && <FlightToolbar title={hop ? 'Surface hop' : arrival ? (sys.features.real ? 'Earth landing' : 'Destination landing') : mars ? 'Mars arrival' : 'Arrival'}
         status={flightStatus} controls={controls} phase={stage}
         tools={<>
           {arrival && stage === 'descent' && s.outcome?.approach?.pad && <div className="flight-waypoint" aria-label="Selected destination pad">
@@ -1849,7 +1913,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         </>}
         {(stage==='deorbit'||stage==='descent')&&<details><summary>Steering menu and terminology</summary><AttitudeGuide descent={stage==='descent'}/></details>}
       </FlightToolbar>}
-      {!coldOn && <div className={`prologue-echo panel ${opening ? 'echo-cine' : ''}`} role="region" aria-live="polite" aria-label="Flight instructions" tabIndex={0} data-flight-reading>
+      {!coldOn && !inCabin && <div className={`prologue-echo panel ${opening ? 'echo-cine' : ''}`} role="region" aria-live="polite" aria-label="Flight instructions" tabIndex={0} data-flight-reading>
         <span className="mono blue" style={{ fontSize: 11, letterSpacing: '0.14em' }}>
           ECHO
         </span>
@@ -1954,7 +2018,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
         </div>
       )}
 
-      {opening && !coldOn && stage !== 'descent' && !(stage === 'entry' && hud.st < 4.5) && !entryOutro && <OpeningHud stage={stage}
+      {opening && !coldOn && !inCabin && !echoFlies && stage !== 'descent' && !(stage === 'entry' && hud.st < 4.5) && !entryOutro && <OpeningHud stage={stage}
         spin={sim.current.spin / DEG} alignErr={angleDifference(DEORBIT_RETROGRADE, sim.current.ang) / DEG}
         aligned={Math.abs(angleDifference(DEORBIT_RETROGRADE, sim.current.ang)) < (assist ? 20 : 12) * DEG} burn={hud.x}
         gamma={hud.gamma} corridor={CORRIDOR} heat={hud.heat} altKm={sim.current.alt / 1000}
@@ -1966,7 +2030,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
               <option value="off">Off</option><option value="kill-rotation">Kill spin</option>
               <option value="retrograde" disabled={!!retrogradeTarget?.issue && attitude.hold !== 'retrograde'}>Retrograde</option>
             </select></label>) : undefined} />}
-      {(stage === 'stabilize' || stage === 'deorbit' || (stage === 'entry' && !entryOutro) || (stage === 'descent' && !opening)) && (
+      {(stage === 'stabilize' || (stage === 'deorbit' && !echoFlies) || (stage === 'entry' && !entryOutro) || (stage === 'descent' && !opening)) && (
         <div className="prologue-controls">
           <div className="row" style={{ gap: 10 }}>
             <FlightButton label={stage==='entry'?'Shallower path':'Rotate left'} action="left" icon="↶" shortcut="← A" controls={controls} />

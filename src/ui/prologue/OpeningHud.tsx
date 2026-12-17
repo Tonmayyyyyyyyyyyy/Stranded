@@ -4,7 +4,7 @@
 // changes it.
 import type { ReactNode } from 'react';
 
-type Stage = 'tumble' | 'stabilize' | 'deorbit' | 'entry' | 'descent' | 'landed';
+type Stage = 'cabin' | 'tumble' | 'stabilize' | 'deorbit' | 'entry' | 'descent' | 'landed';
 
 export interface OpeningHudProps {
   stage: Stage;

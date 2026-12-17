@@ -28,4 +28,6 @@ SHA-256:
 
 The low sun in this scene is staged for the shot. It does not follow the star's real altitude at the landing site, and nothing in the scene is a measurement. The shadow in the doorway is the navigator: the four crew are in cryo at touchdown. It is an outline drawn in code (`landingDoor.ts`).
 
+`src/assets/cabin/` holds the waking-cabin scene. `scripts/make_cabin_textures.py` makes the pod wall, its relief and the glass from `cabin-interior.webp`, and `crew-asleep.webp` from four paintings of the sleeping crew supplied by Tonmay (the paintings themselves are not in the repository; their faces are darkened in the runtime file). The metal and padding textures for the window side are cut from the same cabin painting.
+
 The cabin, fold, planet, clouds, air, entry plasma and galaxy band in the opening are also made in code (`foldCabin.ts`, `spacePlanet.ts`, `PrologueScene3D.ts`). Stars and the Milky Way come from the system's own catalogue, so they match the sky the player later observes. The planet's relief and craters are illustrative.

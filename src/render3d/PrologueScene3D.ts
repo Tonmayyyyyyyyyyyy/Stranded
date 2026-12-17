@@ -12,6 +12,9 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import type { CatalogStar } from '../engine/sky';
 import { GRADE, makePlume } from './filmLook';
 import { FoldCabin } from './foldCabin';
+import { WakePods } from './wakePods';
+import { WakeWindow } from './wakeWindow';
+import { wrap, type WakeState } from '../game/wakeCabin';
 import { galaxySky, R, SpacePlanet } from './spacePlanet';
 
 export interface SceneLook {
@@ -59,6 +62,7 @@ float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix
 float wrapN(float a, float n, float z){ float x = a*n, i = floor(x); return mix(vn(vec2(mod(i,n),z)), vn(vec2(mod(i+1.,n),z)), smoothstep(0.,1.,fract(x))); }
 `;
 
+const UP = new THREE.Vector3(0, 1, 0);
 interface Spark { p: THREE.Vector3; v: THREE.Vector3; life: number; max: number }
 
 /** Bright grains drawn as short lines along their own motion. */
@@ -82,6 +86,7 @@ export class PrologueScene3D {
   private camera = new THREE.PerspectiveCamera(38, 1, 0.5, 70000);
   private composer: EffectComposer; private render: RenderPass; private bloom: UnrealBloomPass; private grade: ShaderPass;
   private cabin: FoldCabin | null = new FoldCabin();
+  private wakePods: WakePods | null = null; private wakeWindow: WakeWindow | null = null; private inside: RenderPass | null = null; private space = new THREE.PerspectiveCamera(61, 1.78, 0.5, 70000);
   private planet: SpacePlanet; private galaxy: ReturnType<typeof galaxySky>; private stars: THREE.Points;
   private sunLight: THREE.DirectionalLight; private bounce: THREE.DirectionalLight; private sunGlare: THREE.Mesh; private haze = new THREE.Color();
   private ship = new THREE.Group(); // positioned and turned by the flight
@@ -214,13 +219,40 @@ export class PrologueScene3D {
     this.renderer.setSize(w, h, false); this.composer.setSize(w, h); this.camera.aspect = w / h;
     // Keep the ship a similar size on tall phones.
     this.camera.fov = w / h < 0.8 ? 52 : 38; this.narrow = w / h < 0.8 ? 1.75 : 1; this.camera.updateProjectionMatrix();
-    (this.sunGlare.material as THREE.ShaderMaterial).uniforms.uAspect.value = w / h; this.cabin?.resize(w / h);
+    (this.sunGlare.material as THREE.ShaderMaterial).uniforms.uAspect.value = w / h; this.cabin?.resize(w / h); this.wakePods?.resize(w / h); this.wakeWindow?.resize(w / h); this.space.aspect = w / h;
   }
 
   /** Cold open: the cabin window during the fold. `t` is seconds into it. */
   fold(t: number, now: number, dt: number) {
     if (!this.cabin) return; this.cabin.frame(t, now / 1000, this.look.reducedMotion);
     this.render.scene = this.cabin.scene; this.render.camera = this.cabin.camera; this.bloom.strength = 0.42; this.bloom.threshold = 0.85; this.grade.uniforms.uT.value = now / 1000; this.composer.render(dt);
+  }
+
+  /** Loads and compiles the dark cabin ahead of time, so the cut to it is clean. */
+  prepareWake() {
+    if (this.wakePods || this.disposed) return;
+    const load = new THREE.TextureLoader(), r = this.renderer; this.wakePods = new WakePods(load); this.wakeWindow = new WakeWindow(r, load, this.look.low);
+    this.inside = new RenderPass(this.wakeWindow.scene, this.wakeWindow.camera); this.inside.clear = false; this.inside.clearDepth = true; this.inside.enabled = false; this.composer.insertPass(this.inside, 1);
+    this.resize(); void r.compileAsync(this.wakePods.scene, this.wakePods.camera).catch(() => {}); void r.compileAsync(this.wakeWindow.scene, this.wakeWindow.camera).catch(() => {});
+  }
+
+  /** The dead cabin: the pods first, then the window with the real planet turning past it. */
+  wake(w: WakeState, now: number, dt: number) {
+    this.prepareWake(); if (this.cabin) { this.cabin.dispose(); this.cabin = null; }
+    const pods = this.wakePods!, win = this.wakeWindow!, t = now / 1000, rm = this.look.reducedMotion, dark = w.phase === 'dark';
+    this.inside!.enabled = !dark; this.grade.uniforms.uT.value = t; this.bloom.strength = dark ? 0.34 : 0.26; this.bloom.threshold = dark ? 0.75 : 1.0;
+    if (dark) { pods.frame(w.t, w.turn, t, rm); this.render.scene = pods.scene; this.render.camera = pods.camera; this.composer.render(dt); return; }
+    win.frame(w, t, dt, rm);
+    // Outside: the same eye, carried round by the ship. At zero turn it looks down and ahead at the lit ground.
+    const c = this.space, turn = new THREE.Quaternion().setFromAxisAngle(UP, wrap(w.turn)), rest = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.66, 0, 0.42, 'YXZ'));
+    c.position.set(0, 0, 0); c.quaternion.copy(rest).multiply(turn).multiply(win.camera.quaternion); c.fov = win.camera.fov; c.updateProjectionMatrix(); c.updateMatrixWorld();
+    this.ship.visible = this.sunGlare.visible = this.sparks.obj.visible = this.debris.obj.visible = false; this.planet.place(620, -1300, t * 0.0035, t * 0.0012);
+    (this.stars.material as THREE.ShaderMaterial).uniforms.uFade.value = 1; this.galaxy.mat.uniforms.uFade.value = 0.3; this.galaxy.mesh.position.set(0, 0, 0);
+    this.render.scene = this.scene; this.render.camera = c; this.composer.render(dt);
+  }
+  private endWake() {
+    if (this.inside) { this.composer.removePass(this.inside); this.inside.dispose(); this.inside = null; } this.wakePods?.dispose(); this.wakeWindow?.dispose(); this.wakePods = this.wakeWindow = null;
+    this.render.scene = this.scene; this.render.camera = this.camera; this.bloom.threshold = 1.1; this.ship.visible = this.sparks.obj.visible = this.debris.obj.visible = true; this.debris.data = [];
   }
 
   /** Fold-exit debris: a burst of glowing fragments from the hull. */
@@ -233,6 +265,7 @@ export class PrologueScene3D {
   frame(f: FrameIn, dt: number): { x: number; y: number } {
     const t = f.now / 1000, rm = this.look.reducedMotion;
     if (this.cabin) { this.cabin.dispose(); this.cabin = null; this.render.scene = this.scene; this.render.camera = this.camera; this.bloom.threshold = 1.1; }
+    if (this.wakePods && f.stage !== 'tumble') this.endWake();
     // --- ship attitude: canvas angle (clockwise) -> rotation about the view axis.
     const entry = f.stage === 'entry';
     let roll = -f.ang;
@@ -336,7 +369,7 @@ export class PrologueScene3D {
   dispose() {
     this.disposed = true;
     this.resizeObs.disconnect();
-    this.cabin?.dispose(); this.planet.dispose(); this.env?.dispose(); this.composer.passes.forEach((q) => q.dispose()); this.composer.dispose();
+    this.cabin?.dispose(); this.wakePods?.dispose(); this.wakeWindow?.dispose(); this.planet.dispose(); this.env?.dispose(); this.composer.passes.forEach((q) => q.dispose()); this.composer.dispose();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
