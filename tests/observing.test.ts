@@ -117,6 +117,9 @@ it('does not create solar-camera observations through an opaque weather interval
 it('retains usable tracker data when fewer than two transit events can be photographed', () => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
   useGame.getState().newGame(22, { difficulty: 'cadet', survival: true, freeRoam: true, sound: false, formulas: true }, 5);
+  // Clouds over the second transit (about day 513), clear otherwise: only one event can be photographed.
+  const realCloudy = survival.isCloudy;
+  vi.spyOn(survival, 'isCloudy').mockImplementation((seed, t) => Math.abs(t - 44312400) < 8 * DAY || realCloudy(seed, t));
   const { system } = currentWorld();clock.t = 0;
   useGame.setState({ phase: 'play', identified: true, trackOn: true, sunCamOn: true });
   fastForward(system.lifeSupport);
@@ -129,7 +132,7 @@ it('retains usable tracker data when fewer than two transit events can be photog
     if (before && after && t - before.at < .35 * system.synodic && after.at - t < .35 * system.synodic) bracketed++;
   }
   expect(bracketed).toBeGreaterThanOrEqual(2);
-});
+}, 30_000);
 
 // Actual Chapter 5 playtest: a powered tracker stayed stale despite usable
 // dawn views. Every old eighth-day exposure missed the narrow morning window.

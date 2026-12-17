@@ -221,3 +221,19 @@ Keep the current rule (ECHO takes over, the run continues as assisted). The line
 5. 3D entry effects and the shield separation.
 6. 3D descent terrain, with an automated check that it matches the physics profile.
 7. Low-end fallback, then play-through on phone and laptop.
+
+## Waking cabin (17 December 2026)
+
+This is now the opening. It replaces beats 1 to 3 (tumble, stabilize, deorbit); everything from entry on is unchanged. Adding `?opening=old` to the address brings back the earlier version.
+
+| Beat | Player does |
+|---|---|
+| The dark | nothing: planet light crosses the four pods, and pod 1's lamp turns red |
+| Restart | holds the handle until ECHO comes back |
+| Be my eyes | calls each time the planet fills the window (three calls, two turns) |
+| Stopped | nothing: ECHO fires the jets using the player's timing |
+| Burn | nothing: the ship from outside, ECHO flying |
+
+ECHO takes the turn time as (last call − first call) / 2. A steady reaction delay cancels, so calling late every time still gives the right spin; uneven calls leave a little spin, which ECHO then corrects. It is the same idea as timing a pendulum over several swings. A missed pass restarts the count. Nothing can fail, and the scene finishes by itself if nobody plays. Rules are in `src/game/wakeCabin.ts`.
+
+The crew are seen asleep behind misted glass with their faces in shadow, which replaces the "their pods, not their faces" rule above for this scene.

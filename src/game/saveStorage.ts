@@ -96,7 +96,7 @@ export function parseSave(text: string): StorageValue<Record<string, unknown>> {
     if (ascent && (!ascent.state || ['r','th','vr','vt','pitch','dv','t'].some(k => !Number.isFinite(ascent.state[k])) || ascent.state.r <= 0 || ascent.state.dv < 0 || ascent.state.t < 0)) throw new Error('Invalid ascent snapshot.');
     for (const key of ['prologue','landing']) {
       const f = s.runtimeSnapshots[key];
-      if (f && (!f.d || !Array.isArray(f.said) || ['x','y','vx','vy','fuel','t'].some(k => !Number.isFinite(f.d[k])) || f.d.fuel < 0 || !['tumble','stabilize','deorbit','entry','descent','landed'].includes(f.stage))) throw new Error('Invalid landing snapshot.');
+      if (f && (!f.d || !Array.isArray(f.said) || ['x','y','vx','vy','fuel','t'].some(k => !Number.isFinite(f.d[k])) || f.d.fuel < 0 || !['cabin','tumble','stabilize','deorbit','entry','descent','landed'].includes(f.stage))) throw new Error('Invalid landing snapshot.');
     }
   }
   return value;

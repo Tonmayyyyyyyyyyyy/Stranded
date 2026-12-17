@@ -68,8 +68,15 @@ export function SendToSheet({ k, value, at, spread, modelContribution = 0, label
   const info = QUANTITY_INFO[k];
   const current = useGame((s) => s.sheet[k]);
   const setSheet = useGame((s) => s.setSheet);
-  const [err, setErr] = useState('');
   const mode = useMode();
+  // ECHO fills in a sensible error bar: the scatter of repeats (or 2% for a single reading) plus any shared
+  // condition term. The player can still change it; an untouched box follows new readings.
+  const suggested = value === null || !Number.isFinite(value) ? null
+    : Math.hypot(spread !== undefined && Number.isFinite(spread) && spread > 0 ? spread : 0.02 * Math.abs(value), modelContribution);
+  const suggestText = suggested === null ? '' : String(Number(sig(toDisplay(k, suggested), 2)));
+  const [typed, setTyped] = useState<string | null>(null);
+  const err = typed ?? suggestText;
+  const setErr = (v: string) => setTyped(v);
   if (value === null || !Number.isFinite(value)) return null;
   const errNum = Number(err);
   const ok = err !== '' && Number.isFinite(errNum) && errNum > 0 && fromDisplay(k, errNum) >= modelContribution;
@@ -88,17 +95,14 @@ export function SendToSheet({ k, value, at, spread, modelContribution = 0, label
         </div>
       </div>
       {DATED_QUANTITIES.includes(k) && <ObservationDate at={at} label="Sending observation" />}
-      {mode.sanity && spread !== undefined && Number.isFinite(spread) && spread > 0 && (
-        <div className="muted" style={{ fontSize: 12 }}>
-          {spreadLabel ?? 'Scatter-based standard error, assuming independent repeats'}: ±{sig(toDisplay(k, spread), 2)} {info.unit}. Allow separately for shared calibration and other systematic errors.
-        </div>
-      )}
-      {modelContribution > 0 && <div className="stack">
-        <div className="muted" style={{ fontSize: 12 }}>Shared condition-model contribution: ±{sig(toDisplay(k, modelContribution), 4)} {info.unit}. Include at least this much; repeats do not average it away. Allow separately for other shared errors.</div>
-        <button className="btn small ghost" onClick={() => setErr(String(Math.ceil(toDisplay(k, Math.hypot(Number.isFinite(spread) ? spread! : 0, modelContribution)) * 1e6) / 1e6))}>Use scatter + model estimate</button>
-      </div>}
+      <div className="faint" style={{ fontSize: 12 }}>{typed === null ? 'ECHO filled in the ± from your readings. Change it if you know better.' : <button type="button" className="btn link" onClick={() => setTyped(null)}>Use ECHO's ± again</button>}</div>
+      {mode.sanity && (spreadLabel || modelContribution > 0) && <details className="sheet-err-details"><summary>How the ± is worked out</summary>
+        {spread !== undefined && Number.isFinite(spread) && spread > 0 && <p className="muted">{spreadLabel ?? 'Spread of your repeats'}: ±{sig(toDisplay(k, spread), 2)} {info.unit}.</p>}
+        {modelContribution > 0 && <p className="muted">Shared condition term: ±{sig(toDisplay(k, modelContribution), 4)} {info.unit}. Repeats don't average it away, so the ± must be at least this.</p>}
+      </details>}
       <button
         className="btn primary"
+        data-send-sheet={k}
         disabled={!ok}
         onClick={() => {
           setSheet(k, { value, sigma: fromDisplay(k, errNum), at });
@@ -135,8 +139,7 @@ export function SendReadings({ k, tut }: { k: PrimaryKey; tut?: string }) {
       </div>
       {st.revisions > 0 && <div className="faint">{st.revisions} earlier kept mark/timing revision(s) remain in the log. Only the latest kept version of each recorded exposure, pair or release enters this average.</div>}
       {st.invalid > 0 && <div className="amber">{st.invalid} nonfinite kept reading(s) cannot enter this average. Check the log.</div>}
-      {st.n > 1 && <div className="faint">Repeated observations must describe the same stable quantity to be averaged. Different timestamps do not establish independence, and repeating a shared calibration error does not reduce it.</div>}
-      {treatments.size > 1 && <div className="muted" style={{ fontSize: 12 }}>These kept readings mix treatments or protection. Check their conditions and compatibility before averaging; use the include/exclude controls to choose the observations supporting your estimate.</div>}
+      {treatments.size > 1 && <div className="muted" style={{ fontSize: 12 }}>Some readings were taken with different settings. Untick any that don't belong before sending.</div>}
       <SendToSheet k={k} value={st.mean} at={st.at} spread={st.n > 1 ? st.se : undefined} modelContribution={conditionUncertainty(readings.filter((r) => r.key === k))} />
     </div>
   );
@@ -148,7 +151,7 @@ function DatedAngularSender({k,tut}:{k:PrimaryKey;tut?:string}) {
   const kept=readings.filter(r=>r.key===k&&r.kept&&Number.isFinite(r.value)&&r.value>0);
   const chosen=kept.find(r=>r.id===selected)??kept.at(-1);
   if(!chosen)return null;
-  return <div className="stack" data-tut={tut}><label className="field">Angular observation<select className="input" aria-label={`${QUANTITY_INFO[k].symbol} observation`} value={chosen.id} onChange={e=>setSelected(e.target.value)}>{kept.map((r,i)=><option key={r.id} value={r.id}>#{i+1} · {observationDay(r.at)} · {sig(toDisplay(k,r.value),5)} {QUANTITY_INFO[k].unit}</option>)}</select></label><p className="faint">Send one dated exposure. Angular size changes as distance changes, so observations from different dates are not averaged. Compare repeats in the log and state the uncertainty for this selected observation.</p><SendToSheet key={chosen.id} k={k} value={chosen.value} at={chosen.at}/></div>;
+  return <div className="stack" data-tut={tut}><label className="field">Angular observation<select className="input" aria-label={`${QUANTITY_INFO[k].symbol} observation`} value={chosen.id} onChange={e=>setSelected(e.target.value)}>{kept.map((r,i)=><option key={r.id} value={r.id}>#{i+1} · {observationDay(r.at)} · {sig(toDisplay(k,r.value),5)} {QUANTITY_INFO[k].unit}</option>)}</select></label><p className="faint">Pick one image to send. Size changes with distance, so dates aren't averaged.</p><SendToSheet key={chosen.id} k={k} value={chosen.value} at={chosen.at}/></div>;
 }
 
 /** Distances from different dates describe different geometry, not repeat noise. */

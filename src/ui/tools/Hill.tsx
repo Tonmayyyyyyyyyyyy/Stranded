@@ -1,5 +1,4 @@
 import { presentation } from '../../game/accessibility';
-import { ScienceTask } from '../common/ScienceTask';
 import { presentationNow } from '../../game/presentationPause';
 import { focusAndReveal } from '../common/focus';
 import { RadiusCrossCheck } from '../common/RadiusCrossCheck';
@@ -237,78 +236,18 @@ export function Hill() {
             <button className="btn small" aria-label="Lower instrument" disabled={!!moving} onClick={() => nudge(-res)}>
               ▼
             </button>
-            <button className="btn small amber" disabled={!!moving} onClick={brace}>
+            <button className="btn small" disabled={!!moving} onClick={brace}>
               Brace (4 s)
             </button>
             <button className="btn small primary" disabled={!!moving || (treatment === 'manual' && !manualValid)} onClick={read}>
               Read angle
             </button>
           </div>
-          <div className="faint hill-key-help">Arrows: fine aim · Shift: coarse · + / −: zoom · Space: brace · Enter: read</div>
+          <div className="sr-only hill-key-help">Arrows: fine aim · Shift: coarse · + / −: zoom · Space: brace · Enter: read</div>
         </section>
       </div>
       <div className="tool-side">
         <ToolHeader practice="radius" practiceKey="R1" title="The hill" sub="Measure how far the horizon dips below level. The dip depends on your height and the planet’s radius." />
-        <ScienceTask step={moving ? 'Travel' : 'Aim · brace · read'} action={moving ? `Reach ${stations[moving.to].name}` : 'Align the reticle with the visible horizon'} detail="The field shows the apparent horizon. Bracing steadies your hand; it does not remove refraction." state="live" />
-        <div className="science-hill-context"><svg viewBox="0 0 76 46" aria-hidden="true"><path d="M2 40 20 29 31 31 51 8 74 40" fill="#344550" stroke="#859ca5" /><path d="M50 7v13m-5-8h11M47 20l-5 18m10-18 7 18" stroke="#c9d3d6" fill="none" /></svg><span>{stations[at].name} · eye {fmt(h,1)} m above camp<br/>Elevation view · field {fmt(4/zoom,2)}° high</span></div>
-        {shadowAvailable(sys) && <button className="btn small" onClick={() => s.go('gnomon')}>Alternative: two-site noon shadows</button>}
-        <div className="panel panel-pad stack" aria-label="Horizon conditions">
-          <b>Air and refraction</b>
-          <div className="muted" style={{ fontSize: 13 }}>{legacyCompensated ? 'Legacy compensated sight: this saved expedition removes episodic humidity before displaying the angle. Uncompensated angles are unavailable.' : humidity > 0 ? '🌫 Damp air episode: the distant horizon shimmers.' : 'No episodic damp-air signal. Persistent atmospheric layering may still refract the horizon.'}</div>
-          <label className="field">Angle treatment<select className="input" value={treatment} onChange={(e) => setTreatment(e.target.value as typeof treatment)}>
-            <option value="raw">Keep the displayed angle</option>
-            {autoAvailable && <option value="auto">ECHO humidity compensation</option>}
-            <option value="manual">Use my refraction estimate</option>
-          </select></label>
-          {treatment === 'auto' && <div className="muted" style={{ fontSize: 12 }}>ECHO uses the local air probe during damp episodes, preserving the apparent angle and labeling its calculation. The calibration covers episodic humidity; persistent thick-air layering needs an independent check.</div>}
-          {treatment === 'manual' && <>
-            <div className="row"><label className="field">Your refraction k<input className="input" inputMode="decimal" value={estimateK} onChange={(e) => { setEstimateK(e.target.value); setSampleAt(null); }} /></label>
-              <label className="field">± uncertainty in k<input className="input" inputMode="decimal" value={sigmaK} onChange={(e) => { setSigmaK(e.target.value); setSampleAt(null); }} /></label></div>
-            <button className="btn small" onClick={() => { const c = humidityCalibration(s, clock.t); setEstimateK(c.k.toFixed(3)); setSigmaK(c.sigmaK.toFixed(3)); setSampleAt(clock.t); }}>Sample local air</button>
-            {sampleAt !== null && <div className="faint" style={{ fontSize: 12 }}>Local sample: expedition day {(sampleAt / 86400 + 1).toFixed(3)}. Re-sample if conditions change. It estimates episodic humidity, not the whole atmosphere.</div>}
-            {!manualValid && <div className="muted" style={{ fontSize: 12 }}>Use 0 ≤ k ≤ 0.85 and a positive uncertainty, with k + uncertainty below 0.95.</div>}
-          </>}
-          <details className="measurement-help"><summary>Conditions and methods</summary>
-            <p>Optional Sharp Eye recognition gives 15 base points once for a deliberately aimed horizon investigation: compare damp/drier sightings at the same station, height and aiming setup, or complete the horizon and paired noon-shadow methods. Raw angles must be recorded; assistance may be labelled. Keeping or rejecting a reading, saving a field note and finding a particular discrepancy do not earn extra credit.</p>
-            <p>Recheck after a damp spell passes. Bracing reduces hand sway; a higher station gives a larger dip and reduces relative aiming error. Neither removes persistent refraction. Time and air continue to pass while you wait.</p>
-            <p>If you have a justified refraction estimate, correct the apparent dip and carry its uncertainty. A local humidity sample is not a measurement of a persistent atmospheric layer. Compare with the noon-shadow method when that is available; use independently measured radii to investigate the refraction instead of guessing a correction.</p>
-            <Formula>θ_true ≈ θ_apparent / √(1 − k)</Formula>
-            <p>For an independently measured reference radius R_ref and known eye height h, compare the predicted geometric dip with your observed dip:</p>
-            <Formula>k ≈ 1 − [θ_apparent / arccos(R_ref / (R_ref + h))]²</Formula>
-          </details>
-        </div>
-        {sys.features.refraction > 0 && hillMode.coaching && (
-          <div className="callout warn" style={{ margin: 0 }}>
-            <b>Thick air</b>
-            The horizon shimmers and looks oddly high. Light skimming the ground bends in this dense air — readings here may be badly off.
-          </div>
-        )}
-        <div className="panel panel-pad stack">
-          <b>Where are you?</b>
-          <div className="stack" data-tut="hill-stations">
-            {stations.map((st, i) => (
-              <button key={st.name} className={`btn ${i === at ? 'primary' : ''}`} style={{ justifyContent: 'space-between', textAlign: 'left' }} disabled={!!moving || i === at} aria-current={i === at ? 'location' : undefined} data-hill-station={i} onClick={() => climb(i)}>
-                <span>{st.name}<small className="hill-trip-preview">{i === at ? 'Here' : `≈ ${travelTime(tripTo(i).total)} expedition time`}</small></span>
-                <span className="mono">{st.h} m</span>
-              </button>
-            ))}
-          </div>
-          <div className="faint" aria-label="Current survey height">At {stations[at].name}: ground {stations[at].h} m · eye height {fmt(h, 1)} m above camp.</div>
-          <div className="muted" style={{ fontSize: 13 }}>
-            Heights come from survey markers. Your eye adds {EYE} m. The previews include walking between camp and the hill, vertical travel and a 15-minute allowance per trip. Travel uses ordinary expedition time and supplies; arrival pauses the expedition clock.
-          </div>
-          <div className="faint">Leaving this tool cancels unfinished travel; time already spent is not refunded.</div>
-          <b>Aim</b>
-          <div className="muted" style={{ fontSize: 13 }}>
-            Drag the view up/down until the horizon sits exactly on the red crosshair. Zoom in for precision. Your hands shake — brace, wait for a
-            still moment, then read. Negative pitch is below level. Fine steps are {fmt(res, 3)}°; the mechanical range is −15° to +15°. Bracing and a tripod reduce sway; they do not remove atmospheric refraction.
-          </div>
-          <div className="row">
-            <span className="muted" style={{ fontSize: 13 }}>Zoom {fmt(zoom, 0)}×</span>
-            <input type="range" aria-label="Horizon magnification" disabled={!!moving} min={1} max={60} step={1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ flex: 1 }} />
-          </div>
-          <Formula>R = h·cos θ / (1 − cos θ)  ≈ 2h / θ²</Formula>
-        </div>
         {result && (
           <div ref={resultPanel} tabIndex={-1} className="panel panel-pad stack" data-tut="hill-result">
             <b>Reading</b>
@@ -355,11 +294,65 @@ export function Hill() {
             </div>
           </div>
         )}
+        {sys.features.refraction > 0 && hillMode.coaching && (
+          <div className="callout warn" style={{ margin: 0 }}>
+            <b>Thick air</b>
+            The horizon looks too high in this dense air, so readings may be off. Compare with the shadow method if you can.
+          </div>
+        )}
+        <div className="panel panel-pad stack">
+          <b>1 · Pick a height</b>
+          <div className="muted" style={{ fontSize: 13 }}>Higher means a bigger dip and a better reading.</div>
+          <div className="stack" data-tut="hill-stations">
+            {stations.map((st, i) => (
+              <button key={st.name} className={`btn ${i === at ? 'primary' : ''}`} style={{ justifyContent: 'space-between', textAlign: 'left' }} disabled={!!moving || i === at} aria-current={i === at ? 'location' : undefined} data-hill-station={i} onClick={() => climb(i)}>
+                <span>{st.name}<small className="hill-trip-preview">{i === at ? 'Here' : `≈ ${travelTime(tripTo(i).total)} expedition time`}</small></span>
+                <span className="mono">{st.h} m</span>
+              </button>
+            ))}
+          </div>
+          <b>2 · Put the horizon on the red line</b>
+          <div className="muted" style={{ fontSize: 13 }}>Drag the view or use the arrows, zoom in, then press Read angle. Brace first if your hands shake.</div>
+          <div className="row">
+            <span className="muted" style={{ fontSize: 13 }}>Zoom {fmt(zoom, 0)}×</span>
+            <input type="range" aria-label="Horizon magnification" disabled={!!moving} min={1} max={60} step={1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ flex: 1 }} />
+          </div>
+        </div>
         <div className="panel panel-pad" data-tut="hill-log">
           <b>Radius log</b>
           <ReadingsTable k="R1" />
           <SendReadings k="R1" tut="hill-send" />
         </div>
+        <details className="panel panel-pad tool-extra"><summary>Extra · air and refraction, method, formula</summary><div className="stack">
+        <div className="science-hill-context"><svg viewBox="0 0 76 46" aria-hidden="true"><path d="M2 40 20 29 31 31 51 8 74 40" fill="#344550" stroke="#859ca5" /><path d="M50 7v13m-5-8h11M47 20l-5 18m10-18 7 18" stroke="#c9d3d6" fill="none" /></svg><span>{stations[at].name} · eye {fmt(h,1)} m above camp<br/>Elevation view · field {fmt(4/zoom,2)}° high</span></div>
+        {shadowAvailable(sys) && <button className="btn small" onClick={() => s.go('gnomon')}>Alternative: two-site noon shadows</button>}
+        <div className="panel panel-pad stack" aria-label="Horizon conditions">
+          <b>Air and refraction</b>
+          <div className="muted" style={{ fontSize: 13 }}>{legacyCompensated ? 'Legacy compensated sight: this saved expedition removes episodic humidity before displaying the angle. Uncompensated angles are unavailable.' : humidity > 0 ? '🌫 Damp air episode: the distant horizon shimmers.' : 'No episodic damp-air signal. Persistent atmospheric layering may still refract the horizon.'}</div>
+          <label className="field">Angle treatment<select className="input" value={treatment} onChange={(e) => setTreatment(e.target.value as typeof treatment)}>
+            <option value="raw">Keep the displayed angle</option>
+            {autoAvailable && <option value="auto">ECHO humidity compensation</option>}
+            <option value="manual">Use my refraction estimate</option>
+          </select></label>
+          {treatment === 'auto' && <div className="muted" style={{ fontSize: 12 }}>ECHO uses the local air probe during damp episodes, preserving the apparent angle and labeling its calculation. The calibration covers episodic humidity; persistent thick-air layering needs an independent check.</div>}
+          {treatment === 'manual' && <>
+            <div className="row"><label className="field">Your refraction k<input className="input" inputMode="decimal" value={estimateK} onChange={(e) => { setEstimateK(e.target.value); setSampleAt(null); }} /></label>
+              <label className="field">± uncertainty in k<input className="input" inputMode="decimal" value={sigmaK} onChange={(e) => { setSigmaK(e.target.value); setSampleAt(null); }} /></label></div>
+            <button className="btn small" onClick={() => { const c = humidityCalibration(s, clock.t); setEstimateK(c.k.toFixed(3)); setSigmaK(c.sigmaK.toFixed(3)); setSampleAt(clock.t); }}>Sample local air</button>
+            {sampleAt !== null && <div className="faint" style={{ fontSize: 12 }}>Local sample: expedition day {(sampleAt / 86400 + 1).toFixed(3)}. Re-sample if conditions change. It estimates episodic humidity, not the whole atmosphere.</div>}
+            {!manualValid && <div className="muted" style={{ fontSize: 12 }}>Use 0 ≤ k ≤ 0.85 and a positive uncertainty, with k + uncertainty below 0.95.</div>}
+          </>}
+          <details className="measurement-help"><summary>Conditions and methods</summary>
+            <p>Optional Sharp Eye recognition gives 15 base points once for a deliberately aimed horizon investigation: compare damp/drier sightings at the same station, height and aiming setup, or complete the horizon and paired noon-shadow methods. Raw angles must be recorded; assistance may be labelled. Keeping or rejecting a reading, saving a field note and finding a particular discrepancy do not earn extra credit.</p>
+            <p>Recheck after a damp spell passes. Bracing reduces hand sway; a higher station gives a larger dip and reduces relative aiming error. Neither removes persistent refraction. Time and air continue to pass while you wait.</p>
+            <p>If you have a justified refraction estimate, correct the apparent dip and carry its uncertainty. A local humidity sample is not a measurement of a persistent atmospheric layer. Compare with the noon-shadow method when that is available; use independently measured radii to investigate the refraction instead of guessing a correction.</p>
+            <Formula>θ_true ≈ θ_apparent / √(1 − k)</Formula>
+            <p>For an independently measured reference radius R_ref and known eye height h, compare the predicted geometric dip with your observed dip:</p>
+            <Formula>k ≈ 1 − [θ_apparent / arccos(R_ref / (R_ref + h))]²</Formula>
+          </details>
+        </div>
+          <Formula>R = h·cos θ / (1 − cos θ)  ≈ 2h / θ²</Formula>
+        </div></details>
         <RadiusCrossCheck />
       </div>
     </div>

@@ -1,4 +1,3 @@
-import { ScienceTask } from '../common/ScienceTask';
 import { ViewLabel } from '../common/ViewLabel';
 import { batteryRoundTripBaselineKm, remoteRoverTrip } from '../../game/surfaceTravel';
 import { siteLocation } from '../../engine/flightSites';
@@ -10,7 +9,7 @@ import { norm, sub, unit } from '../../engine/vec';
 import { planetPhase } from '../../engine/planetPhase';
 import { sfx } from '../../game/audio';
 import { flag } from '../../game/tutorial';
-import { clock } from '../../game/clock';
+import { WARPS, clock } from '../../game/clock';
 import { fmt } from '../../game/format';
 import { currentWorld } from '../../game/sim';
 import { useGame } from '../../game/store';
@@ -27,7 +26,6 @@ import { SeeingConditions } from '../common/MeasurementNotes';
 import { measuredParallax, projectedBaseline, type CameraMark } from '../../game/parallaxObservation';
 import { ParallaxInvestigation } from '../tutorial/ParallaxInvestigation';
 import { opticalStatus } from '../../game/observing';
-import { ObservingStatus } from '../common/ObservingStatus';
 
 export function Rover() {
   const { system: sys } = currentWorld();
@@ -88,6 +86,19 @@ export function Rover() {
   const view = campView.ok ? roverView : campView;
   const setupReason = !s.identified ? 'Identify the blue planet first.' : driving ? 'Rover still driving.' : s.rover.dist <= 0 ? 'Send the rover out first.' : '';
   const canImage = !setupReason && campView.ok && roverView.ok;
+  // When both sites cannot image now, look ahead for the next shared clear view (hourly steps, up to 6 days).
+  const hourKey = Math.floor(t / 3600);
+  const nextShared = useMemo(() => {
+    if (setupReason || canImage) return null;
+    const st = useGame.getState();
+    for (let k = 1; k <= 144; k++) {
+      const at = (hourKey + k) * 3600;
+      if (opticalStatus(sys, st, at, 'parallax').ok && opticalStatus(sys, st, at, 'parallax', { site: roverSite }).ok) return at;
+    }
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hourKey, setupReason, canImage, s.rover.dist]);
+  const skipTo = (at: number) => { clock.stopAt = at + 60; clock.pauseAtStop = true; clock.warpIndex = WARPS.length - 1; clock.paused = false; clock.emit(); };
 
   const drive = () => {
     const current = useGame.getState();
@@ -236,7 +247,6 @@ export function Rover() {
 
       <div className="tool-side">
         <ToolHeader practice="distance" practiceKey="dPar" title="Rover & parallax" sub={`Two sites, one instant: the ${what} shifts against the distant stars. The shift gives the distance.`} />
-        <ScienceTask step={cap ? '3 · Compare the recorded pair' : driving ? '1 · Establish the baseline' : '2 · Capture a common instant'} action={cap ? 'Mark the same image centre in A and B' : driving ? 'Let the rover reach its station' : 'Choose a baseline, then take both images'} detail={cap ? 'Magnification changes the view, not the measured angular separation. Your manual marks determine the result.' : 'Both sites must have a usable view. The transverse component of your baseline sets the useful parallax scale.'} state={cap ? 'recorded' : undefined} />
         <SavedOuting useSite={setTarget} target={target} driving={driving} />
         <div className="panel panel-pad stack" data-tut="rover-drive">
           <b>1 · Position the rover</b>
@@ -261,18 +271,23 @@ export function Rover() {
 
         <div className="panel panel-pad stack" data-tut="rover-image">
           <b>2 · Image both sites at once</b>
-          <dl className="kv">
+          <button className={`btn ${canImage ? 'primary' : ''}`} disabled={!canImage} onClick={capture}>
+            Take both images now
+          </button>
+          {setupReason ? <div className="muted" style={{ fontSize: 13 }}>{setupReason}</div> : !canImage && <>
+            <div className="muted" style={{ fontSize: 13 }}>{campView.ok ? 'Rover' : 'Camp'}: {view.reason}</div>
+            {nextShared !== null && (nextShared === undefined
+              ? <div className="muted" style={{ fontSize: 13 }}>No shared clear view in the next 6 days. Try a different baseline.</div>
+              : <><div className="muted" style={{ fontSize: 13 }}>Both sites can see it in about {nextShared - t < 2 * DAY ? `${fmt((nextShared - t) / 3600, 0)} hours` : `${fmt((nextShared - t) / DAY, 1)} days`}.</div><button className="btn primary" onClick={() => skipTo(nextShared)}>Skip ahead to then</button></>)}
+          </>}
+          <details className="measurement-help"><summary>Altitudes</summary><dl className="kv">
             <dt>Camp: {what} altitude</dt>
             <dd>{fmt(A.alt, 1)}° · {sys.features.locked ? 'Locked sky' : `${hhmm(localSolarHours(sys, t))} solar`}</dd>
             <dt>Rover: {what} altitude</dt>
             <dd>{fmt(B.alt, 1)}°</dd>
             <dt>Midpoint: altitude</dt>
             <dd>{fmt(M.alt, 1)}°</dd>
-          </dl>
-          <button className="btn primary" disabled={!canImage} onClick={capture}>
-            Take simultaneous images
-          </button>
-          {setupReason ? <div className="amber" style={{ fontSize: 12 }}>{setupReason}</div> : <ObservingStatus status={view} site={view.ok || ['flare', 'clouds'].includes(view.code) ? undefined : campView.ok ? 'Rover' : 'Camp'} />}
+          </dl></details>
         </div>
 
         <SeeingConditions frozenAt={cap?.at} frozenFactor={cap?.seeing} />
@@ -281,15 +296,17 @@ export function Rover() {
           <div className="panel panel-pad stack" data-tut="rover-blink">
             <b>3 · Blink comparator</b>
             <div className="parallax-pair-labels"><span>A · camp · expedition day {fmt(cap.at / DAY + 1, 3)}</span><span>B · rover · expedition day {fmt(cap.at / DAY + 1, 3)}</span></div>
-            <div className="faint">Synchronized frozen exposures. The expedition clock remains separate.</div>
             <div className="muted" style={{ fontSize: 13 }}>
-              Switch A/B or play the blink. A click freezes and marks the visible frame. Drag to refine; keyboard 1/2 selects a frame, arrows move its marker (Shift: 0.1″), Enter marks the centre.
+              The planet jumps a little between the two pictures. Click its centre in A, then in B. Drag a mark to adjust it.
             </div>
+            <span className="sr-only">Keyboard: 1/2 selects a frame, arrows move its marker (Shift: 0.1″), Enter marks the centre.</span>
+            <details className="measurement-help"><summary>Blink speed and zoom</summary><div className="stack">
             <label className="field">Blink speed<select className="input" aria-label="Blink speed" value={blinkMs} onChange={(e) => setBlinkMs(Number(e.target.value))}><option value={1200}>Slow · 1.2 s per frame</option><option value={700}>Normal · 0.7 s per frame</option><option value={350}>Fast · 0.35 s per frame</option></select></label>
             <div className="row">
               <span className="muted" style={{ fontSize: 13 }}>Field {fovAs}″</span>
               <input aria-label="Comparator field in arcseconds" type="range" min={30} max={1200} step={5} value={fovAs} onChange={(e) => setFovAs(Number(e.target.value))} style={{ flex: 1 }} />
             </div>
+            </div></details>
             <dl className="kv">
               <dt>Baseline B (laser link)</dt>
               <dd>{fmt(cap.baseline / 1000, 1)} km</dd>

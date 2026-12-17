@@ -26,7 +26,7 @@ with sync_playwright() as playwright:
         page.set_default_timeout(10000)
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
-        page.goto(url, wait_until='domcontentloaded')
+        page.goto(url + ('&' if '?' in url else '?') + 'opening=old', wait_until='domcontentloaded')
         page.get_by_role('button', name='Single expedition', exact=True).click()
         page.get_by_role('radio', name=mode, exact=True).click()
         page.get_by_placeholder('random').fill('316')

@@ -1,5 +1,5 @@
 import { CREW, type Voice } from '../game/narrativeState';
-import { CrewPortrait } from './common/CrewPortrait';
+import { CrewPop } from './common/CrewPop';
 import { useGame } from '../game/store';
 import { useTypewriter } from './Intro';
 
@@ -13,20 +13,10 @@ export function Echo() {
   return <EchoLineView speaker={line.speaker ?? 'echo'} key={line.id} text={line.text} mood={line.mood} onDone={dismiss} inTool={inTool} />;
 }
 
-function EchoLineView({ speaker, text, mood, onDone, inTool }: { speaker: Voice; text: string; mood?: string; onDone: () => void; inTool: boolean }) {
+function EchoLineView({ speaker, text, mood, onDone }: { speaker: Voice; text: string; mood?: string; onDone: () => void; inTool: boolean }) {
   const tw = useTypewriter(text, 70);
-  return (
-    <div className={`echo panel panel-pad ${mood === 'alert' ? 'alert' : ''} ${inTool ? 'in-tool' : ''}`} onClick={() => (tw.done ? onDone() : tw.finish())}>
-      <CrewPortrait who={speaker} size={50} />
-      <div style={{ flex: 1 }}>
-        <div className="name">{CREW[speaker].name}</div>
-        <div className="text crew-message-text"><span aria-hidden="true" className="message-size">{text}</span><span>{tw.shown}</span></div>
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <button className="btn small primary" onClick={(e) => (e.stopPropagation(), tw.done ? onDone() : tw.finish())}>
-            {tw.done ? 'Got it' : 'Skip'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+  const next = () => (tw.done ? onDone() : tw.finish());
+  return <CrewPop who={speaker} name={CREW[speaker].name} alert={mood === 'alert'} onClick={next}
+    text={<span className="crew-message-text"><span aria-hidden="true" className="message-size">{text}</span><span>{tw.shown}</span></span>}
+    actions={<button className="btn small primary" onClick={(e) => (e.stopPropagation(), next())}>{tw.done ? 'Got it' : 'Skip'}</button>} />;
 }

@@ -199,6 +199,24 @@ function stepTo(t1Wanted: number, dtReal: number, hopping = false) {
     if (moon.length) patch.moonTrack = [...s.moonTrack, ...moon];
   }
 
+  // Year log on autopilot: one filtered sighting of the star per local day, at dawn or dusk when the sky allows.
+  if (s.yearAuto && !sys.features.locked && Number.isFinite(logDay)) {
+    const logged: TimedValue[] = [];
+    let lastDay = s.starObs.length ? Math.floor(s.starObs.at(-1)!.at / logDay) : -1;
+    const yearStep = logDay / 96;
+    for (let k = Math.floor(t0 / yearStep) + 1; k * yearStep <= t1; k++) {
+      const t = k * yearStep;
+      const day = Math.floor(t / logDay);
+      if (day <= lastDay || !trackerActive(t)) continue;
+      const status = opticalStatus(sys, s, t, 'solar-year');
+      if (!status.ok) continue;
+      lastDay = day;
+      const v = Math.round(eclLon(topocentric(sys, 'star', t, sys.site)) / TRACK_RES) * TRACK_RES;
+      logged.push({ at: t, v, observer: s.camp?.coordinate ?? siteLocation(sys, 'home', sys.site, 'camp'), source: 'tracker', environment: { instrument: 'telescope', at: t, rawValue: v, seeing: { factor: status.seeing, frozen: false } } });
+    }
+    if (logged.length) patch.starObs = [...s.starObs, ...logged];
+  }
+
   // Chapter 7: the giant tracker logs the giant nightly and its moon eight times a day.
   if (s.trackGOn && sys.giant) {
     const trackG: TimedValue[] = [];
@@ -271,6 +289,18 @@ function stepTo(t1Wanted: number, dtReal: number, hopping = false) {
     const d0 = Math.floor(t0 / DAY);
     const d1 = Math.floor(t1 / DAY);
     if (d1 > d0) Object.assign(patch, survivalDay({ ...s, ...patch }, sys, d0, d1));
+    // A new leak or a flat battery is loud: stop the clock and say it, with what to do.
+    const sv1 = patch.survival, sv0 = s.survival;
+    if (sv1 && sv1.leak && !sv0.leak) {
+      clock.paused = true; clock.stopAt = Infinity; clock.emit();
+      s.say({ id: `leak-${sv1.leakSince ?? d1}`, speaker: 'ada', mood: 'alert',
+        text: sv1.parts > 0 ? 'Oxygen leak. We are using air 1.5 times as fast until it is sealed. Go to the Workshop and repair it, it takes one spare part.'
+          : 'Oxygen leak. We are using air 1.5 times as fast until it is sealed. We need a spare part: salvage the wreck, then repair it in the Workshop.' });
+    }
+    if (sv1 && sv1.power <= 0 && sv0.power > 0) {
+      clock.paused = true; clock.stopAt = Infinity; clock.emit();
+      s.say({ id: `flat-${d1}`, speaker: 'tomas', mood: 'alert', text: 'Batteries are flat, so the scrubbers use more air. Switch off the trackers for a while or wait for the storm to pass.' });
+    }
   }
 
   Object.assign(patch, advanceSurface({ ...s, ...patch }, sys, t0, t1));

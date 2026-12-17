@@ -13,6 +13,7 @@ import { useGame, type Screen } from '../game/store';
 import { paintSky } from '../render/paint';
 import { drawCampLight, drawRocks, drawStation, type Station, type StationKind } from '../render/stations';
 import { makeLandscape } from '../render/terrain';
+import { drawCampGround } from '../render/campGround';
 import { CanvasView } from './common/CanvasView';
 import { glowScreen } from '../game/screenInfo';
 import { navigationProgress } from '../game/readiness';
@@ -107,11 +108,13 @@ export function Hub() {
           const camera = { az: cam.current.az, alt: (portrait ? 14 : 9) * DEG, fov: (portrait ? 75 : 100) * DEG, w, h };
           const state = useGame.getState();
           const aurora = state.tutorial.active || !auroraStorm(sys, clock.t) ? [] : auroraView(sys, state, land, clock.t, reduceMotion ? 0 : now / 1000).ribbons;
-          const { scene, P, lighting, colors } = paintSky(ctx, camera, sys, catalog, land, clock.t, now, dpr, { aurora });
+          let detailed = false;
+          const { scene, P, lighting, colors } = paintSky(ctx, camera, sys, catalog, land, clock.t, now, dpr, { aurora,
+            drawGround: (proj, look, sunAlt, light) => (detailed = !!light && drawCampGround(ctx, camera, proj.scale, land, look, light, sunAlt, stations)) });
           cam.current.scale = P.scale;
           const ground = colors.ground;
-          drawRocks(ctx, P, sys.seed, ground, scene.sunAltDeg, lighting);
-          drawCampLight(ctx, P, 166 * DEG, scene.sunAltDeg);
+          // The detailed ground brings its own stones, shadows and lamplight.
+          if (!detailed) { drawRocks(ctx, P, sys.seed, ground, scene.sunAltDeg, lighting); drawCampLight(ctx, P, 166 * DEG, scene.sunAltDeg); }
           const anchors=stations.map((st) => {
             const e = state.surface.economy;
             const station = st.kind === 'solar' && e ? { ...st, panelAngle: e.panelAngle ?? undefined, dust: e.dust } : st;

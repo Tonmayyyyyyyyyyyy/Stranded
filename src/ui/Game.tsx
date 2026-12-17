@@ -57,6 +57,9 @@ const NAV: { screen: Screen; label: string; ico: IconName }[] = [
 export function Game() {
   const firstDiscovery = useGame(s => s.firstDiscovery);
   const journeyDiscovery = useGame(s => s.journeyDiscovery);
+  const gravityOnSheet = useGame(s => !!s.sheet.g);
+  // The first discovery is over once gravity is on the Sheet: the camp card and its glow go away.
+  useEffect(() => { if (journeyDiscovery && gravityOnSheet) useGame.getState().set({ journeyDiscovery: false }); }, [journeyDiscovery, gravityOnSheet]);
   const screen = useGame((s) => s.screen);
   const go = useGame((s) => s.go);
   const tutorial = useGame((s) => s.tutorial.active);

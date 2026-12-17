@@ -1,4 +1,4 @@
-import { ScienceTask } from '../common/ScienceTask';
+import { forecastsOn } from '../../game/cadetGuidance';
 import { ViewLabel } from '../common/ViewLabel';
 import { useMemo, useState, type ReactNode } from 'react';
 import { ARCSEC, DAY } from '../../engine/constants';
@@ -50,18 +50,22 @@ export function MoonAnalysisPanel({ renderPrediction }: { renderPrediction: (poi
     <b>The moon of the blue planet</b>
     {!s.identified ? <div className="amber">Identify the blue planet first.</div> :
       <button data-tut="moon-toggle" className={`btn ${s.moonTrackOn ? '' : 'primary'}`} onClick={() => { s.set({ moonTrackOn: !s.moonTrackOn }); s.say(ECHO.moon); }}>{s.moonTrackOn ? 'Moon auto-log: ON' : 'Log the moon’s offset every few hours'}</button>}
-    <p className="muted" style={{ margin: 0 }}>The dots record the moon east (+) or west (−) of the planet. Start with a few weeks of observations. The tracker skips frames where the planet obscures the moon or puts it in total shadow.</p>
-    <ScienceTask step="Observe · compare · test" action={manual ? 'Choose an interval and estimate its rhythm' : a.alternative ? 'Two candidates fit these recorded sightings' : a.fit ? 'Test the candidate against a different interval' : 'Collect separated moon sightings'} detail={a.alternative ? 'Neither curve is a verified orbit. Compare their forecasts to choose a useful next observing date.' : 'Keep original observations; selecting dates changes your fit, not the sky.'} state={a.points.length ? "recorded" : undefined} />
-    {a.alternative && !manual && <section className="science-model-choice" aria-label="Competing moon models"><ViewLabel kind="model">Two candidate models</ViewLabel><div className="row"><button className={`btn small ${!pickB ? 'primary' : ''}`} onClick={()=>setPickB(false)}>Select candidate A · {fmt(a.fit!.period,3)} d</button><button className={`btn small ${pickB ? 'primary' : ''}`} onClick={()=>{setPickB(true);}}>Select candidate B · {fmt(a.alternative!.period,3)} d</button></div><p>The selected candidate supplies the values below. A lower residual or a narrower working error does not establish the true period.</p><MoonForecast first={a.fit!} second={a.alternative} end={a.to} /></section>}
+    <p className="muted" style={{ margin: 0 }}>The moon swings east (+) and west (−) of the planet in a wave. You need two numbers from it: <b>θ</b>, how far it swings (the height of the wave), and <b>P</b>, how long one full wave takes. A week or two of logging is enough.</p>
+    {a.alternative && !manual && <details className="measurement-help"><summary>Two waves fit these dots · using {pickB ? 'B' : 'A'}</summary><section className="science-model-choice" aria-label="Competing moon models"><ViewLabel kind="model">Two candidate models</ViewLabel><div className="row"><button className={`btn small ${!pickB ? 'primary' : ''}`} onClick={()=>setPickB(false)}>Select candidate A · {fmt(a.fit!.period,3)} d</button><button className={`btn small ${pickB ? 'primary' : ''}`} onClick={()=>{setPickB(true);}}>Select candidate B · {fmt(a.alternative!.period,3)} d</button></div><p>The selected candidate supplies the values below. A lower residual or a narrower working error does not establish the true period.</p><MoonForecast first={a.fit!} second={a.alternative} end={a.to} /></section></details>}
     <div id="moon-observations" tabIndex={-1} className="stack" data-tut="moon-chart">
       {a.points.length > 1 && <Chart ariaLabel="Recorded moon offsets and selected orbit fit" series={[
         { label: 'Recorded moon sightings', meaning: 'observations', pts: a.points, color: '#d9d2c3', kind: 'dots', faded: (p) => !!fitBand && (p.x < fitBand[0] || p.x > fitBand[1]) },
         ...(a.fit ? [{ label: 'Candidate A · fitted model', meaning: 'model' as const, pts: curve(a.fit), color: '#6cc4ff', kind: 'line' as const }] : []),
         ...(a.alternative ? [{ label: 'Candidate B · fitted model', meaning: 'model' as const, pts: curve(a.alternative), color: '#b59cff', kind: 'line' as const }] : []),
       ]} xLabel="elapsed days" yLabel="moon offset (″)" band={fitBand} onBand={select} brushMode="band" yFmt={(y) => y.toFixed(0)} />}
-      {a.points.length > 1 && <div className="faint">Chart dates count elapsed days from expedition start (0).</div>}
-      {recent && !band && <p className="callout tip" role="status">Full observation log shown. The candidate fit uses the latest 20 days, elapsed days {fmt(recent[0],2)}–{fmt(recent[1],2)}, because this local approximation supports at most 50 days at once. Faded sightings remain saved. Select another interval to compare.</p>}
+      {recent && !band && <p className="faint" role="status">The wave is fitted to the latest 20 days (day {fmt(recent[0],0)}–{fmt(recent[1],0)}).</p>}
       {a.span > 50 && !manual && <div className="callout warn" role="status"><p>This selected interval is too long for this approximation. Your observations are intact.</p><button className="btn small" onClick={()=>{const end=a.points.at(-1)!.x;select([Math.max(a.points[0].x,end-20),end]);}}>Fit latest 20 days</button></div>}
+      <div aria-live="polite" aria-label="Moon fit status" style={{ fontSize: 13 }}>
+        <EvidenceSignal label="Moon investigation signal" title={manual ? 'Your chart, your orbit' : chosen ? a.alternative ? 'Two possible rhythms' : 'An orbit to test' : a.used.length ? 'Moon sightings recorded' : 'Catch the moon’s rhythm'}>
+          <b>{a.used.length} of {a.points.length} sightings selected</b>{a.used.length > 0 && <> · {fmt(a.span, 2)} days</>}. {a.status}
+        </EvidenceSignal>
+      </div>
+      <details className="measurement-help"><summary>Choose which days to fit</summary>
       <form onSubmit={(e) => { e.preventDefault(); apply(); }} className="stack">
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
           <label>Start day <input aria-label="Moon start day" className="input" type="number" step="any" value={dates[0]} onChange={(e) => setDates([e.target.value, dates[1]])} style={{ width: 105, maxWidth: '100%' }} /></label>
@@ -74,12 +78,7 @@ export function MoonAnalysisPanel({ renderPrediction }: { renderPrediction: (poi
         </div>
         {dateError && <div role="alert" className="amber">{dateError}</div>}
       </form>
-      <div aria-live="polite" aria-label="Moon fit status" style={{ fontSize: 13 }}>
-        <EvidenceSignal label="Moon investigation signal" title={manual ? 'Your chart, your orbit' : chosen ? a.alternative ? 'Two possible rhythms' : 'An orbit to test' : a.used.length ? 'Moon sightings recorded' : 'Catch the moon’s rhythm'}>
-          <b>{a.used.length} of {a.points.length} sightings selected</b>{a.used.length > 0 && <> · {fmt(a.span, 2)} days</>}. {a.status}
-        </EvidenceSignal>
-      </div>
-      {fitBand && a.used.length > 1 && <details><summary>Enlarge the selected interval</summary>
+      {fitBand && a.used.length > 1 && <details><summary>Enlarge the selected days</summary>
         <p className="muted">A closer view of the selected sightings. The complete log remains visible above.</p>
         <Chart ariaLabel="Close view of selected moon sightings" series={[
           { label: 'Selected recorded sightings', meaning: 'observations', pts: a.used, color: '#d9d2c3', kind: 'dots' },
@@ -87,17 +86,17 @@ export function MoonAnalysisPanel({ renderPrediction }: { renderPrediction: (poi
           ...(a.alternative ? [{ label: 'Candidate B · fitted model', meaning: 'model' as const, pts: curve(a.alternative), color: '#b59cff', kind: 'line' as const }] : []),
         ]} xLabel="selected elapsed days" yLabel="moon offset (″)" yFmt={(y) => y.toFixed(0)} />
       </details>}
+      </details>
       {chosen && <>
         <dl className="kv" aria-label="Selected moon fit">
-          <dt>Candidate period Pₘ{pickB && a.alternative ? ' (B)' : ' (A)'}</dt><dd>{fmt(chosen.period, 3)}{mode.sanity ? ` ± ${sig(chosen.sigmaPeriod, 2)}` : ''} days</dd>
-          <dt>Angular half-swing θₘ</dt><dd>{fmt(chosen.amplitude, 2)}{mode.sanity ? ` ± ${sig(chosen.sigmaAmplitude, 2)}` : ''}″ at elapsed day {fmt(a.mid, 2)}</dd>
+          <dt>One full wave Pₘ</dt><dd>{fmt(chosen.period, 3)}{mode.sanity ? ` ± ${sig(chosen.sigmaPeriod, 2)}` : ''} days</dd>
+          <dt>Swing θₘ</dt><dd>{fmt(chosen.amplitude, 2)}{mode.sanity ? ` ± ${sig(chosen.sigmaAmplitude, 2)}` : ''}″ at elapsed day {fmt(a.mid, 2)}</dd>
         </dl>
-        {mode.sanity && <div className="faint">± fit estimates include heuristic model allowances; they are not calibrated confidence limits.</div>}
-        <details><summary>Use this fit</summary><div className="stack" style={{ paddingTop: 8 }}>
-          <p>Enter your uncertainty for each value. Match the planet’s distance to the angular swing’s date.</p>
-          <b>Angular half-swing θₘ</b><SendToSheet k="thetaM" tut="moon-theta-send" value={chosen.amplitude * ARCSEC} at={a.mid * DAY} spread={chosen.sigmaAmplitude * ARCSEC} spreadLabel="Estimated fit error with heuristic model allowances (not calibrated confidence)" />
-          <b>Orbital period Pₘ</b><SendToSheet k="Pm" tut="moon-period-send" value={chosen.period * DAY} spread={chosen.sigmaPeriod * DAY} spreadLabel="Estimated fit error with heuristic model allowances (not calibrated confidence)" />
-        </div></details>
+        <div className="stack moon-send">
+          <b className="result-head">Send the two numbers to the Sheet</b>
+          <b>Swing θₘ</b><SendToSheet k="thetaM" tut="moon-theta-send" value={chosen.amplitude * ARCSEC} at={a.mid * DAY} spread={chosen.sigmaAmplitude * ARCSEC} spreadLabel="Estimated fit error with heuristic model allowances (not calibrated confidence)" />
+          <b>One full wave Pₘ</b><SendToSheet k="Pm" tut="moon-period-send" value={chosen.period * DAY} spread={chosen.sigmaPeriod * DAY} spreadLabel="Estimated fit error with heuristic model allowances (not calibrated confidence)" />
+        </div>
       </>}
     </div>
     <details><summary>Analysis details and other candidates</summary><div className="stack" style={{ paddingTop: 8, fontSize: 13 }}>
@@ -132,8 +131,8 @@ export function MoonAnalysisPanel({ renderPrediction }: { renderPrediction: (poi
       {studies.length >= 2 && <p>Overlapping intervals share observations. Agreement is a useful stability check, not independent confirmation. Different dated angular swings need not match because the planet’s distance changes.</p>}
       {studies.length > 0 && <button className="btn small" onClick={() => { s.set({ moonStudies: [] }); setNotice('Comparison fits cleared; your observations are unchanged.'); }}>Clear comparison fits</button>}
     </div></details>}
-    <ForecastLog kind="moon" />
-    {!s.tutorial.active && a.points.length >= 8 && <details><summary>Optional: predict the next eastern peak</summary>{renderPrediction(a.points, manual ? null : chosen)}</details>}
+    {forecastsOn(s) && <ForecastLog kind="moon" />}
+    {forecastsOn(s) && !s.tutorial.active && a.points.length >= 8 && <details><summary>Optional: predict the next eastern peak</summary>{renderPrediction(a.points, manual ? null : chosen)}</details>}
   </div>;
 }
 

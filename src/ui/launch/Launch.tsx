@@ -247,6 +247,11 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
 
   const nowDay = t / DAY;
   const ready = Math.abs(depDay - nowDay) < 1.5;
+  // The one thing a player must never miss: is there a window they can afford before the air runs out?
+  const nextFit = affordable.find((w) => w >= t - DAY);
+  const afterAir = nextFit === undefined && !s.settings.freeRoam ? routeWindows(model, end, end + 2 * sys.synodic, 1)[0] : undefined;
+  // Block only when the route itself needs more fuel than the ship has; wind on the day is a risk, shown above, not a hard stop.
+  const overBudget = !!plan && !s.tutorial.active && plan.total > budget;
   if (ready && dep !== 'now') setTimeout(() => flag('launch-ready'), 0);
   const leadNow = (((TAU_DEG * (t - model.tOpp)) / model.P2 - (TAU_DEG * (t - model.tOpp)) / model.P1) % 360 + 360) % 360;
   const margin = plan ? budget - plan.total : NaN;
@@ -320,6 +325,12 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
       </div>
       <div className="tool-side">
         <ToolHeader title="Launch planner" sub="The route uses your measurements. Review the reserves with the crew, then choose how to fly it." />
+        {!s.tutorial.active && model && <section className={`panel panel-pad launch-verdict ${nextFit === undefined ? 'bad' : ''}`} aria-label="Launch window and air">
+          <div className="launch-verdict-row"><span>Next window you can afford</span><b>{nextFit === undefined ? 'none before your air ends' : nextFit <= t + DAY ? 'now' : `day ${fmt(nextFit / DAY + 1, 0)} · in ${fmt((nextFit - t) / DAY, 0)} days`}</b></div>
+          <div className="launch-verdict-row"><span>Your air lasts until</span><b>{s.settings.freeRoam ? 'no limit' : `day ${fmt(end / DAY + 1, 0)}`}</b></div>
+          {nextFit === undefined ? <p>{afterAir !== undefined ? `The next window is around day ${fmt(afterAir / DAY + 1, 0)}, after your air runs out. ` : ''}{s.settings.survival && s.survival.leak ? 'Seal the oxygen leak in the Workshop first: it is eating half a day of air every day. ' : ''}Salvage supplies, or check your measurements: a wrong synodic period or distance moves every window.</p>
+            : nextFit > t + DAY && <button className="btn primary small" onClick={() => { setDep(nextFit / DAY); setRouteMode('fuel-saver'); }}>Plan for day {fmt(nextFit / DAY + 1, 0)}</button>}
+        </section>}
         {plan && <section className="panel panel-pad stack" aria-label="Selected transfer summary">
           <div className="row between"><strong><Icon name="launch" size={17}/> {plan.plan.flyby ? 'Giant-assisted transfer' : routeMode === 'fast' ? 'Faster transfer' : routeMode === 'custom' ? 'Custom transfer' : 'Fuel-saving transfer'}</strong><ViewLabel kind="model"/></div>
           <dl className="planner-summary"><div><dt>Depart</dt><dd>Day {departureDate}</dd></div><div><dt>Flight time</dt><dd>{fmt(plan.plan.tof / DAY, 1)} days</dd></div><div><dt>Correction reserve</dt><dd>{fmt(margin / 1000, 2)} km/s</dd></div></dl>
@@ -505,11 +516,11 @@ export function Launch({ launchWindow, clearLaunchWindow }: { launchWindow: numb
                   </>}
                 </div>
               ) : (
-                <button className="btn amber big" onClick={() => {
+                <button className="btn amber big" disabled={overBudget} onClick={() => {
                   if (model.giant) setGiantChoice(giantRoute);
                   setConfirm(true);
                 }}>
-                  Launch now
+                  {overBudget ? 'Not enough fuel for this departure' : 'Launch now'}
                 </button>
               )
             ) : depDay > nowDay ? (
