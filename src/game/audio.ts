@@ -141,7 +141,9 @@ function schedule() {
     const under = ctx.currentTime < duckUntil ? 0.3 : 1;
     music.out.gain.setTargetAtTime(score ? 0 : 1.8 * base * fade * under, ctx.currentTime, score ? 0.4 : hushed ? 0.5 : 0.25);
     while (next < ctx.currentTime + 0.15) {
-      scoreStep(scene, step++, context.intensity).forEach((n) => music.note(n, next));
+      // The home screen has a recording of its own (see musicLoop).
+      if (scene !== 'title') scoreStep(scene, step, context.intensity).forEach((n) => music.note(n, next));
+      step++;
       next += STEP_SECONDS;
     }
   };
@@ -265,12 +267,42 @@ export function stopTakes() {
   for (const { source, gain } of playing) { gain.gain.setTargetAtTime(0, ctx.currentTime, 0.35); source.stop(ctx.currentTime + 1.8); }
 }
 
+// A recorded piece on the music bus. The file runs a few seconds past its loop point, so the
+// jump can land inside it and the encoder's silence at either end is never heard.
+const LOOP_FROM = 2;
+let loop: { url: string; source: AudioBufferSourceNode; tone: BiquadFilterNode; gain: GainNode } | null = null;
+/** True until the browser's first tap or key press: no page may make a sound before that. */
+export const soundWaiting = () => !unlocked;
+/** Call every frame while the piece should play. `open`: 0 is faint and muffled, 1 is the full sound. */
+export function musicLoop(url: string, seconds: number, open: number) {
+  if (!ctx || !useGame.getState().settings.sound) return;
+  loadTakes([url]);
+  const buffer = takes.get(url), o = Math.max(0, Math.min(1, open)), level = 0.16 + 0.36 * o, cutoff = 420 * 24 ** o;
+  if (!buffer || typeof buffer === 'string') return;
+  if (loop && loop.url !== url) stopMusicLoop();
+  if (!loop) {
+    const source = ctx.createBufferSource(), tone = ctx.createBiquadFilter(), gain = ctx.createGain();
+    source.buffer = buffer; source.loop = true; source.loopStart = LOOP_FROM; source.loopEnd = LOOP_FROM + seconds;
+    tone.type = 'lowpass'; tone.frequency.value = cutoff; tone.Q.value = 0.4; gain.gain.value = 0;
+    source.connect(tone).connect(gain).connect(musicGain); source.onended = () => { source.disconnect(); tone.disconnect(); gain.disconnect(); };
+    source.start(); loop = { url, source, tone, gain };
+  }
+  loop.gain.gain.setTargetAtTime(level, ctx.currentTime, 1.6); loop.tone.frequency.setTargetAtTime(cutoff, ctx.currentTime, 0.8);
+}
+/** Fades the piece out and lets go of it: decoded, it is some 30 MB. */
+export function stopMusicLoop() {
+  if (!loop || !ctx) return;
+  const { url, source, gain } = loop; loop = null; takes.delete(url);
+  gain.gain.cancelScheduledValues(ctx.currentTime); gain.gain.setTargetAtTime(0, ctx.currentTime, 0.7); source.stop(ctx.currentTime + 4);
+}
+
 /** Release timers, subscriptions and voices on app teardown / hot replacement. */
 export function disposeAudio() {
   stopAmbient();
   stopRumble();
   stopInstrument();
   stopTakes();
+  stopMusicLoop();
   takes.clear();
   unsubscribe?.();
   unsubscribe = null;
