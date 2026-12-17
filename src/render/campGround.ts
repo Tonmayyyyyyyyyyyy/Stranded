@@ -135,8 +135,25 @@ void main(){ vec2 fc = gl_FragCoord.xy-uOff, f = vec2(fc.x, uRes.y-fc.y), xy = v
     c += uMilky*air*(tint*glow*glow*.16+vec3(.85,.9,1.)*grain*.20)*(1.-.5*cl); }
   c = pow(max(c,0.), vec3(1./2.2)); float n = fract(52.9829189*fract(dot(fc,vec2(.06711056,.00583715)))), n2 = fract(sin(dot(fc,vec2(12.9898,78.233)))*43758.5453); outC = vec4(clamp(c+(n+n2-1.)/255.,0.,1.),1.); }`;
 
+// Sand on the move: thin sheets sliding over the plain at a few heights, drawn only while it blows.
+export const WIND = [0.83, 0.558] as const; // the way it blows (east, north); the ripples lie across it
+const DUST = /* glsl */ `#version 300 es
+precision highp float; precision highp sampler2D; out vec4 outC; uniform vec2 uRes, uOff; uniform float uK, uT, uBlow, uNight; uniform vec3 uF, uR, uU, uSun, uSunE, uSkyE, uShip; ${AIR_READ}
+float h1(vec2 p){ vec3 q = fract(vec3(p.xyx)*.1031); q += dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y); }
+float fb(vec2 p){ return vn(p)*.5+vn(p*2.1+3.7)*.28+vn(p*4.3+9.1)*.15+vn(p*8.9+1.3)*.07; }
+void main(){ vec2 fc = gl_FragCoord.xy-uOff, f = vec2(fc.x, uRes.y-fc.y), xy = vec2(f.x-uRes.x*.5, uRes.y*.5-f.y)/(2.*uK); float r2 = dot(xy,xy), s = 2./(1.+r2); vec3 d = normalize(uF*((1.-r2)/(1.+r2))+(uR*xy.x+uU*xy.y)*s); vec2 wd = vec2(${WIND.join(',')}), sd = vec2(-wd.y,wd.x);
+  float clear = 1.; vec3 col = vec3(0.); float far = 0.;
+  for (int i=0;i<4;i++){ float H = i == 0 ? .06 : i == 1 ? .40 : i == 2 ? 1.1 : 2.2, drop = max(-d.z, .004), t = (${EYE.toFixed(1)}-H)/drop; vec2 g = d.xy*t; float al = dot(g,wd), ac = dot(g,sd), v = i == 0 ? 9. : 11.+float(i)*2., big = fb(vec2((al-uT*v*.8)/60., ac/34.)+float(i)*7.);
+    ac += (vn(vec2((al-uT*v)/9., ac/6.)+float(i)*3.)-.5)*3.; float n = mix(fb(vec2((al-uT*v)/(i == 0 ? 5.5 : 14.), ac/(i == 0 ? .42 : 2.6))+float(i)*13.), .5, i == 0 ? 0. : smoothstep(60., 260., t)); /* far off, the streaks melt into a haze */ float edge = i == 0 ? .47 : .38;
+    float a = smoothstep(edge, edge+.30, n)*smoothstep(.70-.45*uBlow, 1.0-.45*uBlow, big+.25)*uBlow; a *= (i == 0 ? .75 : .62/(1.+float(i)*.28))*min(1., .50+.016*t); a *= smoothstep(6., 16., t)*exp(-t/(i == 0 ? 60. : 420.))*smoothstep(.002, -.004, d.z); col += clear*a*vec3(1.); clear *= 1.-a; far += a*t; }
+  float a = 1.-clear; if (a < .003) { outC = vec4(0.); return; }
+  float mu = max(dot(d,uSun),0.); vec3 lit = vec3(.74,.50,.33)*(uSkyE*1.35+uSunE*(.30+1.3*pow(mu,5.))); vec3 c = mix(toneMap(lit), airAt(normalize(vec3(d.xy,.035))), .30);
+  if (uNight > 0.) { vec2 g = d.xy*(${EYE.toFixed(1)}/max(-d.z,.004)); float r = length(g-uShip.xy*.9); c += uNight*vec3(1.,.52,.22)*.26/(1.+r*r*.010)+uNight*vec3(.010,.011,.014); }
+  c = pow(max(c,0.), vec3(1./2.2)); outC = vec4(clamp(c,0.,1.)*a, a); }`;
+
 interface Part { prog: WebGLProgram; loc: (n: string) => WebGLUniformLocation | null }
-interface Layer { gl: WebGL2RenderingContext; canvas: HTMLCanvasElement; ground: Part; sky: Part | null; lut: Part | null; fbo: WebGLFramebuffer | null; loaded: number; land: Landscape | null; key: string; skyKey: string; airKey: string }
+interface Layer { gl: WebGL2RenderingContext; canvas: HTMLCanvasElement; ground: Part; sky: Part | null; dust: Part | null; lut: Part | null; fbo: WebGLFramebuffer | null; loaded: number; land: Landscape | null; key: string; skyKey: string; airKey: string }
 let layer: Layer | null | undefined;
 /** Share of full detail. It steps down if the view can't keep up while it is moving. */
 let detail = 1, lastDraw = 0, slow = 0;
@@ -154,16 +171,17 @@ function build(): Layer | null {
   const ground = part(FRAG, 'ground'); if (!ground) return null;
   gl.bindVertexArray(gl.createVertexArray());
   // The scattered sky is kept in a small floating-point texture. Without support for that, the plain sky stays.
-  let sky: Part | null = null, lut: Part | null = null, fbo: WebGLFramebuffer | null = null;
+  let sky: Part | null = null, dust: Part | null = null, lut: Part | null = null, fbo: WebGLFramebuffer | null = null;
   if (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')) {
     const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, 256, 128, 0, gl.RGBA, gl.HALF_FLOAT, null);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (ok) { lut = part(AIR_LUT, 'air'); sky = part(SKY, 'sky'); if (!lut) sky = null; }
+    if (ok) { lut = part(AIR_LUT, 'air'); sky = part(SKY, 'sky'); if (!lut) sky = null; if (sky) dust = part(DUST, 'dust'); }
   }
   if (sky) { gl.useProgram(sky.prog); gl.uniform1i(sky.loc('uAir'), 5); }
+  if (dust) { gl.useProgram(dust.prog); gl.uniform1i(dust.loc('uAir'), 5); }
   gl.useProgram(ground.prog); gl.uniform1i(ground.loc('uAir'), 5);
-  const made: Layer = { gl, canvas, ground, sky, lut, fbo, loaded: 0, land: null, key: '', skyKey: '', airKey: '' };
+  const made: Layer = { gl, canvas, ground, sky, dust, lut, fbo, loaded: 0, land: null, key: '', skyKey: '', airKey: '' };
   const aniso = gl.getExtension('EXT_texture_filter_anisotropic');
   [['uSoil', soilUrl], ['uSoilN', soilNUrl], ['uRock', rockUrl], ['uRockN', rockNUrl]].forEach(([name, url], i) => {
     gl.uniform1i(ground.loc(name), i + 1); const tex = gl.createTexture(), img = new Image();
@@ -182,10 +200,10 @@ const ready = (cam: Camera): Layer | null => {
   if (layer === undefined) { try { layer = build(); } catch { layer = null; } }
   return !layer || layer.loaded < 4 || cam.w < 2 || cam.h < 2 ? null : layer;
 };
-/** Picture size: full detail up to about 2 million pixels; above that it is drawn smaller and stretched. The canvas holds the sky above the ground. */
+/** Picture size: full detail up to about 2 million pixels; above that it is drawn smaller and stretched. The canvas holds the blowing sand (at half size), the sky and the ground. */
 function fit(L: Layer, cam: Camera) {
   const most = presentation.quality === 'high' ? 3.6e6 : window.matchMedia('(pointer: coarse)').matches ? 0.9e6 : 2.1e6, s = Math.min(1, Math.sqrt(most / (cam.w * cam.h))) * detail, w = Math.max(1, Math.round(cam.w * s)), h = Math.max(1, Math.round(cam.h * s));
-  if (L.canvas.width !== w || L.canvas.height !== h * 2) { L.canvas.width = w; L.canvas.height = h * 2; L.key = L.skyKey = ''; }
+  if (L.canvas.width !== w || L.canvas.height !== h * 2 + (h >> 1)) { L.canvas.width = w; L.canvas.height = h * 2 + (h >> 1); L.key = L.skyKey = ''; }
   return { s, w, h };
 }
 function setView(L: Layer, part: Part, cam: Camera, k: number, w: number, h: number, sun: readonly number[]) {
@@ -206,7 +224,7 @@ export function drawDesertSky(ctx: CanvasRenderingContext2D, cam: Camera, scale:
     gl.uniform1f(L.sky.loc('uEye'), light.eye); v3('uFloor', light.floor); v3('uHigh', light.high); gl.uniform1f(L.sky.loc('uMilky'), milky.show); gl.uniform1f(L.sky.loc('uT'), presentation.reducedMotion ? 0 : now / 1000);
     const a = milky.axes; gl.uniformMatrix3fv(L.sky.loc('uGal'), false, [a[0][0], a[1][0], a[2][0], a[0][1], a[1][1], a[2][1], a[0][2], a[1][2], a[2][2]]); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  ctx.drawImage(canvas, 0, 0, w, h, 0, 0, cam.w, cam.h);
+  ctx.drawImage(canvas, 0, h >> 1, w, h, 0, 0, cam.w, cam.h);
   return true;
 }
 
@@ -235,6 +253,18 @@ export function drawCampGround(ctx: CanvasRenderingContext2D, cam: Camera, scale
     gl.uniform4fv(G.loc('uSt[0]'), data); gl.uniform1i(G.loc('uCount'), solid.length); v3('uShip', spot(stations.find((q) => q.kind === 'ship'))); v3('uRover', spot(stations.find((q) => q.kind === 'rover')));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  ctx.drawImage(canvas, 0, h, w, h, 0, 0, cam.w, cam.h);
+  ctx.drawImage(canvas, 0, h + (h >> 1), w, h, 0, 0, cam.w, cam.h);
   return true;
+}
+
+/** Sand blowing low over the plain. `blow`: 0 to 1. Draw it between the ground and the stations. */
+export function drawBlowingSand(ctx: CanvasRenderingContext2D, cam: Camera, scale: number, sun: readonly number[], sunAltDeg: number, star: RGB, ship: Station | undefined, blow: number, now: number) {
+  if (blow < 0.01 || presentation.reducedMotion) return;
+  const L = ready(cam); if (!L?.dust) return;
+  const { gl, canvas } = L, { s, w, h } = fit(L, cam), hw = w >> 1, hh = h >> 1, light = desertLight(sunAltDeg, star), D = L.dust; if (hw < 1 || hh < 1) return;
+  gl.useProgram(D.prog); gl.viewport(0, 2 * h, hw, hh); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 2 * h, hw, hh);
+  const v3 = setView(L, D, cam, scale * s * (hw / w), hw, hh, sun), f1 = (n: string, v: number) => gl.uniform1f(D.loc(n), v), far = ship ? EYE / Math.tan(Math.max(0.01, -ship.alt)) : 0;
+  gl.uniform2f(D.loc('uOff'), 0, 2 * h); f1('uEye', light.eye); v3('uFloor', light.floor); v3('uSunE', light.sun); v3('uSkyE', light.sky); v3('uShip', ship ? [far * Math.sin(ship.az), far * Math.cos(ship.az), 0] : [0, 1e4, 0]);
+  f1('uNight', Math.max(0, Math.min(1, (-3 - sunAltDeg) / 6))); f1('uBlow', blow); f1('uT', (now / 1000) % 3600); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST);
+  ctx.drawImage(canvas, 0, 0, hw, hh, 0, 0, cam.w, cam.h);
 }
