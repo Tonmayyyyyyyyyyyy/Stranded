@@ -14,6 +14,10 @@ import { DAY, DEG } from '../engine/constants';
 import { generateSystem } from '../engine/system';
 import { starCatalog } from '../engine/sky';
 import { MODES, MODE_ORDER } from '../game/modes';
+import { desertOptions, inDesertLight } from '../render/desertScene';
+import { dirFromAltAz } from '../render/projection';
+import { buildScene } from '../render/scene';
+import { drawStation, type Station } from '../render/stations';
 import { paintSky } from '../render/paint';
 import { makeLandscape } from '../render/terrain';
 import { useGame, type Settings } from '../game/store';
@@ -48,7 +52,9 @@ export function Title() {
   const [expeditionChapter, setExpeditionChapter] = useState(1);
   const demo = useMemo(() => {
     const sys = generateSystem(20251, 'navigator');
-    return { sys, cat: starCatalog(sys.seed), land: makeLandscape(sys.seed, sys.hillHeight) };
+    const cat = starCatalog(sys.seed); let dusk = 40 * DAY, before = 99; // when that evening's star is 6° down
+    for (let i = 0; i < 400; i++) { const t = 40 * DAY + (i / 400) * sys.home.siderealDay * 1.05, alt = buildScene(sys, cat, t).sunAltDeg; if (before > -6 && alt <= -6 && before < 0) { dusk = t; break; } before = alt; }
+    return { sys, cat, dusk, land: makeLandscape(sys.seed, sys.hillHeight) };
   }, []);
   const tRef = useRef(0);
   // A run is over once its debrief has been seen (it shows the true values).
@@ -63,11 +69,19 @@ export function Title() {
     <div className="screen title-screen">
       <CanvasView
         draw={({ ctx, w, h, dpr, now, dt }) => {
-          // A slow dusk time-lapse over the demo system.
-          if (!presentation.reducedMotion) tRef.current += dt * 900;
-          const sd = demo.sys.home.siderealDay;
-          const t = 40 * DAY + 0.53 * sd + (tRef.current % (sd * 0.25));
-          paintSky(ctx, { az: 250 * DEG, alt: 18 * DEG, fov: (w > h ? 95 : 70) * DEG, w, h }, demo.sys, demo.cat, demo.land, t, now, dpr);
+          // The same desert as Chapter 1, on an evening when the Milky Way climbs out of the hill.
+          // The last light goes over about a minute; after that the stars keep turning, slowly.
+          if (!presentation.reducedMotion) tRef.current += Math.min(dt, 0.1);
+          const q = presentation.reducedMotion ? 48 : tRef.current % 900, t = demo.dusk + Math.min(q, 60) * 42 + Math.max(0, q - 60) * 14;
+          const camera = { az: (w > h ? 262 : 250) * DEG, alt: (w > h ? 17 : 55) * DEG, fov: (w > h ? 95 : 70) * DEG, w, h };
+          const ship: Station[] = [{ kind: 'ship', az: camera.az + (w > h ? 34 : 22) * DEG, alt: -1.5 * DEG, size: (w > h ? 3.6 : 7) * DEG }];
+          const look = desertOptions(ctx, camera, demo.sys, demo.cat, demo.land, t, now, ship);
+          const { scene, P, lighting, colors } = paintSky(ctx, camera, demo.sys, demo.cat, demo.land, t, now, dpr, look.options);
+          if (look.drawn.ground) {
+            // Far away and nearly a silhouette, so the landing still shows it for the first time.
+            inDesertLight(ctx, w, h, scene.sunAltDeg, look.star, (c) => drawStation(c, P, ship[0], colors.ground, scene.sunAltDeg, now, lighting));
+            const at = P.project(dirFromAltAz(0.35 * DEG, ship[0].az)); if (at) { const r = 0.85 * DEG * P.scale, g = ctx.createRadialGradient(at.x, at.y, 0, at.x, at.y, r * 3); g.addColorStop(0, 'rgba(255,226,170,1)'); g.addColorStop(0.1, 'rgba(255,200,125,1)'); g.addColorStop(0.2, 'rgba(255,160,80,.5)'); g.addColorStop(1, 'rgba(255,150,70,0)'); ctx.fillStyle = g; ctx.fillRect(at.x - r * 3, at.y - r * 3, r * 6, r * 6); }
+          }
         }}
       />
       <div className="title-wrap home">
