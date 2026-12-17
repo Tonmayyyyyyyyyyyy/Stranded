@@ -59,7 +59,8 @@ export function Title() {
     return { sys, cat, dusk, land: makeLandscape(sys.seed, sys.hillHeight) };
   }, []);
   const tRef = useRef(0);
-  const [silent, setSilent] = useState(soundWaiting);
+  const [waited] = useState(soundWaiting);
+  const [silent, setSilent] = useState(waited); // the line keeps its space, so the first tap never moves a button
   useEffect(() => {
     const heard = () => setSilent(false);
     window.addEventListener('pointerdown', heard); window.addEventListener('keydown', heard);
@@ -83,7 +84,7 @@ export function Title() {
           const q = presentation.reducedMotion ? 48 : tRef.current % 900, t = demo.dusk + Math.min(q, 60) * 42 + Math.max(0, q - 60) * 14;
           // The music opens up as the stars come out.
           const stars = Math.max(0, Math.min(1, (q - 8) / 44)); musicLoop(lastLight, 90, stars * stars * (3 - 2 * stars));
-          const camera = { az: (w > h ? 262 : 250) * DEG, alt: (w > h ? 17 : 55) * DEG, fov: (w > h ? 95 : 70) * DEG, w, h };
+          const camera = { az: (w > h ? 262 : 250) * DEG, alt: (w > h ? (h < 480 ? 7 : 17) : w / h > 0.6 ? 28 : 36) * DEG, fov: (w > h ? 95 : 70) * DEG, w, h };
           const ship: Station[] = [{ kind: 'ship', az: camera.az + (w > h ? 34 : 22) * DEG, alt: -1.5 * DEG, size: (w > h ? 3.6 : 7) * DEG }];
           const look = desertOptions(ctx, camera, demo.sys, demo.cat, demo.land, t, now, ship);
           const { scene, P, lighting, colors } = paintSky(ctx, camera, demo.sys, demo.cat, demo.land, t, now, dpr, look.options);
@@ -100,7 +101,6 @@ export function Title() {
           <SaveButton/><AccessButton />
         </div>
         <header className="home-hero title-intro">
-          <div className="title-eyebrow">An expedition in observation & discovery</div>
           <h1 className="logo">STRANDED</h1>
           <p className="home-tagline">
             Your ship fell into an unknown star system. Measure it with your own hands and plot a course home before the air runs out.
@@ -115,26 +115,25 @@ export function Title() {
           ) : (
             <>
               <button className="btn primary big home-cta" onClick={() => { setStartingJourney(true); setCampaign(true); }}>Start journey <Icon name="right" size={18}/></button>
-              <p className="home-note">Land, set up camp and make your first discovery.</p>
             </>
           )}
         </div>
-        <nav className="home-tiles" aria-label="Other ways to play">
-          <button className="home-tile" onClick={() => { setStartingJourney(false); setCampaign(true); }}>
-            <Icon name="map" size={22}/><b>Chapters</b><span>The nine-chapter campaign</span>
+        <nav className="home-routes" aria-label="Other ways to play">
+          <button className="home-route" onClick={() => { setStartingJourney(false); setCampaign(true); }}>
+            <b>Chapters</b><span>The nine-chapter campaign</span>
           </button>
-          <button className="home-tile" onClick={() => setAdventures(true)}>
-            <Icon name="crew" size={22}/><b>Crew adventures</b><span>Nine short side journeys</span>
+          <button className="home-route" onClick={() => setAdventures(true)}>
+            <b>Crew adventures</b><span>Nine short side journeys</span>
           </button>
-          <button className="home-tile" onClick={() => s.set({ schoolOpen: {} })}>
-            <Icon name="book" size={22}/><b>Flight School</b><span>Learn each instrument</span>
+          <button className="home-route" onClick={() => s.set({ schoolOpen: {} })}>
+            <b>Flight School</b><span>Learn each instrument</span>
           </button>
-          <button className="home-tile" onClick={() => setMore(true)}>
-            <Icon name="compass" size={22}/><b>Free play</b><span>Sandbox, custom systems</span>
+          <button className="home-route" onClick={() => setMore(true)}>
+            <b>Free play</b><span>Sandbox, custom systems</span>
           </button>
         </nav>
         <footer className="home-foot">
-          {silent && s.settings.sound && <p className="home-sound">Tap anywhere for sound</p>}
+          {waited && s.settings.sound && <p className="home-sound" style={{ visibility: silent ? 'visible' : 'hidden' }}>Tap anywhere for sound</p>}
           <div className="home-links">
             <ArchiveButton className="btn small ghost" />
             {s.atlas.length > 0 && <button className="btn small ghost" onClick={() => setAtlas(true)}>Atlas</button>}

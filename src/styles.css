@@ -1827,39 +1827,56 @@ canvas.adventure-field { max-width:720px; max-height:none; margin-inline:auto; }
 .parallax-stage > .parallax-exposure { flex:1; height:auto; min-height:0; }
 .parallax-stage .parallax-stage-controls { position:relative; inset:auto; flex-shrink:0; margin:6px; max-height:42%; overflow:auto; }
 
-/* Home screen (reworked Dec 2026): one clear start, four routes, sky stays visible. */
-.title-wrap.home { justify-content: space-between; gap: 20px; padding-inline: 20px; background: linear-gradient(180deg, #05070f00 45%, #05070f4d 80%, #05070fb3 100%); }
-.home-top { align-self: flex-end; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-.home-top .btn { background: #05070f8c; }
-.home-hero { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: auto; }
-.home-hero .title-eyebrow { margin: 0; color: #c3d1e0; }
-.home-tagline { margin: 0; max-width: 500px; text-wrap: balance; color: #dbe6f3; font-size: clamp(15px, 2.2vw, 18px); line-height: 1.55; text-shadow: 0 1px 12px #05070f, 0 0 2px #05070f; }
-.home-start { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(380px, 100%); }
-.title-wrap .home-cta { width: 100%; min-height: 58px; font-size: 18px; }
-.home-note { margin: 0; color: #b9c8d8; font-size: 13px; text-shadow: 0 1px 8px #05070f; }
-.home-new { color: #b9c8d8; font-weight: 500; font-size: 14px; }
-.home-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; width: min(820px, 100%); margin-bottom: auto; }
-.home-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; padding: 14px 14px 13px; text-align: left; cursor: pointer;
-  background: #0a1422cc; border: 1px solid #a9bed12e; border-radius: 12px; color: var(--text); transition: background .15s, border-color .15s, transform .1s; }
+/* Home screen: name and start in the sky, the horizon left empty, everything else on the dark sand.
+   Amber is the ship's lamp, so the start button is the only other thing that wears it. */
+.title-wrap.home { justify-content: flex-start; gap: 0; padding-inline: 28px; background: linear-gradient(180deg, #0a0c1a59 0%, #0a0c1a1f 50%, #0a060800 62%, #0a0608a6 84%, #0a0608cc 100%); }
+.home .btn.small { background: transparent; border-color: transparent; color: #e6dcd3; font-weight: 500; text-shadow: 0 1px 6px #0a0608b3; }
+.home .btn.small:hover { background: #ffffff14; color: #fff; }
+.home-top { align-self: flex-end; display: flex; gap: 2px; flex-wrap: wrap; justify-content: flex-end; margin-right: -10px; }
+.home-hero { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-top: clamp(12px, 9vh, 110px); }
+.home .home-hero .logo { background: none; color: #fbf3e9; text-shadow: 0 2px 28px #0a0c1a80; font-size: clamp(38px, 8vw, 104px); line-height: 1.1; }
+.home-tagline { margin: 0; max-width: 480px; text-wrap: balance; color: #f1e7de; font-size: clamp(15px, 2vw, 17px); line-height: 1.55; text-shadow: 0 1px 10px #0a0c1acc, 0 0 2px #0a0c1a99; }
+.home-start { display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(280px, 100%); margin-top: clamp(16px, 3.4vh, 32px); }
+.title-wrap .home-cta { width: 100%; min-height: 54px; font-size: 17px; background: #f5c07a; border-color: transparent; color: #26150a; box-shadow: 0 6px 28px #0a060859; }
+.title-wrap .home-cta:hover { background: #ffd094; }
+.home-new { color: #f1e7de; font-weight: 500; font-size: 14px; text-shadow: 0 1px 8px #0a0608cc; }
+.home-routes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(860px, 100%); margin-top: auto; padding-top: 24px; }
+.home-route { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 52px; padding: 8px; cursor: pointer; background: none; border: 0; border-radius: 10px; color: #fbf3e9; transition: background .15s; }
+.home-route:hover { background: #ffffff12; }
+.home-route b { font-family: var(--display); font-size: 16px; font-weight: 600; }
+.home-route span { color: #cdbfb5; font-size: 12.5px; line-height: 1.4; }
+.home-route:focus-visible, .home-tile:focus-visible, .title-wrap .home-cta:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.home-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; padding: 14px 16px; text-align: left; cursor: pointer;
+  background: #0a1422cc; border: 1px solid #a9bed12e; border-radius: 12px; color: var(--text); transition: background .15s, border-color .15s; }
 .home-tile:hover { background: #10223acc; border-color: #76badb80; }
-.home-tile:active { transform: scale(.98); }
-.home-tile:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
-.home-tile .technical-icon { color: #91cbea; margin-bottom: 4px; }
 .home-tile b { font-family: var(--display); font-size: 15px; font-weight: 600; }
-.home-tile span { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.home-tile span { color: var(--muted); font-size: 13px; line-height: 1.45; }
+.home-tile.wide { width: 100%; }
 .home-more { display: grid; gap: 8px; margin-top: 12px; }
-.home-tile.wide { width: 100%; padding: 14px 16px; }
-.home-tile.wide span { font-size: 13px; }
-.home-foot { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.home-sound { margin: 0; font-size: calc(12.5px * var(--text-scale, 1)); color: #c9d3df; }
-.home-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
-.home-links .btn { min-height: 32px; font-weight: 500; font-size: 12.5px; color: #aebdcd; background: transparent; border-color: transparent; }
-.home-links .btn:hover { color: var(--text); background: #ffffff10; }
-.title-wrap.home .title-credits { background: none; padding: 0; color: #8fa1b5; font-size: 12px; }
+.home-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; width: 100%; margin-top: 18px; }
+.home-links { display: flex; flex-wrap: wrap; gap: 2px; margin-left: -10px; }
+.home-sound { margin: 0; order: 1; font-size: calc(12.5px * var(--text-scale, 1)); color: #e6dcd3; text-shadow: 0 1px 6px #0a0608b3; }
+.title-wrap.home .title-credits { order: 2; }
+.home .home-links .btn { font-size: 12.5px; color: #cdbfb5; }
+.title-wrap.home .title-credits { background: none; padding: 0; color: #b8aaa0; font-size: calc(12px * var(--text-scale, 1)); }
 @media (max-width: 700px) {
-  .home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .home-tile { padding: 12px; }
-  .title-wrap.home { gap: 16px; padding-inline: 14px; }
+  .title-wrap.home { padding-inline: 16px; }
+  .home-routes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
+  .home-route span { display: none; }
+  .home-foot { flex-direction: column; margin-top: 8px; }
+  .home-links { margin: 0; justify-content: center; }
+  .home-sound { order: -1; }
+}
+@media (max-height: 480px) {
+  .home-hero { margin-top: 0; gap: 6px; }
+  .home-tagline { max-width: 720px; font-size: 14px; }
+  .home .home-hero .logo { font-size: 40px; }
+  .home-start { margin-top: 12px; }
+  .title-wrap .home-cta { min-height: 46px; }
+  .home-routes { padding-top: 10px; }
+  .home-route { min-height: 44px; padding: 4px; }
+  .home-route span { display: none; }
+  .home-foot { margin-top: 2px; }
 }
 
 /* Camp cleanup: smaller HUD, round camp buttons, compact guide card, quest glow. */
