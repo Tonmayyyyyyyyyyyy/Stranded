@@ -8,11 +8,12 @@ export const DOOR = new THREE.Vector3(0, 2.445, 1.73);
 const FLOOR = 1.13, LAMP = new THREE.Vector3(0.06, 2.62, -0.95), TALL = 1.84;
 
 /** Cuts the doorway out of a hull material (add to its shader). */
-export function cutDoorway(s: THREE.WebGLProgramParametersWithUniforms) {
+export const cutDoorway = (fin: boolean) => (s: THREE.WebGLProgramParametersWithUniforms) => {
+  const tip = fin ? ' vDoorP.z < 1.775 && vDoorP.y > 1.0 &&' : ''; // only the part of the fin buried inside the hull goes
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDoorP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDoorP = position;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDoorP;')
-    .replace('void main() {', 'void main() {\n  { vec2 q = abs(vDoorP.xy-vec2(0., 2.447))-vec2(.345,.53)+.09; if (vDoorP.z > 1.2 && vDoorP.z < 1.84 && !(abs(vDoorP.x) < .062 && vDoorP.y < 2.125) && length(max(q,0.))+min(max(q.x,q.y),0.)-.09 < 0.) discard; }');
-}
+    .replace('void main() {', `void main() {\n  { vec2 q = abs(vDoorP.xy-vec2(0., 2.447))-vec2(.345,.53)+.09; if (vDoorP.z > 1.2 && vDoorP.z < 1.84 &&${tip}  length(max(q,0.))+min(max(q.x,q.y),0.)-.09 < 0.) discard; }`);
+};
 
 /** A person in a soft suit, standing, as a shadow: drawn as one continuous outline. */
 function shadowTexture() {

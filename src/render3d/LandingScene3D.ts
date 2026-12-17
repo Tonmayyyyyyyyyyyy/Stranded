@@ -128,7 +128,7 @@ export class LandingScene3D {
       this.legs = m.getObjectByName('LegsDeployed') ?? null;
       let leaf: THREE.Mesh | null = null, dark: THREE.Material | null = null;
       m.traverse((o) => { const q = o as THREE.Mesh; if (!q.isMesh) return; q.castShadow = q.receiveShadow = true; const name = (q.material as THREE.Material).name; if (name === 'Door') leaf = q; if (name === 'DarkMetal' && q.name.startsWith('Hull')) dark = q.material as THREE.Material;
-        const hull = q.name.startsWith('Hull') && !['Door', 'FinTiles', 'Ablative'].includes(name); (Array.isArray(q.material) ? q.material : [q.material]).forEach((x) => { if ((x as THREE.MeshStandardMaterial).isMeshStandardMaterial) airy(x as THREE.MeshStandardMaterial, this.air, hull ? cutDoorway : undefined, hull ? 'hull' : ''); }); });
+        const hull = q.name.startsWith('Hull') && name !== 'Door', fin = name === 'FinTiles' || name === 'Ablative'; (Array.isArray(q.material) ? q.material : [q.material]).forEach((x) => { if ((x as THREE.MeshStandardMaterial).isMeshStandardMaterial) airy(x as THREE.MeshStandardMaterial, this.air, hull ? cutDoorway(fin) : undefined, hull ? (fin ? 'fin' : 'hull') : ''); }); });
       if (leaf && dark) this.door.hang(leaf, airy((dark as THREE.MeshStandardMaterial).clone(), this.air));
       this.body.add(m);
     }).catch(() => {});
