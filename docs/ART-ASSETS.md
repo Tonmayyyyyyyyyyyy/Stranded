@@ -31,3 +31,7 @@ The low sun in this scene is staged for the shot. It does not follow the star's 
 `src/assets/cabin/` holds the waking-cabin scene. `scripts/make_cabin_textures.py` makes the pod wall, its relief and the glass from `cabin-interior.webp`, and `crew-asleep.webp` from four paintings of the sleeping crew supplied by Tonmay (the paintings themselves are not in the repository; their faces are darkened in the runtime file). The metal and padding textures for the window side are cut from the same cabin painting.
 
 The cabin, fold, planet, clouds, air, entry plasma and galaxy band in the opening are also made in code (`foldCabin.ts`, `spacePlanet.ts`, `PrologueScene3D.ts`). Stars and the Milky Way come from the system's own catalogue, so they match the sky the player later observes. The planet's relief and craters are illustrative.
+
+## Camp ground (17 December 2026)
+
+The ground, stones and hills in the camp view are worked out per pixel in `src/render/campGround.ts` from the same soil and rock textures as the landing (`src/assets/ground/`). The sunlight and shadows use the star's real direction at that moment. The skyline comes from the same ridge profiles as before, so the horizon has not moved. Stones, craters, tracks and gullies are decoration and are not measurement data. With low graphics quality, or without WebGL2, the camp uses the earlier plain ground.
