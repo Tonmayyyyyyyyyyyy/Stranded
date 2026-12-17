@@ -65,7 +65,7 @@ import { Blackout, COLD, ColdOpen, DayOne, drawFold } from './prologue/Cinematic
 import { OpeningHud } from './prologue/OpeningHud';
 import type { PrologueScene3D } from '../render3d/PrologueScene3D';
 import type { LandingScene3D } from '../render3d/LandingScene3D';
-import { starCatalog } from '../engine/sky';
+import { milkyWay, starCatalog } from '../engine/sky';
 import { presentation } from '../game/accessibility';
 
 /** 3D for the opening: WebGL2 on a capable device, or forced with ?3d=1 / disabled with ?3d=0. */
@@ -80,6 +80,9 @@ function want3D() {
     return (navigator.hardwareConcurrency ?? 4) >= 4 && mem >= 3;
   } catch { return false; }
 }
+/** Phones and small laptops get the lighter 3D scenes unless the player asks for high quality. */
+const lightGraphics = () => presentation.quality === 'low' || (presentation.quality !== 'high'
+  && (window.matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency ?? 4) <= 4));
 import './prologue/cinematic.css';
 
 type Stage = 'tumble' | 'stabilize' | 'deorbit' | 'entry' | 'descent' | 'landed';
@@ -283,7 +286,7 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       try {
         scene3d.current = new PrologueScene3D(host3d.current, {
           planet: scenery.planet, air: mars ? '#e39a72' : '#78b8ff', airStrength: mars ? 0.8 : 1.15,
-          stars: starCatalog(sys.seed, 1600), seed: sys.seed, reducedMotion, onLost: () => setTimeout(drop3D),
+          stars: starCatalog(sys.seed, 2600), milky: milkyWay(sys.seed), seed: sys.seed, reducedMotion, low: lightGraphics(), onLost: () => setTimeout(drop3D),
         });
       } catch { scene3d.current = null; }
     });
@@ -363,11 +366,9 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
       if (!live || !host3d.current || descent3d.current) return;
       if (sim.current.stage !== 'entry') { scene3d.current?.dispose(); scene3d.current = null; }
       try {
-        // Phones and small laptops get the lighter version unless the player asks for high quality.
-        const modest = window.matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency ?? 4) <= 4;
         descent3d.current = new LandingScene3D(host3d.current, {
           height: (x: number) => terrain.height(x), mars, seed: sys.seed, reducedMotion,
-          low: presentation.quality === 'low' || (presentation.quality !== 'high' && modest), onLost: () => setTimeout(drop3D),
+          low: lightGraphics(), onLost: () => setTimeout(drop3D),
         });
         if (sim.current.stage === 'entry') {
           descent3d.current.renderer.domElement.style.display = 'none';
@@ -1039,12 +1040,14 @@ export function Prologue({ arrival = false, hop = false }: { arrival?: boolean; 
     if (opening) { pausePrologueScore(controls.paused); if (!controls.paused) { const [cue, level] = scoreCue(S); prologueCue(cue, level); } }
     const space3d = scene3d.current && (S.stage === 'tumble' || S.stage === 'stabilize' || S.stage === 'deorbit' || S.stage === 'entry') && !(S.cold !== undefined && S.cold < COLD.flash);
     const ground3dNow = descent3d.current && (S.stage === 'descent' || S.stage === 'landed');
-    if (host3d.current) host3d.current.style.visibility = space3d || ground3dNow ? 'visible' : 'hidden';
+    const cabin3d = !!scene3d.current && S.cold !== undefined && S.cold < COLD.flash;
+    if (host3d.current) host3d.current.style.visibility = space3d || cabin3d || ground3dNow ? 'visible' : 'hidden';
     if (ground3dNow && scene3d.current) { scene3d.current.dispose(); scene3d.current = null; }
     if (descent3d.current) descent3d.current.renderer.domElement.style.display = ground3dNow ? '' : 'none';
     // Opening in 3D: never flash the 2D landing while the 3D one is still loading.
     if (S.stage === 'descent' || S.stage === 'landed') setThrusters(0);
     if (opening && use3D && !ground3dNow && (S.stage === 'descent' || S.stage === 'landed')) { drawCloud(ctx, w, h, 1, now / 1000 + 3); return; }
+    if (cabin3d) { scene3d.current!.fold(S.cold!, now, Math.min(0.05, dt)); ctx.clearRect(0, 0, w, h); return; }
     if (space3d) { draw3D(ctx, w, h, dpr, dt, now, S); return; }
     if (ground3dNow) { drawDescent3D(ctx, w, h, dt, now, S); return; }
     if (S.cold !== undefined && S.cold < COLD.flash) drawFold(ctx, w, h, now, S.cold);

@@ -27,3 +27,5 @@ SHA-256:
 `src/assets/ground/` holds tiling regolith and rock textures with normal maps for the 3D landing. They are cut from the terrain atlas above by `scripts/make_ground_textures.py`; no outside assets are used. The sky, haze, dust, rocks, mountains and the navigator figure are made in code (`src/render3d/landing*.ts`, `navigator.ts`).
 
 The low sun in this scene is staged for the shot. It does not follow the star's real altitude at the landing site, and nothing in the scene is a measurement. The figure is the navigator: the four crew are in cryo at touchdown.
+
+The cabin, fold, planet, clouds, air, entry plasma and galaxy band in the opening are also made in code (`foldCabin.ts`, `spacePlanet.ts`, `PrologueScene3D.ts`). Stars and the Milky Way come from the system's own catalogue, so they match the sky the player later observes. The planet's relief and craters are illustrative.

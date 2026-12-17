@@ -5,7 +5,7 @@ import regolithUrl from '../assets/ground/regolith.webp';
 import regolithNormalUrl from '../assets/ground/regolith-normal.webp';
 import rockUrl from '../assets/ground/rock.webp';
 import rockNormalUrl from '../assets/ground/rock-normal.webp';
-import { AIR_GLSL, type Air } from './landingSky';
+import { airy, type Air } from './landingSky';
 
 // --- Fast value noise (integer hash) ---
 function hash(x: number, z: number, s: number) {
@@ -47,25 +47,6 @@ function load(url: string, color: boolean, aniso: number) {
 export interface GroundTextures { reg: THREE.Texture; regN: THREE.Texture; rock: THREE.Texture; rockN: THREE.Texture }
 export function groundTextures(aniso: number): GroundTextures {
   return { reg: load(regolithUrl, true, aniso), regN: load(regolithNormalUrl, false, aniso), rock: load(rockUrl, true, aniso), rockN: load(rockNormalUrl, false, aniso) };
-}
-
-/** Standard material + the scene's own air: distant things take the colour of the sky behind them. */
-export function airy<T extends THREE.MeshStandardMaterial>(mat: T, air: Air, extra?: (s: THREE.WebGLProgramParametersWithUniforms) => void, key = ''): T {
-  mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, air.uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
-      .replace('#include <project_vertex>', `#include <project_vertex>
-      #ifdef USE_INSTANCING
-        vWP = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;
-      #else
-        vWP = (modelMatrix * vec4(transformed, 1.)).xyz;
-      #endif`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;\n' + AIR_GLSL)
-      .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = throughAir(gl_FragColor.rgb, vWP);\n#include <tonemapping_fragment>');
-    extra?.(s);
-  };
-  mat.customProgramCacheKey = () => 'airy' + key;
-  return mat;
 }
 
 const SURFACE_GLSL = /* glsl */ `

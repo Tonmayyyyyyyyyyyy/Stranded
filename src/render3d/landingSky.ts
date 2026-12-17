@@ -21,6 +21,25 @@ vec3 throughAir(vec3 c, vec3 wp){
   return mix(c, stormAt(d), dust);
 }`;
 
+/** Standard material + the scene's own air: distant things take the colour of the sky behind them. */
+export function airy<T extends THREE.MeshStandardMaterial>(mat: T, air: Air, extra?: (s: THREE.WebGLProgramParametersWithUniforms) => void, key = ''): T {
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, air.uniforms);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+      #ifdef USE_INSTANCING
+        vWP = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;
+      #else
+        vWP = (modelMatrix * vec4(transformed, 1.)).xyz;
+      #endif`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;\n' + AIR_GLSL)
+      .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = throughAir(gl_FragColor.rgb, vWP);\n#include <tonemapping_fragment>');
+    extra?.(s);
+  };
+  mat.customProgramCacheKey = () => 'airy' + key;
+  return mat;
+}
+
 const SCATTER = /* glsl */ `
 varying vec2 vUv; uniform vec3 uSunDir;
 const float PI = 3.14159265, Rg = 6371e3, Rt = 6441e3, Hr = 8200., Hm = 1500.;
