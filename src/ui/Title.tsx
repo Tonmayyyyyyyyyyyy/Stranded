@@ -30,6 +30,8 @@ import { CHALLENGES, CHALLENGE_IDS, challengesUnlocked, type ChallengeId, challe
 import { CHAPTERS, chapterOf, chapterUnlocked, expeditionChapters } from '../game/campaign';
 import { LESSONS, type LessonId } from './tutorial/lessons';
 import { LessonModal } from './tutorial/Tutorial';
+import { musicLoop, soundWaiting, stopMusicLoop } from '../game/audio';
+import lastLight from '../assets/sound/last-light.mp3?url';
 import { AudioSettings } from './common/AudioSettings';
 
 import { ArchiveButton } from './tools/ArchiveButton';
@@ -57,6 +59,12 @@ export function Title() {
     return { sys, cat, dusk, land: makeLandscape(sys.seed, sys.hillHeight) };
   }, []);
   const tRef = useRef(0);
+  const [silent, setSilent] = useState(soundWaiting);
+  useEffect(() => {
+    const heard = () => setSilent(false);
+    window.addEventListener('pointerdown', heard); window.addEventListener('keydown', heard);
+    return () => { window.removeEventListener('pointerdown', heard); window.removeEventListener('keydown', heard); stopMusicLoop(); };
+  }, []);
   // A run is over once its debrief has been seen (it shows the true values).
   const canContinue = (s.savedT > 0 || !!s.resumePhase) && !s.debriefSeen;
   const inTutorial = s.tutorial.active;
@@ -73,6 +81,8 @@ export function Title() {
           // The last light goes over about a minute; after that the stars keep turning, slowly.
           if (!presentation.reducedMotion) tRef.current += Math.min(dt, 0.1);
           const q = presentation.reducedMotion ? 48 : tRef.current % 900, t = demo.dusk + Math.min(q, 60) * 42 + Math.max(0, q - 60) * 14;
+          // The music opens up as the stars come out.
+          const stars = Math.max(0, Math.min(1, (q - 8) / 44)); musicLoop(lastLight, 90, stars * stars * (3 - 2 * stars));
           const camera = { az: (w > h ? 262 : 250) * DEG, alt: (w > h ? 17 : 55) * DEG, fov: (w > h ? 95 : 70) * DEG, w, h };
           const ship: Station[] = [{ kind: 'ship', az: camera.az + (w > h ? 34 : 22) * DEG, alt: -1.5 * DEG, size: (w > h ? 3.6 : 7) * DEG }];
           const look = desertOptions(ctx, camera, demo.sys, demo.cat, demo.land, t, now, ship);
@@ -124,6 +134,7 @@ export function Title() {
           </button>
         </nav>
         <footer className="home-foot">
+          {silent && s.settings.sound && <p className="home-sound">Tap anywhere for sound</p>}
           <div className="home-links">
             <ArchiveButton className="btn small ghost" />
             {s.atlas.length > 0 && <button className="btn small ghost" onClick={() => setAtlas(true)}>Atlas</button>}
