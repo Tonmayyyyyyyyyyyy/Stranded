@@ -222,9 +222,9 @@ Keep the current rule (ECHO takes over, the run continues as assisted). The line
 6. 3D descent terrain, with an automated check that it matches the physics profile.
 7. Low-end fallback, then play-through on phone and laptop.
 
-## Waking cabin (on trial, 17 December 2026)
+## Waking cabin (17 December 2026)
 
-Add `?opening=new` to the address to play it. It replaces beats 1 to 3 (tumble, stabilize, deorbit); everything from entry on is unchanged. Without the flag the opening is the same as before.
+This is now the opening. It replaces beats 1 to 3 (tumble, stabilize, deorbit); everything from entry on is unchanged. Adding `?opening=old` to the address brings back the earlier version.
 
 | Beat | Player does |
 |---|---|

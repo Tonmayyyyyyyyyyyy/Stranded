@@ -88,8 +88,8 @@ const lightGraphics = () => presentation.quality === 'low' || (presentation.qual
   && (window.matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency ?? 4) <= 4));
 import './prologue/cinematic.css';
 
-/** The playable cabin opening is on trial: add ?opening=new to the address to play it. */
-const wantCabin = () => { try { return new URLSearchParams(location.search).get('opening') === 'new'; } catch { return false; } };
+/** The playable cabin is the opening; ?opening=old brings back the spin and burn controls. */
+const wantCabin = () => { try { return new URLSearchParams(location.search).get('opening') !== 'old'; } catch { return true; } };
 
 type Stage = 'cabin' | 'tumble' | 'stabilize' | 'deorbit' | 'entry' | 'descent' | 'landed';
 

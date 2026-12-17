@@ -23,7 +23,7 @@ void main(){ vec2 p = (vUv-.5)*vec2(uAspect,1.)*1.25; p += uUnrest*.012*vec2(sin
 
 export class FoldCabin {
   readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(40, 1, 0.05, 60);
-  private mat: THREE.ShaderMaterial; private glow: THREE.PointLight; private rim: THREE.PointLight; private alarm: THREE.PointLight; private lamps: THREE.MeshBasicMaterial[] = []; private me: THREE.Group; private wide = true;
+  private mat: THREE.ShaderMaterial; private glow: THREE.PointLight; private rim: THREE.PointLight; private alarm: THREE.PointLight; private lamps: THREE.MeshBasicMaterial[] = []; private me: THREE.Group; private edge: THREE.SpotLight; private wide = true;
 
   constructor() {
     const s = this.scene; const W = 3.5, Hh = 1.75;
@@ -41,8 +41,10 @@ export class FoldCabin {
     add(new THREE.BoxGeometry(4.6, 0.1, 0.62), dark, 0, 0.62, -0.55, 0.28); add(new THREE.BoxGeometry(5, 0.6, 0.2), wall, 0, 0.3, -0.4);
     const cols = [0x6cc4ff, 0x6cc4ff, 0x5be3a4, 0xffb45a];
     for (let i = 0; i < 46; i++) { const big = i % 9 === 4, m = new THREE.MeshBasicMaterial({ color: new THREE.Color(cols[(i * 7) % 4]).multiplyScalar(big ? 0.55 : 1.6) }); this.lamps.push(m); const row = i % 3; add(new THREE.BoxGeometry(big ? 0.2 : 0.03, 0.008, big ? 0.09 : 0.016), m, -2.05 + i * 0.091, 0.70 - row * 0.032, -0.66 + row * 0.12, 0.28); }
-    this.me = makeNavigator(); this.me.position.set(-0.28, -0.02, 0.45); this.me.rotation.y = 0.1; s.add(this.me);
+    this.me = makeNavigator(); this.me.position.set(-0.40, 0.62, 1.15); this.me.rotation.y = -0.16; s.add(this.me);
     this.glow = new THREE.PointLight(0x7fb4ff, 0, 14, 1.6); this.glow.position.set(0, 1.7, -1.15); this.rim = new THREE.PointLight(0x9cc8ff, 0, 10, 1.6); this.rim.position.set(0.3, 2.35, -0.35);
+    // Window light catching the edge of the seat, shoulders and hair.
+    this.edge = new THREE.SpotLight(0x7fb4ff, 0, 7, 0.42, 0.7, 1.4); this.edge.position.set(0.75, 2.25, -0.75); this.edge.target.position.set(-0.40, 1.15, 1.15); s.add(this.edge, this.edge.target);
     const fill = new THREE.PointLight(0xffb070, 0.5, 6, 2); fill.position.set(-1.6, 0.9, 1.9); this.alarm = new THREE.PointLight(0xff3020, 0, 8, 1.8); this.alarm.position.set(1.7, 2.7, 1.2);
     s.add(this.glow, this.rim, fill, this.alarm, new THREE.HemisphereLight(0x4a6088, 0x14100c, 0.55));
   }
@@ -54,11 +56,12 @@ export class FoldCabin {
     this.glow.color.copy(cold).lerp(hot, unrest * 0.75); this.rim.color.copy(this.glow.color); this.glow.intensity = 7 * k * flick * (1 + unrest); this.rim.intensity = 5 * k * flick * (1 + unrest);
     this.alarm.intensity = unrest > 0.02 ? 4.5 * Math.max(0, Math.sin(now * (still ? 2 : 5))) : 0;
     this.lamps.forEach((m, i) => { m.visible = unrest < 0.1 || Math.sin(now * 9 + i * 2.1) > -0.4 + unrest * 0.3; });
-    const head = this.me.getObjectByName('head'); if (head) { head.rotation.y = 0.18 * Math.sin(now * 0.35) * calm + unrest * 0.35; head.rotation.x = 0.05 - unrest * 0.1; }
+    // Breathing, and a lean toward the glass when the frame goes wrong.
+    this.me.scale.y = 1 + calm * 0.0035 * Math.sin(now * 1.5); this.me.rotation.x = -0.05 * unrest * unrest; this.edge.color.copy(this.glow.color); this.edge.intensity = 9 * k * flick * (1 + 0.6 * unrest);
     // A slow push toward the glass; it starts to rattle when the frame goes wrong.
     const e = calm ? Math.min(1, t / 12.5) : 0.4, j = calm * unrest * unrest * 0.018;
     this.camera.position.set(0.85 - 0.55 * e + j * Math.sin(now * 41), 1.52 + j * Math.sin(now * 53), (this.wide ? 3.9 : 4.4) - 0.95 * e); this.camera.lookAt(0.0, 1.56 + j * Math.sin(now * 37), -1);
   }
-  resize(aspect: number) { this.wide = aspect > 1; this.camera.aspect = aspect; this.camera.fov = aspect > 1 ? 36 : 52; this.camera.updateProjectionMatrix(); }
-  dispose() { this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const a = m.material as THREE.Material | undefined; a?.dispose?.(); }); }
+  resize(aspect: number) { this.wide = aspect > 1; this.me.position.x = this.wide ? -0.40 : -0.12; this.camera.aspect = aspect; this.camera.fov = aspect > 1 ? 36 : 52; this.camera.updateProjectionMatrix(); }
+  dispose() { this.me.userData.gone = true; this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const a = m.material as THREE.Material | undefined; a?.dispose?.(); }); }
 }
