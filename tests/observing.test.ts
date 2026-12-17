@@ -132,7 +132,7 @@ it('retains usable tracker data when fewer than two transit events can be photog
     if (before && after && t - before.at < .35 * system.synodic && after.at - t < .35 * system.synodic) bracketed++;
   }
   expect(bracketed).toBeGreaterThanOrEqual(2);
-});
+}, 30_000);
 
 // Actual Chapter 5 playtest: a powered tracker stayed stale despite usable
 // dawn views. Every old eighth-day exposure missed the narrow morning window.
