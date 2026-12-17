@@ -10,6 +10,7 @@ import { css, mix, type RGB } from './color';
 import { dirFromAltAz, type Projector } from './projection';
 import { drawStarship } from './ship';
 import { drawRover } from './rover';
+import { drawPendulumRig, drawSolarArray } from './fieldRig';
 
 export type StationKind = 'ship' | 'observatory' | 'pendulum' | 'rover' | 'hill' | 'workshop' | 'solar' | 'probe' | 'gnomon';
 
@@ -22,7 +23,7 @@ export interface Station {
   dust?: number;
 }
 
-export function drawStation(ctx: CanvasRenderingContext2D, P: Projector, st: Station, ground: RGB, sunAlt: number, now: number, lighting?: SurfaceLighting) {
+export function drawStation(ctx: CanvasRenderingContext2D, P: Projector, st: Station, ground: RGB, sunAlt: number, now: number, lighting?: SurfaceLighting, sky?: { zenith: RGB; horizon: RGB }) {
   const base = P.project(dirFromAltAz(st.alt, st.az));
   if (!base || base.z < 0.2) return null;
   const s = st.size * P.scale; // pixel height
@@ -31,7 +32,7 @@ export function drawStation(ctx: CanvasRenderingContext2D, P: Projector, st: Sta
   const edge = css(mix(ground, [255, 255, 255], night ? 0.06 : 0.18));
   const x = base.x;
   const y = base.y;
-  if (st.kind !== 'gnomon' && st.kind !== 'hill') contactShadow(ctx, x, y, s * (st.kind === 'ship' ? .55 : .38), lighting);
+  if (st.kind !== 'gnomon' && st.kind !== 'hill' && st.kind !== 'pendulum' && st.kind !== 'solar') contactShadow(ctx, x, y, s * (st.kind === 'ship' ? .55 : .38), lighting);
   ctx.save();
   ctx.lineWidth = Math.max(1, s * 0.012);
   ctx.strokeStyle = edge;
@@ -64,36 +65,7 @@ export function drawStation(ctx: CanvasRenderingContext2D, P: Projector, st: Sta
       break;
     }
     case 'pendulum': {
-      ctx.translate(x, y);
-      ctx.beginPath();
-      ctx.moveTo(-0.35 * s, 0);
-      ctx.lineTo(0, -s);
-      ctx.lineTo(0.35 * s, 0);
-      ctx.moveTo(0, -s);
-      ctx.lineTo(0.05 * s, 0);
-      ctx.stroke();
-      // Steel feet, cross brace and a real pivot give the apparatus a shared
-      // construction language without adding decorative measurement markings.
-      ctx.strokeStyle=css(mix(ground,[185,191,190],night?.08:.35));ctx.lineWidth=Math.max(1,s*.018);
-      ctx.beginPath();ctx.moveTo(-.22*s,-.36*s);ctx.lineTo(.22*s,-.36*s);ctx.stroke();
-      ctx.fillStyle=css(mix(ground,[118,127,128],night?.06:.28));
-      for(const fx of [-.35,.05,.35]){ctx.fillRect((fx-.055)*s,-.014*s,.11*s,.028*s);}
-      ctx.beginPath();ctx.arc(0,-s,.035*s,0,Math.PI*2);ctx.fill();
-      // The unattended camp rig is at rest; measurement motion belongs to
-      // the actual pendulum instrument, not an unrelated presentation loop.
-      const ang = 0;
-      const bx = Math.sin(ang) * 0.8 * s;
-      const by = -s + Math.cos(ang) * 0.8 * s;
-      ctx.strokeStyle = css(mix(ground, [255, 255, 255], 0.35));
-      ctx.beginPath();
-      ctx.moveTo(0, -s);
-      ctx.lineTo(bx, by);
-      ctx.stroke();
-      const bobLight = 1 - .86 * (lighting?.shade ?? (night ? .85 : .2));
-      ctx.fillStyle = `rgb(${[176,151,107].map(v=>Math.round(v*bobLight)).join(',')})`;
-      ctx.beginPath();
-      ctx.arc(bx, by, 0.06 * s, 0, Math.PI * 2);
-      ctx.fill();
+      drawPendulumRig(ctx, P, st.alt, st.az, st.size, sunAlt, lighting);
       break;
     }
     case 'rover': {
@@ -102,27 +74,7 @@ export function drawStation(ctx: CanvasRenderingContext2D, P: Projector, st: Sta
       break;
     }
     case 'solar': {
-      ctx.translate(x, y);
-      for (const offset of [-.33, .33]) {
-        ctx.beginPath();
-        ctx.moveTo(offset * s, 0);
-        ctx.lineTo(offset * s, -.45 * s);
-        ctx.stroke();
-        ctx.save();
-        ctx.translate(offset * s, -.45 * s);
-        const angle = st.panelAngle ?? Math.max(0, sunAlt) * DEG;
-        // Project the panel normal (elevation control) into this camera's image.
-        const normalX = Math.cos(angle) * (lighting?.screenX ?? 1);
-        ctx.rotate(Math.atan2(normalX, Math.sin(angle)));
-        ctx.fillStyle = css(mix(night ? [15, 27, 43] : [45, 83, 124], ground, (st.dust ?? 0) * .7));
-        ctx.fillRect(-.29 * s, -.16 * s, .58 * s, .32 * s);
-        ctx.strokeRect(-.29 * s, -.16 * s, .58 * s, .32 * s);
-        ctx.beginPath();
-        ctx.moveTo(0, -.16 * s); ctx.lineTo(0, .16 * s);
-        ctx.moveTo(-.29 * s, 0); ctx.lineTo(.29 * s, 0);
-        ctx.stroke();
-        ctx.restore();
-      }
+      drawSolarArray(ctx, P, st.alt, st.az, st.size, st.panelAngle ?? Math.max(0, sunAlt) * DEG, st.dust ?? 0, sunAlt, ground, sky, blink, lighting);
       break;
     }
     case 'workshop': {

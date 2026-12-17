@@ -118,7 +118,7 @@ export function Hub() {
           const anchors=stations.map((st) => {
             const e = state.surface.economy;
             const station = st.kind === 'solar' && e ? { ...st, panelAngle: e.panelAngle ?? undefined, dust: e.dust } : st;
-            const top = drawStation(ctx, P, station, ground, scene.sunAltDeg, now, lighting);
+            const top = drawStation(ctx, P, station, ground, scene.sunAltDeg, now, lighting, colors);
             return top && top.x>=-30*dpr && top.x<=w+30*dpr ? top : null;
           });
           // The label preference changes annotations only, never station access or scene geometry.

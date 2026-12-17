@@ -37,3 +37,5 @@ The cabin, fold, planet, clouds, air, entry plasma and galaxy band in the openin
 ## Camp ground (17 December 2026)
 
 The ground, stones and hills in the camp view are worked out per pixel in `src/render/campGround.ts` from the same soil and rock textures as the landing (`src/assets/ground/`). The sunlight and shadows use the star's real direction at that moment. The skyline comes from the same ridge profiles as before, so the horizon has not moved. Stones, craters, tracks and gullies are decoration and are not measurement data. With low graphics quality, or without WebGL2, the camp uses the earlier plain ground.
+
+The pendulum rig and solar array at camp are small 3D models in `src/render/fieldRig.ts`, drawn through the camp camera. The rig has the same timber A-frame as the pendulum instrument. The panels face the star at the elevation set in the power model, and both cast their own shadows. They are scenery: the instrument and the power model own every number.
