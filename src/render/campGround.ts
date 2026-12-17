@@ -15,8 +15,8 @@ import type { Landscape } from './terrain';
 
 /** Height of the eye above the plain, m: it makes the ship about 10 m tall. */
 const EYE = 4, PROFILE = 4096, MAX_STATIONS = 8;
-/** Width of each station's shadow as a share of its height. */
-const GIRTH: Partial<Record<Station['kind'], number>> = { ship: 0.17, observatory: 0.40, rover: 0.42, solar: 0.45, workshop: 0.48, probe: 0.2, pendulum: 0.05 };
+/** Width of each station's shadow as a share of its height. The pendulum rig and solar array cast their own. */
+const GIRTH: Partial<Record<Station['kind'], number>> = { ship: 0.17, observatory: 0.40, rover: 0.42, workshop: 0.48, probe: 0.2 };
 
 const FRAG = /* glsl */ `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
